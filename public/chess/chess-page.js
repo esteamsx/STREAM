@@ -351,7 +351,7 @@ function renderOnlinePanel(card) {
 
 const GAME_MODES = [
   { id: "quick", name: "Quick Play", note: "90 seconds a move. A game lasts up to 50 minutes." },
-  { id: "standard", name: "Standard Play", note: "45 minutes on each player's clock. No move or game limit." },
+  { id: "standard", name: "Standard Play", note: "30 minutes on each player's clock. No move or game limit." },
 ];
 const modeName = (m) => (m === "standard" ? "Standard Play" : "Quick Play");
 
@@ -400,7 +400,7 @@ function guestBox() {
   box.appendChild(h("button", { type: "button", class: "cx-btn", id: "cxMakeLink", onclick: () => openCreateSheet() }, ["Create game link"]));
   box.appendChild(learnMore([
     "Make a link for someone who does not have an account. They can play you straight away.",
-    "Pick Quick Play (90 seconds a move) or Standard Play (45 minutes on each player's clock) when you create the link.",
+    "Pick Quick Play (90 seconds a move) or Standard Play (30 minutes on each player's clock) when you create the link.",
     "A link nobody plays on stops working after 24 hours, and it stops working when the game ends.",
   ]));
   if (state.links && state.links.length) {
@@ -559,7 +559,7 @@ function openChallengeSheet(p) {
     learnMore([
       "They will see your request and can accept or decline.",
       "Quick Play: each player must make each move within 90 seconds, and a game lasts up to 50 minutes. If it is still undecided, the stronger position wins.",
-      "Standard Play: each player has 45 minutes on their own clock, which runs only on their turn.",
+      "Standard Play: each player has 30 minutes on their own clock, which runs only on their turn.",
     ]),
     h("div", { class: "row" }, [
       h("button", { type: "button", class: "cx-btn ghost", onclick: () => m.close() }, ["Cancel"]),
@@ -1972,7 +1972,7 @@ function renderGuest() {
   card([
     hostLine,
     h("h2", { text: (host.name || host.username || "Someone") + " invited you to play chess" }),
-    h("p", { class: "cx-hint", style: "margin-top:8px", text: (info.mode === "standard" ? "45 minutes on each player's clock." : "90 seconds a move.") + " No account needed. Pick a name and join." }),
+    h("p", { class: "cx-hint", style: "margin-top:8px", text: (info.mode === "standard" ? "30 minutes on each player's clock." : "90 seconds a move.") + " No account needed. Pick a name and join." }),
     input,
     h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"]),
   ]);
