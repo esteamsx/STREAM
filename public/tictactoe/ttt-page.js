@@ -479,6 +479,30 @@ async function onResign() {
   if (g.mode === "bot") { g.token++; clearSaved(); leaveGame(); return; }
   try { await api(GAME_API() + "/game/" + encodeURIComponent(g.id) + "/resign", { key: g.key }); } catch (e) { toast(e.message); }
 }
+async function backFromGame() {
+  const g = state.game;
+  if (!g) return;
+  if (g.spectator) {
+    await stopWatching();
+    if (GUEST_TOKEN) location.assign("/tictactoe");
+    return;
+  }
+  if (g.over) {
+    leaveGame();
+    if (GUEST_TOKEN) location.assign("/tictactoe");
+    return;
+  }
+  const online = g.mode === "online";
+  const confirmed = await confirmModal(online ? "Leave this open game?" : "Leave this game?", online ? "Leaving now will forfeit this Tic-Tac-Toe match and return you to Tic-Tac-Toe settings." : "Leaving now will close your game and return you to Tic-Tac-Toe settings.", online ? "Forfeit and leave" : "Leave game", "Keep playing", true);
+  if (!confirmed || state.game !== g) return;
+  if (g.over) { leaveGame(); if (GUEST_TOKEN) location.assign("/tictactoe"); return; }
+  if (online) {
+    try { await api(GAME_API() + "/game/" + encodeURIComponent(g.id) + "/resign", { key: g.key }); }
+    catch (e) { toast(e.message); return; }
+  }
+  if (state.game === g) leaveGame();
+  if (GUEST_TOKEN) location.assign("/tictactoe");
+}
 async function rematch() {
   const g = state.game;
   const opp = g && g.players.find((p) => p.seat !== g.you);
@@ -1346,9 +1370,9 @@ function init() {
   wireSound();
   const back = $("cxBack");
   if (back) back.addEventListener("click", (e) => {
-    if (GUEST_TOKEN || !state.game) return;
+    if (!state.game) return;
     e.preventDefault();
-    leaveGame();
+    backFromGame();
   });
   const cog = $("cxCog");
   if (cog) {

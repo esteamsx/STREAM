@@ -127,6 +127,22 @@ function modal(content) {
   return { el: ov, close: () => ov.remove() };
 }
 
+function confirmModal(title, text, yes, no, danger) {
+  return new Promise((resolve) => {
+    let m;
+    const done = (value) => { m.close(); resolve(value); };
+    m = modal([
+      h("h2", { text: title }),
+      text ? h("p", { text }) : null,
+      h("div", { class: "row" }, [
+        h("button", { type: "button", class: "cx-btn ghost", id: "cxBackConfirmNo", onclick: () => done(false) }, [no || "Cancel"]),
+        h("button", { type: "button", class: "cx-btn" + (danger ? " danger" : ""), id: "cxBackConfirmYes", onclick: () => done(true) }, [yes || "OK"]),
+      ]),
+    ]);
+    m.el.addEventListener("click", (e) => { if (e.target === m.el) done(false); });
+  });
+}
+
 function busy(btn, on) {
   if (!btn) return;
   btn.classList.toggle("cx-busy", !!on);
@@ -1317,6 +1333,31 @@ function resign() {
   ])]);
 }
 
+async function backFromGame() {
+  const g = state.game;
+  if (!g) return;
+  if (g.spectator) {
+    await stopWatching();
+    if (GUEST_TOKEN) location.assign("/chess");
+    return;
+  }
+  if (g.over) {
+    leaveGame();
+    if (GUEST_TOKEN) location.assign("/chess");
+    return;
+  }
+  const online = g.mode === "online";
+  const confirmed = await confirmModal(online ? "Leave this open game?" : "Leave this game?", online ? "Leaving now will forfeit this Chess match and return you to Chess settings." : "Leaving now will close your game and return you to Chess settings.", online ? "Forfeit and leave" : "Leave game", "Keep playing", true);
+  if (!confirmed || state.game !== g) return;
+  if (g.over) { leaveGame(); if (GUEST_TOKEN) location.assign("/chess"); return; }
+  if (online) {
+    try { await api(BASE + "/game/" + encodeURIComponent(g.id) + "/resign", { key: g.key }); }
+    catch (e) { toast(e.message); return; }
+  }
+  if (state.game === g) leaveGame();
+  if (GUEST_TOKEN) location.assign("/chess");
+}
+
 function offerDraw() {
   const g = state.game;
   if (!g || g.mode !== "online" || g.over) return;
@@ -1976,9 +2017,9 @@ function init() {
   wireSound();
   const back = $("cxBack");
   if (back) back.addEventListener("click", (e) => {
-    if (GUEST_TOKEN || !state.game) return;
+    if (!state.game) return;
     e.preventDefault();
-    leaveGame();
+    backFromGame();
   });
   const cog = $("cxCog");
   if (cog) { cog.addEventListener("click", openSettings); cog.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSettings(); } }); }
