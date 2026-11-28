@@ -312,7 +312,7 @@ function beginGame(g, opts = {}) {
   $("cxMenu").hidden = true;
   $("cxGame").hidden = false;
   const back = $("cxBack");
-  if (back) back.setAttribute("href", GUEST_TOKEN ? "/snakes" : "/");
+  if (back) back.setAttribute("href", "/snakes");
   if (GUEST_TOKEN && $("cxGuest")) $("cxGuest").hidden = true;
   $("cxBoard").innerHTML = boardSvg();
   applyTheme();
@@ -495,6 +495,8 @@ function leaveGame() {
   $("cxGame").hidden = true;
   $("cxVoiceDock").hidden = true;
   if (GUEST_TOKEN) { showGuestEnded(); return; }
+  const back = $("cxBack");
+  if (back) back.setAttribute("href", "/");
   $("cxMenu").hidden = false;
   renderMenu();
 }
@@ -1474,6 +1476,12 @@ async function loadMe() {
 
 function init() {
   wireSound();
+  const back = $("cxBack");
+  if (back) back.addEventListener("click", (e) => {
+    if (GUEST_TOKEN || !state.game) return;
+    e.preventDefault();
+    leaveGame();
+  });
   const cog = $("cxCog");
   if (cog) {
     cog.addEventListener("click", openSettings);

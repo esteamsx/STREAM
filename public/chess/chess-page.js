@@ -744,6 +744,8 @@ function restoreBotGame() {
 function enterGame(g) {
   state.game = g;
   g.legal = g.chess.moves();
+  const back = $("cxBack");
+  if (back) back.setAttribute("href", "/chess");
   $("cxMenu").hidden = true;
   $("cxGuest").hidden = true;
   $("cxGame").hidden = false;
@@ -763,6 +765,7 @@ function leaveGame() {
   $("cxVoiceDock").hidden = true;
   $("cxVoiceDock").removeAttribute("data-key");
   state.game = null;
+  if (!GUEST_TOKEN) { const back = $("cxBack"); if (back) back.setAttribute("href", "/"); }
   saveGame();
   markOnline(null);
   $("cxGame").hidden = true;
@@ -1971,6 +1974,12 @@ function init() {
   $("cxSymbols").innerHTML = pieceSymbols();
   wireBoard();
   wireSound();
+  const back = $("cxBack");
+  if (back) back.addEventListener("click", (e) => {
+    if (GUEST_TOKEN || !state.game) return;
+    e.preventDefault();
+    leaveGame();
+  });
   const cog = $("cxCog");
   if (cog) { cog.addEventListener("click", openSettings); cog.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSettings(); } }); }
   applyTheme();

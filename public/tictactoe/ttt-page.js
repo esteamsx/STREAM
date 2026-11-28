@@ -245,7 +245,7 @@ function beginGame(g, opts = {}) {
   $("cxGuest").hidden = true;
   $("cxGame").hidden = false;
   const back = $("cxBack");
-  if (back) back.setAttribute("href", "/");
+  if (back) back.setAttribute("href", "/tictactoe");
   buildBoard();
   applyTheme();
   paintAll(true);
@@ -462,6 +462,8 @@ function leaveGame() {
   $("cxVoiceDock").hidden = true;
   document.querySelectorAll(".cx-ov").forEach((x) => x.remove());
   if (GUEST_TOKEN) { showGuestEnded(); return; }
+  const back = $("cxBack");
+  if (back) back.setAttribute("href", "/");
   $("cxMenu").hidden = false;
   renderMenu();
 }
@@ -1268,7 +1270,7 @@ async function initGuest() {
   if (await claimGuestIfRequested({ base: GAME_API(), query: "?invite=" + encodeURIComponent(GUEST_TOKEN) })) return;
   $("cxMenu").hidden = true;
   const back = $("cxBack");
-  if (back) back.setAttribute("href", "/");
+  if (back) back.setAttribute("href", "/tictactoe");
   const cog = $("cxCog");
   if (cog) cog.style.display = "none";
   renderGuest();
@@ -1342,6 +1344,12 @@ async function loadMe() {
 
 function init() {
   wireSound();
+  const back = $("cxBack");
+  if (back) back.addEventListener("click", (e) => {
+    if (GUEST_TOKEN || !state.game) return;
+    e.preventDefault();
+    leaveGame();
+  });
   const cog = $("cxCog");
   if (cog) {
     cog.addEventListener("click", openSettings);

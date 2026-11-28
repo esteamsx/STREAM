@@ -346,7 +346,7 @@ function beginGame(g, opts = {}) {
   if ($("cxGuest")) $("cxGuest").hidden = true;
   $("cxGame").hidden = false;
   const back = $("cxBack");
-  if (back) back.setAttribute("href", "/");
+  if (back) back.setAttribute("href", "/whot");
   applyTheme();
   paintAll();
   if (g.mode === "bot") { saveGame(); botStep(); }
@@ -573,6 +573,8 @@ function leaveGame() {
   $("cxGame").hidden = true;
   $("cxVoiceDock").hidden = true;
   if (GUEST_TOKEN) { showGuestEnded(); return; }
+  const back = $("cxBack");
+  if (back) back.setAttribute("href", "/");
   $("cxMenu").hidden = false;
   renderMenu();
 }
@@ -1602,6 +1604,12 @@ async function loadMe() {
 
 function init() {
   wireSound();
+  const back = $("cxBack");
+  if (back) back.addEventListener("click", (e) => {
+    if (GUEST_TOKEN || !state.game) return;
+    e.preventDefault();
+    leaveGame();
+  });
   const cog = $("cxCog");
   if (cog) {
     cog.addEventListener("click", openSettings);
