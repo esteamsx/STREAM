@@ -1,9 +1,12 @@
 import crypto from "crypto";
 import { createSnakesHub } from "../services/snakes-mp.js";
+import { hashSecret, attachMultiplayerExtras } from "../services/mp-guest-support.js";
+import { mpRuntime } from "../services/mp-runtime.js";
+import { outcomesFromSeats } from "../services/player-stats.js";
 
 /* Snakes and Ladders API. Presence and the event stream are shared with chess (/api/chess/stream), so a signed-in
    player is online for Snakes and Ladders on every page. Guest links are single-use and guests get a scoped session. */
-export function registerSnakesRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, creditCompetitiveGameWin, chessHub, hub = createSnakesHub({ chess: chessHub }) }) {
+export function registerSnakesRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, creditCompetitiveGameWin, chessHub, persistence = mpRuntime.persistence, playerStats = mpRuntime.playerStats, hub = createSnakesHub({ chess: chessHub }) }) {
   const photoFor = (uid, p) => {
     if (!p || p.showProfilePhoto === false || !p.photoURL) return null;
     const url = String(p.photoURL);
@@ -49,7 +52,7 @@ export function registerSnakesRoutes(router, { requireAuth, requireSiteOrigin, S
     const uid = raw.slice(0, at), secret = raw.slice(at + 1);
     const g = guests.get(uid);
     if (!g) return null;
-    const a = Buffer.from(g.secret), b = Buffer.from(secret);
+    const a = Buffer.from(g.secretHash), b = Buffer.from(hashSecret(secret));
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     return { uid, ...g };
   }
@@ -199,7 +202,7 @@ export function registerSnakesRoutes(router, { requireAuth, requireSiteOrigin, S
     if (!hub.isOnline(l.hostUid)) return res.status(409).json({ error: "The host is not online right now. Try again in a moment.", code: "host_offline" });
     if (hub.isBusy(l.hostUid)) return res.status(409).json({ error: "The host is in another game right now. Try again in a moment.", code: "host_busy" });
     const uid = "guest_" + crypto.randomBytes(8).toString("hex"), secret = crypto.randomBytes(18).toString("hex");
-    guests.set(uid, { secret, name, token: l.token, createdAt: Date.now() });
+    guests.set(uid, { secretHash: hashSecret(secret), name, token: l.token, createdAt: Date.now() });
     l.guestUid = uid; l.status = "playing";
     const secure = req.secure || String(req.get("x-forwarded-proto") || "").split(",")[0].trim() === "https";
     res.cookie(GUEST_COOKIE, uid + "." + secret, { httpOnly: true, sameSite: "lax", secure, maxAge: 12 * 60 * 60 * 1000, path: "/api/snakes/guest" });
@@ -237,6 +240,13 @@ export function registerSnakesRoutes(router, { requireAuth, requireSiteOrigin, S
     } catch (e) { if (!res.headersSent) res.status(500).json({ error: "Could not connect." }); }
   });
   router.post("/api/snakes/guest/start", requireSiteOrigin, guestMoveLimiter, requireGuest, (req, res) => act(res, () => { startGuestGame(req.guest); return { ok: true }; }));
+
+  attachMultiplayerExtras({
+    router, kind: "snakes", statsKey: "snakes", hub, links, guests, persistence, playerStats, outcomesOf: (g) => outcomesFromSeats("snakes", g),
+    requireAuth, requireSiteOrigin, requireGuest, readLimiter, guestLimiter: guestMoveLimiter, claimLimiter: challengeLimiter,
+    getUserProfile, photoFor, homePath: "/snakes",
+    clearGuestCookie: (res) => res.clearCookie(GUEST_COOKIE, { path: "/api/snakes/guest" }),
+  });
 
   const timer = setInterval(() => {
     try { hub.sweep(); } catch (e) { console.error("[snakes] sweep", e && e.message); }

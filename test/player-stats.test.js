@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createPlayerStats, classifyEnding, outcomesFromChess, outcomesFromSeats } from "../services/player-stats.js";
+import { createFakeFirestore } from "./helpers/fake-firestore.js";
+
+const quiet = { log() {}, warn() {}, error() {} };
+function make(startT = 1_800_000_000_000) {
+  const fake = createFakeFirestore();
+  const clock = { t: startT };
+  const stats = createPlayerStats({ db: fake.db, now: () => clock.t, log: quiet });
+  return { fake, clock, stats };
+}
+const duel = (gameId, a, b, outcomeA, extra = {}) => ({ kind: "chess", gameId, reason: "checkmate", length: 30, players: [{ uid: a, outcome: outcomeA }, { uid: b, outcome: outcomeA === "win" ? "loss" : outcomeA === "loss" ? "win" : "draw" }], ...extra });
+
+test("a finished game updates games, wins, losses and the rating for both players", async () => {
+  const { stats } = make();
+  const res = await stats.recordResult(duel("g1", "A", "B", "win"));
+  assert.equal(res.rated, true);
+  const a = await stats.getStats("A", "chess");
+  const b = await stats.getStats("B", "chess");
+  assert.deepEqual([a.played, a.wins, a.losses, a.draws], [1, 1, 0, 0]);
+  assert.deepEqual([b.played, b.wins, b.losses, b.draws], [1, 0, 1, 0]);
+  assert.ok(a.rating > 5 && b.rating < 5);
+});
+
+test("draws count as draws for both players", async () => {
+  const { stats } = make();
+  await stats.recordResult(duel("g1", "A", "B", "draw", { reason: "stalemate" }));
+  const a = await stats.getStats("A", "chess");
+  assert.deepEqual([a.played, a.wins, a.losses, a.draws], [1, 0, 0, 1]);
+  assert.equal(a.rating, 5);
+});
+
+test("the same game can never be counted twice", async () => {
+  const { stats } = make();
+  await stats.recordResult(duel("g1", "A", "B", "win"));
+  const again = await stats.recordResult(duel("g1", "A", "B", "win"));
+  assert.equal(again.skipped, "duplicate");
+  assert.equal((await stats.getStats("A", "chess")).played, 1);
+});
+
+test("games with a guest count in the stats but never move any rating", async () => {
+  const { stats } = make();
+  const res = await stats.recordResult(duel("g1", "HOST", "guest_abc", "win"));
+  assert.equal(res.rated, false);
+  const host = await stats.getStats("HOST", "chess");
+  assert.equal(host.played, 1);
+  assert.equal(host.wins, 1);
+  assert.equal(host.rating, 5);
+  assert.equal((await stats.getStats("guest_abc", "chess")).rating, 5);
+});
+
+test("games abandoned almost at once are not counted, but real short wins are", async () => {
+  const { stats } = make();
+  assert.equal((await stats.recordResult(duel("g1", "A", "B", "win", { reason: "resign", length: 2 }))).skipped, "aborted");
+  assert.equal((await stats.recordResult(duel("g2", "A", "B", "win", { reason: "checkmate", length: 4 }))).counted, true);
+  assert.equal((await stats.getStats("A", "chess")).played, 1);
+  assert.equal(classifyEnding("ttt", "resign", 2), "aborted");
+  assert.equal(classifyEnding("ttt", "resign", 5), "counted");
+});
+
+test("repeat farming between the same two accounts stops moving the rating, then stops counting", async () => {
+  const { stats, clock } = make();
+  const results = [];
+  for (let i = 0; i < 14; i++) { clock.t += 60_000; results.push(await stats.recordResult(duel("g" + i, "A", "B", "win"))); }
+  assert.equal(results.slice(0, 5).every((r) => r.rated), true);
+  assert.equal(results[5].rated, false);
+  assert.equal(results[11].counted, true);
+  assert.equal(results[12].skipped, "pair_limit");
+  assert.equal(results[13].skipped, "pair_limit");
+  const a = await stats.getStats("A", "chess");
+  assert.equal(a.played, 12);
+  const ratingAfterLimit = a.rating;
+  clock.t += 25 * 3600_000;
+  const fresh = await stats.recordResult(duel("late", "A", "B", "win"));
+  assert.equal(fresh.rated, true);
+  assert.ok((await stats.getStats("A", "chess")).rating >= ratingAfterLimit);
+});
+
+test("a player can not write their own stats: only the server result path exists", async () => {
+  const { stats } = make();
+  assert.deepEqual(Object.keys(stats).sort(), ["getStats", "mergeGuest", "recordResult"]);
+  const res = await stats.recordResult({ kind: "chess", gameId: "x", players: [{ uid: "A", outcome: "win" }], reason: "checkmate", length: 30 });
+  assert.equal(res.skipped, "few_players");
+  const same = await stats.recordResult({ kind: "chess", gameId: "y", players: [{ uid: "A", outcome: "win" }, { uid: "A", outcome: "loss" }], reason: "checkmate", length: 30 });
+  assert.equal(same.skipped, "same_player");
+});
+
+test("each game keeps its own stats and rating", async () => {
+  const { stats } = make();
+  await stats.recordResult(duel("g1", "A", "B", "win"));
+  await stats.recordResult({ kind: "ttt", gameId: "t1", reason: "win", length: 6, players: [{ uid: "A", outcome: "loss" }, { uid: "B", outcome: "win" }] });
+  const chess = await stats.getStats("A", "chess");
+  const ttt = await stats.getStats("A", "ttt");
+  assert.equal(chess.wins, 1);
+  assert.equal(ttt.losses, 1);
+  assert.ok(chess.rating > 5 && ttt.rating < 5);
+  assert.equal((await stats.getStats("A", "whot")).played, 0);
+});
+
+test("guest stats move into the account when the guest signs up, once", async () => {
+  const { stats, fake } = make();
+  await stats.recordResult(duel("g1", "HOST", "guest_abc", "loss"));
+  await stats.recordResult(duel("g2", "HOST", "guest_abc", "win"));
+  await stats.recordResult(duel("g3", "ACCOUNT", "B", "win"));
+  const merged = await stats.mergeGuest("guest_abc", "ACCOUNT");
+  assert.equal(merged.merged, true);
+  const acc = await stats.getStats("ACCOUNT", "chess");
+  assert.deepEqual([acc.played, acc.wins, acc.losses], [3, 2, 1]);
+  assert.equal(fake.raw("playerStats", "guest_abc"), undefined);
+  assert.equal((await stats.mergeGuest("guest_abc", "ACCOUNT")).merged, false);
+  assert.equal((await stats.getStats("ACCOUNT", "chess")).played, 3);
+});
+
+test("merging refuses to run for real accounts or the wrong direction", async () => {
+  const { stats } = make();
+  assert.equal((await stats.mergeGuest("ACCOUNT", "OTHER")).merged, false);
+  assert.equal((await stats.mergeGuest("guest_a", "guest_b")).merged, false);
+});
+
+test("results are read straight from the finished game objects", () => {
+  const chess = outcomesFromChess({ id: "c1", players: { w: "A", b: "B" }, moves: new Array(40).fill({}), result: { winner: "b", reason: "checkmate" } });
+  assert.deepEqual(chess.players, [{ uid: "A", outcome: "loss" }, { uid: "B", outcome: "win" }]);
+  assert.equal(chess.length, 40);
+  const seats = outcomesFromSeats("whot", { id: "w1", seq: 9, players: [{ uid: "A", seat: 0 }, { uid: "B", seat: 1 }, { uid: "C", seat: 2 }], result: { winner: 1, reason: "empty" } });
+  assert.deepEqual(seats.players.map((p) => p.outcome), ["loss", "win", "loss"]);
+  const drawn = outcomesFromSeats("ttt", { id: "t1", seq: 9, players: [{ uid: "A", seat: 0 }, { uid: "B", seat: 1 }], result: { winner: null, reason: "draw" } });
+  assert.deepEqual(drawn.players.map((p) => p.outcome), ["draw", "draw"]);
+});
+
+test("without a database nothing breaks", async () => {
+  const stats = createPlayerStats({ db: null, log: quiet });
+  assert.equal((await stats.recordResult(duel("g", "A", "B", "win"))).skipped, "no_db");
+  assert.equal((await stats.getStats("A", "chess")).rating, 5);
+});

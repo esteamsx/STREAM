@@ -58,6 +58,7 @@ const MESSAGES = {
   spec_guest: "Sign in to watch a game.",
   spec_over: "That game has already finished.",
   bad_signal: "Voice message was not valid.",
+  not_together: "You can only view players in your game.",
 };
 const err = (code) => new HubError(code, MESSAGES[code]);
 
@@ -71,6 +72,7 @@ export function createTttHub({ chess, now = () => Date.now(), randomHex = (n) =>
   const lastAsk = new Map();      // uid -> time of the last challenge sent
   const pinTries = new Map();     // "uid|code" -> { n, lockUntil }
   let onGameOver = null;
+  const gameOverListeners = [];
 
   const isGuestUid = (uid) => String(uid || "").startsWith("guest_");
   const emit = (uid, event, data) => chess.emit(uid, event, data);
@@ -171,6 +173,7 @@ export function createTttHub({ chess, now = () => Date.now(), randomHex = (n) =>
     for (const p of game.players) if (byUid.get(p.uid) === game.id) byUid.delete(p.uid);
     toAll(game, "ttt_over", (uid) => ({ gameId: game.id, ...viewFor(game, uid) }));
     if (onGameOver) { try { onGameOver(game); } catch { /* never break the game */ } }
+    for (const fn of gameOverListeners) { try { fn(game); } catch { /* a listener must never break the game */ } }
   }
 
   /* a player leaves (resigned, missed turns, gone for too long): the other player wins */
@@ -449,6 +452,68 @@ export function createTttHub({ chess, now = () => Date.now(), randomHex = (n) =>
   }
   chess.onConnect(hello);
 
+  const PERSIST_ACTIVE_MS = 6 * 60 * 60 * 1000;
+
+  function exportGames(t = now()) {
+    const out = [];
+    for (const game of games.values()) {
+      const { spectators, offSpec, ...data } = game;
+      out.push({ type: "game", id: game.id, data, expiresAt: game.status === "active" ? t + PERSIST_ACTIVE_MS : (game.endedAt || t) + GAME_KEEP_MS + 5 * 60 * 1000 });
+    }
+    return out;
+  }
+
+  function importGames(records, { now: t = now() } = {}) {
+    let restored = 0;
+    for (const rec of records) {
+      if (rec.type !== "game" || !rec.data || !Array.isArray(rec.data.players) || !rec.data.state || !rec.data.room) continue;
+      const game = { ...rec.data, spectators: new Map(), offSpec: new Map() };
+      if (game.status === "active") {
+        for (const p of game.players) {
+          p.offlineSince = null;
+          if (!p.out) byUid.set(p.uid, game.id);
+        }
+        game.pausedForUid = null;
+        game.pausedLeft = 0;
+        game.deadline = t + TURN_MS;
+      }
+      rooms.set(game.room.code, game.id);
+      games.set(game.id, game);
+      restored += 1;
+    }
+    return restored;
+  }
+
+  function replacePlayer(oldUid, newUid, newProfile) {
+    const game = activeGameOf(oldUid);
+    if (!game) throw err("no_game");
+    if (isBusy(newUid)) throw err("busy");
+    const player = playerOf(game, oldUid);
+    if (!player) throw err("no_game");
+    player.uid = newUid;
+    player.offlineSince = null;
+    delete game.profiles[oldUid];
+    game.profiles[newUid] = newProfile ? { ...newProfile, uid: newUid, guest: false } : fallbackProfile(newUid);
+    if (game.room.host === oldUid) game.room.host = newUid;
+    byUid.delete(oldUid);
+    byUid.set(newUid, game.id);
+    if (game.pausedForUid === oldUid) game.pausedForUid = newUid;
+    return game.id;
+  }
+
+  function viewProfile(requesterUid, targetUid) {
+    if (requesterUid !== targetUid) {
+      let together = false;
+      for (const game of games.values()) {
+        if (!playerOf(game, targetUid)) continue;
+        if (playerOf(game, requesterUid) || game.spectators.has(requesterUid)) { together = true; break; }
+      }
+      if (!together) throw err("not_together");
+    }
+    for (const game of games.values()) if (playerOf(game, targetUid)) return profileOf(targetUid, game);
+    return profileOf(targetUid);
+  }
+
   function sweep() {
     const t = now();
     for (const c of [...challenges.values()]) {
@@ -501,7 +566,9 @@ export function createTttHub({ chess, now = () => Date.now(), randomHex = (n) =>
     challenge, cancelChallenge, respond, startDirect, move, resign, syncState, sweep, hello,
     getRoom, setRoom, spectate, leaveSpectate, voiceJoin, voiceSignal,
     isBusy, isOnline, activeGameOf,
+    exportGames, importGames, replacePlayer, viewProfile,
     setOnGameOver: (fn) => { onGameOver = typeof fn === "function" ? fn : null; },
+    addGameOverListener: (fn) => { if (typeof fn === "function") gameOverListeners.push(fn); },
     stats: () => ({ games: games.size, challenges: challenges.size }),
     HubError,
   };

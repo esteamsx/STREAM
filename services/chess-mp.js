@@ -5,7 +5,7 @@ import { Chess } from "../public/chess/chess-engine.js";
 export const TIME_OPTIONS = [3, 5, 10, 15, 30];     // kept only so older callers keep working
 export const MOVE_MS = 90 * 1000;
 export const GAME_MAX_MS = 50 * 60 * 1000;
-export const STANDARD_CLOCK_MS = 45 * 60 * 1000;   // Standard Play: each player's own chess clock
+export const STANDARD_CLOCK_MS = 45 * 60 * 1000;
 export const GAME_MODES = ["quick", "standard"];
 const RESUME_MIN_MS = 30 * 1000;         // a player who comes back (a refresh, a reconnect) always gets at least this long to move
 const ACK_MAX_MS = 45 * 1000;           // a player whose phone has not yet confirmed the last move gets up to this much extra
@@ -69,6 +69,7 @@ const MESSAGES = {
   spec_guest: "Sign in to watch a game.",
   spec_over: "That game has already finished.",
   bad_signal: "Voice message was not valid.",
+  not_together: "You can only view players in your game.",
 };
 const ROOM_MAX_CAP = 20;
 const SPECTATOR_OFFLINE_MS = 2 * 60 * 1000;
@@ -78,10 +79,8 @@ const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 const err = (code) => new HubError(code, MESSAGES[code]);
 
-// A room made before game modes existed has no gameMode, so it is Quick Play.
 const isStandard = (game) => !!game && game.gameMode === "standard";
 const modeOf = (game) => (isStandard(game) ? "standard" : "quick");
-// Missing means Quick Play (older callers); anything else that is not a known mode is refused.
 function parseMode(raw) {
   if (raw === undefined || raw === null || raw === "") return "quick";
   if (GAME_MODES.includes(raw)) return raw;
@@ -106,6 +105,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
   const rooms = new Map();      // room code -> game id
   const pinTries = new Map();   // "uid|code" -> { n, lockUntil }
   let onGameOver = null;
+  const gameOverListeners = [];
   const STALE_MS = 150 * 1000;  // a page that stops sending its heartbeat this long is gone
   const PRESENCE_GRACE_MS = 25 * 1000;   // moving between pages drops the stream for a second: still show them as online
   const connectHooks = [];   // other games (Ludo) use the same stream, so they get told when a connection opens
@@ -126,7 +126,6 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
 
   function clocksNow(game, at = now()) {
     if (isStandard(game)) {
-      // Standard Play: game.clocks holds what each side had when the turn last changed; only the side to move is running.
       const sc = { w: game.clocks.w, b: game.clocks.b };
       if (game.status === "active") {
         const t = game.chess.turnColor();
@@ -155,7 +154,6 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
   function pauseClock(game) {
     if (game.status !== "active" || game.paused) return;
     if (isStandard(game)) {
-      // Standard Play keeps the exact time left: no minimum is added, and a clock already at zero ends the game.
       const turn = game.chess.turnColor();
       const left = hardDeadline(game) - now();
       if (left <= 0) { flag(game, turn); return; }
@@ -408,7 +406,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       acked: std,
       paused: false,
       pausedLeft: std ? STANDARD_CLOCK_MS : MOVE_MS,
-      endsAt: std ? null : now() + GAME_MAX_MS,   // Standard Play has no overall match limit
+      endsAt: std ? null : now() + GAME_MAX_MS,
       moves: [],
       status: "active",
       result: null,
@@ -460,6 +458,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     emit(game.players.b, "game_over", payload);
     emitSpectators(game, "game_over", payload);
     if (onGameOver) { try { onGameOver(game); } catch { /* never block the game */ } }
+    for (const fn of gameOverListeners) { try { fn(game); } catch { /* a listener must never break the game */ } }
   }
 
   function move(uid, gameId, key, mv) {
@@ -479,7 +478,6 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     if (!played) throw err("illegal_move");
 
     if (isStandard(game)) {
-      // the mover's clock stops here: take off the time this turn used, then the opponent's clock starts
       game.clocks[color] = Math.max(0, game.clocks[color] - (now() - game.turnStartedAt));
       game.turnStartedAt = now();
       game.moveDeadline = now() + game.clocks[game.chess.turnColor()];
@@ -529,7 +527,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
   }
 
   async function adjudicateGame(game) {
-    if (isStandard(game)) return;   // Standard Play is never decided by the position
+    if (isStandard(game)) return;
     if (game.adjudicating) return;
     game.adjudicating = true;
     let cp = null;
@@ -541,7 +539,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
 
   function ack(uid, gameId, key, ply) {
     const { game, color } = playerGame(uid, gameId, key);
-    if (isStandard(game)) return { ok: true };   // the server's own clock is final: a player's reply never moves it
+    if (isStandard(game)) return { ok: true };
     if (game.status !== "active" || game.acked || game.paused) return { ok: true };
     if (game.chess.turnColor() !== color || Number(ply) !== game.moves.length) return { ok: true };
     game.acked = true;
@@ -744,6 +742,102 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     return { ok: true };
   }
 
+  const PERSIST_ACTIVE_MS = 6 * 60 * 60 * 1000;
+
+  function exportGames(t = now(), { final = false } = {}) {
+    const out = [];
+    for (const game of games.values()) {
+      const { chess, spectators, ...rest } = game;
+      const data = { ...rest };
+      if (final) data.savedAt = t;
+      out.push({ type: "game", id: game.id, data, expiresAt: game.status === "active" ? t + PERSIST_ACTIVE_MS : (game.endedAt || t) + GAME_KEEP_MS + 5 * 60 * 1000 });
+    }
+    return out;
+  }
+
+  function importGames(records, { now: t = now() } = {}) {
+    let restored = 0;
+    for (const rec of records) {
+      if (rec.type !== "game" || !rec.data || !rec.data.players) continue;
+      try {
+        const d = rec.data;
+        const chess = new Chess();
+        for (const m of d.moves || []) {
+          const uci = String(m.uci || "");
+          if (!chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined })) throw new Error("replay failed");
+        }
+        const game = { ...d, chess, spectators: new Map() };
+        const graceful = Number(d.savedAt) > 0;
+        const base = graceful ? Number(d.savedAt) : rec.savedAt || t;
+        delete game.savedAt;
+        if (game.status === "active") {
+          const std = game.gameMode === "standard";
+          const turn = chess.turnColor();
+          const deadline = std
+            ? game.turnStartedAt + game.clocks[turn]
+            : game.acked ? game.moveDeadline : Math.max(game.moveDeadline, game.turnStartedAt + ACK_MAX_MS + MOVE_MS);
+          const left = game.paused
+            ? game.pausedLeft
+            : std ? Math.max(1000, deadline - base) : Math.max(RESUME_MIN_MS, Math.min(MOVE_MS, deadline - base));
+          game.paused = true;
+          game.pausedLeft = left;
+          game.acked = true;
+          game.turnStartedAt = t;
+          game.moveDeadline = t + left;
+          if (graceful && game.endsAt) game.endsAt += Math.max(0, t - base);
+          for (const c of ["w", "b"]) {
+            const uid = game.players[c];
+            const profile = game.profiles && game.profiles[uid] ? game.profiles[uid] : { uid };
+            const existing = users.get(uid);
+            if (existing) existing.gameId = game.id;
+            else users.set(uid, { profile: publicProfile(profile), conns: new Map(), gameId: game.id, offlineSince: t, lastChallengeAt: 0 });
+          }
+        }
+        rooms.set(game.room.code, game.id);
+        games.set(game.id, game);
+        restored += 1;
+      } catch (e) {
+        console.error("[chess] could not restore a saved game:", e && e.message);
+      }
+    }
+    return restored;
+  }
+
+  function replacePlayer(oldUid, newUid, newProfile) {
+    const old = users.get(oldUid);
+    const game = old && old.gameId ? games.get(old.gameId) : null;
+    if (!game || game.status !== "active") throw err("no_game");
+    if (isBusy(newUid)) throw err("busy");
+    const color = colorOf(game, oldUid);
+    if (!color) throw err("no_game");
+    const profile = publicProfile({ ...newProfile, uid: newUid });
+    const existing = users.get(newUid);
+    if (existing) existing.profile = profile;
+    else users.set(newUid, { profile, conns: new Map(), gameId: null, offlineSince: now(), lastChallengeAt: 0 });
+    users.get(newUid).gameId = game.id;
+    old.gameId = null;
+    game.players[color] = newUid;
+    delete game.profiles[oldUid];
+    game.profiles[newUid] = profile;
+    if (game.room.host === oldUid) game.room.host = newUid;
+    return game.id;
+  }
+
+  function viewProfile(requesterUid, targetUid) {
+    if (requesterUid !== targetUid) {
+      let together = false;
+      for (const game of games.values()) {
+        if (!colorOf(game, targetUid)) continue;
+        if (colorOf(game, requesterUid) || game.spectators.has(requesterUid)) { together = true; break; }
+      }
+      if (!together) throw err("not_together");
+    }
+    const u = users.get(targetUid);
+    if (u) return publicProfile(u.profile);
+    for (const game of games.values()) if (game.profiles && game.profiles[targetUid]) return publicProfile(game.profiles[targetUid]);
+    return publicProfile({ uid: targetUid });
+  }
+
   function sweep() {
     dropStale();
     const t = now();
@@ -785,7 +879,9 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     connect, disconnect, online, annotate, presenceOf, challenge, cancelChallenge, respond,
     move, resign, offerDraw, respondDraw, myGame, sweep, startDirect, isOnline, isBusy,
     getRoom, setRoom, spectate, leaveSpectate, voiceJoin, voiceSignal, ack, syncState,
+    exportGames, importGames, replacePlayer, viewProfile,
     setOnGameOver: (fn) => { onGameOver = typeof fn === "function" ? fn : null; },
+    addGameOverListener: (fn) => { if (typeof fn === "function") gameOverListeners.push(fn); },
     gameIdOf: (uid) => { const u = users.get(uid); return u && u.gameId ? u.gameId : null; },
     connectionCount: (uid) => (users.get(uid) ? users.get(uid).conns.size : 0),
     stats: () => ({ users: users.size, games: games.size, challenges: challenges.size }),

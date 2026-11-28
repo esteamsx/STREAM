@@ -1,6 +1,7 @@
 import { SEAT_COLORS, SEAT_NAMES, SIZE, LADDERS, SNAKES, newState, roll as engineRoll, rollValue, seatOfTurn, viewOf, cellOf, walkOf } from "/snakes/snakes-engine.js";
 import { sound } from "/chess/chess-sound.js";
 import { createVoice } from "/ludo/ludo-voice.js";
+import { attachPlayerCard, claimGuestIfRequested } from "/player-card.js";
 
 const GUEST_MATCH = /^\/snakes\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : null;
@@ -93,6 +94,12 @@ function photoSrc(url) {
   if (!url) return null;
   if (GUEST_TOKEN && url.startsWith("/api/chess/avatar/")) return "/api/snakes/guest/avatar/" + encodeURIComponent(GUEST_TOKEN);
   return url;
+}
+const pcCtx = () => ({ base: BASE, query: "", photoSrc, signupNext: GUEST_TOKEN ? "/snakes/guest/" + GUEST_TOKEN + "?claim=1" : "" });
+function pcAvatar(p, status) {
+  const box = avatar(p, status);
+  if (state.game && state.game.mode === "online") attachPlayerCard(box, p, pcCtx);
+  return box;
 }
 function avatar(p, status) {
   const letter = ((p && (p.name || p.username)) || "?").trim().charAt(0).toUpperCase() || "?";
@@ -359,7 +366,7 @@ function paintPlayers() {
     const at = v.pos[p.seat] || 0;
     const sub = gone ? SEAT_NAMES[cname] + " | left" : at ? "Square " + at : "At the start";
     box.appendChild(h("div", { class: "sx-pl" + (live ? " live" : "") + (mine ? " me" : "") + (gone ? " gone" : ""), "data-seat": p.seat, "data-color": cname, style: "--pc:" + SEAT_HEX[cname] }, [
-      avatar(p, status),
+      pcAvatar(p, status),
       h("div", { class: "sx-pin" }, [nameWithBadge(playerLabel(g, p), p.verified), h("span", { text: sub })]),
       h("div", { class: "sx-pt", "data-timer": p.seat }),
     ]));
@@ -680,7 +687,7 @@ function finishGame(winner, reason, view, players, result) {
     const gone = (g.view.out || []).includes(p.seat);
     const at = pos[p.seat] || 0;
     list.appendChild(h("div", { class: "sx-res" + (p.seat === winner ? " win" : ""), style: "--pc:" + SEAT_HEX[SEAT_COLORS[p.seat]] }, [
-      avatar(p),
+      pcAvatar(p),
       h("div", { class: "grow" }, [nameWithBadge(playerLabel(g, p), p.verified), h("small", { text: gone ? "Left the game" : p.seat === winner ? "Reached 100" : at ? "Stopped on square " + at : "Never left the start" })]),
       h("b", { class: "pts", text: gone ? "-" : String(at) }),
     ]));
@@ -1440,6 +1447,7 @@ async function joinSnakesGuest(btn, input) {
   }
 }
 async function initGuest() {
+  if (await claimGuestIfRequested({ base: BASE })) return;
   $("cxMenu").hidden = true;
   const back = $("cxBack"); if (back) back.setAttribute("href", "/snakes");
   const cog = $("cxCog"); if (cog) cog.style.display = "none";

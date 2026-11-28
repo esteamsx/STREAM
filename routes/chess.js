@@ -2,10 +2,13 @@ import crypto from "crypto";
 import { createChessHub } from "../services/chess-mp.js";
 import { adjudicatePosition } from "../services/chess-adjudicate.js";
 import { replayBotGame, analyzeBotGame } from "../services/chess-anticheat.js";
+import { hashSecret, attachMultiplayerExtras } from "../services/mp-guest-support.js";
+import { mpRuntime } from "../services/mp-runtime.js";
+import { outcomesFromChess } from "../services/player-stats.js";
 
 const MAX_TABS = 10;
 
-export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, isVerificationActive, isAdminEmail, creditChessBotWin, recordChessReview, recordWeeklyActivityPulse, hub = createChessHub({ adjudicate: adjudicatePosition }) }) {
+export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, isVerificationActive, isAdminEmail, creditChessBotWin, recordChessReview, recordWeeklyActivityPulse, persistence = mpRuntime.persistence, playerStats = mpRuntime.playerStats, hub = createChessHub({ adjudicate: adjudicatePosition }) }) {
   const readLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.uid).middleware();
   const challengeLimiter = new SimpleRateLimiter(20, 60 * 1000, (req) => req.uid).middleware();
   const moveLimiter = new SimpleRateLimiter(40, 10 * 1000, (req) => req.uid).middleware();
@@ -60,7 +63,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     const uid = raw.slice(0, at), secret = raw.slice(at + 1);
     const g = guests.get(uid);
     if (!g) return null;
-    const a = Buffer.from(g.secret), b = Buffer.from(secret);
+    const a = Buffer.from(g.secretHash), b = Buffer.from(hashSecret(secret));
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     return { uid, ...g };
   }
@@ -406,7 +409,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     if (hub.isBusy(l.hostUid)) return res.status(409).json({ error: "The host is in another game right now. Try again in a moment.", code: "host_busy" });
     const uid = "guest_" + crypto.randomBytes(8).toString("hex");
     const secret = crypto.randomBytes(18).toString("hex");
-    guests.set(uid, { secret, name, token: l.token, createdAt: Date.now() });
+    guests.set(uid, { secretHash: hashSecret(secret), name, token: l.token, createdAt: Date.now() });
     l.guestUid = uid;
     l.status = "playing";
     const secure = req.secure || String(req.get("x-forwarded-proto") || "").split(",")[0].trim() === "https";
@@ -452,6 +455,13 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
   router.post("/api/chess/guest/game/:id/draw/respond", requireSiteOrigin, guestMoveLimiter, requireGuest, (req, res) => {
     const b = req.body || {};
     act(res, () => hub.respondDraw(req.guest.uid, req.params.id, b.key, !!b.accept));
+  });
+
+  attachMultiplayerExtras({
+    router, kind: "chess", statsKey: "chess", hub, links, guests, persistence, playerStats, outcomesOf: outcomesFromChess,
+    requireAuth, requireSiteOrigin, requireGuest, readLimiter, guestLimiter: guestMoveLimiter, claimLimiter: challengeLimiter,
+    getUserProfile, photoFor, homePath: "/chess",
+    clearGuestCookie: (res) => res.clearCookie(GUEST_COOKIE, { path: "/api/chess/guest" }),
   });
 
   const timer = setInterval(() => {

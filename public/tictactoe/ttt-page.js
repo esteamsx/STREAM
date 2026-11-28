@@ -1,6 +1,7 @@
 import { MARKS, newState, move as engineMove, chooseMove, viewOf, seatOfTurn, emptyCells } from "/tictactoe/ttt-engine.js";
 import { sound } from "/chess/chess-sound.js";
 import { createVoice } from "/ludo/ludo-voice.js";
+import { attachPlayerCard, claimGuestIfRequested } from "/player-card.js";
 
 const BASE = "/api/tictactoe";
 const STREAM = "/api/chess/stream";
@@ -88,6 +89,12 @@ function toast(msg) {
   t.style.display = "block";
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.style.display = "none"; }, 2800);
+}
+const pcCtx = () => ({ base: GAME_API(), query: GUEST_TOKEN ? "?invite=" + encodeURIComponent(GUEST_TOKEN) : "", signupNext: GUEST_TOKEN ? "/tictactoe/guest/" + GUEST_TOKEN + "?claim=1" : "" });
+function pcAvatar(p, status) {
+  const box = avatar(p, status);
+  if (state.game && state.game.mode === "online") attachPlayerCard(box, p, pcCtx);
+  return box;
 }
 function avatar(p, status) {
   const letter = ((p && (p.name || p.username)) || "?").trim().charAt(0).toUpperCase() || "?";
@@ -288,7 +295,7 @@ function paintPlayers() {
     const badge = h("span", { class: "tx-badge", text: mark });
     badge.style.setProperty("--mc", MARK_HEX[mark]);
     box.appendChild(h("div", { class: "tx-pl" + (live ? " live" : "") + (mine ? " me" : "") + (v.winner === p.seat ? " won" : ""), "data-seat": p.seat, "data-mark": mark, style: "--pc:" + MARK_HEX[mark] }, [
-      avatar(p, status),
+      pcAvatar(p, status),
       h("div", { class: "tx-pin" }, [nameWithBadge(playerLabel(g, p), p.verified), h("span", { text: "Plays " + mark })]),
       badge,
       h("div", { class: "tx-pt", "data-timer": p.seat }),
@@ -1258,6 +1265,7 @@ async function joinGuest(btn, input) {
   }
 }
 async function initGuest() {
+  if (await claimGuestIfRequested({ base: GAME_API(), query: "?invite=" + encodeURIComponent(GUEST_TOKEN) })) return;
   $("cxMenu").hidden = true;
   const back = $("cxBack");
   if (back) back.setAttribute("href", "/");

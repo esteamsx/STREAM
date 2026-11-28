@@ -1,0 +1,61 @@
+export const RATING_MIN = 0;
+export const RATING_MAX = 10;
+export const RATING_START = 5;
+export const RATING_SCALE = 2;
+
+export const clampRating = (r) => Math.min(RATING_MAX, Math.max(RATING_MIN, Number.isFinite(r) ? r : RATING_START));
+export const roundRating = (r) => Math.round(clampRating(r) * 100) / 100;
+export const displayRating = (r) => Math.round(clampRating(r) * 10) / 10;
+
+export function expectedScore(rating, opponent) {
+  return 1 / (1 + Math.pow(10, (opponent - rating) / RATING_SCALE));
+}
+
+export function kFactor(ratedGames) {
+  const n = Number(ratedGames) || 0;
+  if (n < 10) return 0.6;
+  if (n < 30) return 0.35;
+  return 0.2;
+}
+
+const SCORE = { win: 1, draw: 0.5, loss: 0 };
+
+export function pairDelta(me, opp, score) {
+  return kFactor(me.ratedGames) * (score - expectedScore(me.rating, opp.rating));
+}
+
+export function rateMatch(players) {
+  const n = players.length;
+  const out = new Map();
+  if (n < 2) return out;
+  const winners = players.filter((p) => p.outcome === "win");
+  const damp = n > 2 ? 2 / n : 1;
+  for (const me of players) {
+    let sum = 0;
+    let count = 0;
+    if (winners.length === 1) {
+      const w = winners[0];
+      if (me === w) {
+        for (const other of players) {
+          if (other === me) continue;
+          sum += pairDelta(me, other, 1);
+          count += 1;
+        }
+      } else {
+        sum += pairDelta(me, w, 0);
+        count += 1;
+      }
+    } else {
+      for (const other of players) {
+        if (other === me) continue;
+        sum += pairDelta(me, other, 0.5);
+        count += 1;
+      }
+    }
+    const delta = count ? (sum / count) * damp : 0;
+    out.set(me.uid, { before: me.rating, after: roundRating(me.rating + delta), delta });
+  }
+  return out;
+}
+
+export const outcomeScore = (outcome) => SCORE[outcome];

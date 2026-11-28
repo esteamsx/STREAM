@@ -1,9 +1,12 @@
 import crypto from "crypto";
 import { createTttHub } from "../services/ttt-mp.js";
+import { hashSecret, attachMultiplayerExtras } from "../services/mp-guest-support.js";
+import { mpRuntime } from "../services/mp-runtime.js";
+import { outcomesFromSeats } from "../services/player-stats.js";
 
 /* Tic-Tac-Toe API. Presence and the event stream are shared with chess (/api/chess/stream), so a signed-in
    player is online for Tic-Tac-Toe on every page. Guests join through one-use, scoped invitation links. */
-export function registerTttRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, chessHub, hub = createTttHub({ chess: chessHub }) }) {
+export function registerTttRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, chessHub, persistence = mpRuntime.persistence, playerStats = mpRuntime.playerStats, hub = createTttHub({ chess: chessHub }) }) {
   const photoFor = (uid, p) => {
     if (!p || p.showProfilePhoto === false || !p.photoURL) return null;
     const url = String(p.photoURL);
@@ -48,7 +51,7 @@ export function registerTttRoutes(router, { requireAuth, requireSiteOrigin, Simp
     const uid = raw.slice(0, at), secret = raw.slice(at + 1);
     const guest = guests.get(uid);
     if (!guest || guest.token !== token) return null;
-    const a = Buffer.from(guest.secret), b = Buffer.from(secret);
+    const a = Buffer.from(guest.secretHash), b = Buffer.from(hashSecret(secret));
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
     return { uid, ...guest };
   }
@@ -198,7 +201,7 @@ export function registerTttRoutes(router, { requireAuth, requireSiteOrigin, Simp
     if (hub.isBusy(l.hostUid)) return res.status(409).json({ error: "The host is in another game right now. Try again in a moment.", code: "host_busy" });
     const uid = "guest_" + crypto.randomBytes(8).toString("hex");
     const secret = crypto.randomBytes(18).toString("hex");
-    guests.set(uid, { secret, name, token: l.token, createdAt: Date.now() });
+    guests.set(uid, { secretHash: hashSecret(secret), name, token: l.token, createdAt: Date.now() });
     l.guestUid = uid;
     l.status = "playing";
     const secure = req.secure || String(req.get("x-forwarded-proto") || "").split(",")[0].trim() === "https";
@@ -256,6 +259,13 @@ export function registerTttRoutes(router, { requireAuth, requireSiteOrigin, Simp
     act(res, () => hub.spectate(req.uid, b.code, b.pin));
   });
   router.post("/api/tictactoe/spectate/leave", requireAuth, requireSiteOrigin, specLimiter, (req, res) => act(res, () => hub.leaveSpectate(req.uid)));
+
+  attachMultiplayerExtras({
+    router, kind: "tictactoe", statsKey: "ttt", hub, links, guests, persistence, playerStats, outcomesOf: (g) => outcomesFromSeats("ttt", g),
+    requireAuth, requireSiteOrigin, requireGuest, readLimiter, guestLimiter: guestMoveLimiter, claimLimiter: challengeLimiter,
+    getUserProfile, photoFor, homePath: "/tictactoe",
+    clearGuestCookie: (res, guest) => res.clearCookie(guestCookieName(guest.token), { path: "/api/tictactoe/guest" }),
+  });
 
   const timer = setInterval(() => {
     try { hub.sweep(); } catch (e) { console.error("[ttt] sweep", e && e.message); }

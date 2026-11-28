@@ -4,6 +4,7 @@ import {
 } from "/whot/whot-engine.js";
 import { sound } from "/chess/chess-sound.js";
 import { createVoice } from "/ludo/ludo-voice.js";
+import { attachPlayerCard, claimGuestIfRequested } from "/player-card.js";
 
 const GUEST_MATCH = /^\/whot\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : "";
@@ -172,6 +173,12 @@ function photoSrc(url) {
   if (!url) return null;
   if (GUEST_TOKEN && url.startsWith("/api/chess/avatar/")) return "/api/whot/guest/avatar/" + encodeURIComponent(GUEST_TOKEN);
   return url;
+}
+const pcCtx = () => ({ base: BASE, query: "", photoSrc, signupNext: GUEST_TOKEN ? "/whot/guest/" + GUEST_TOKEN + "?claim=1" : "" });
+function pcAvatar(p, status) {
+  const box = avatar(p, status);
+  if (state.game && state.game.mode === "online") attachPlayerCard(box, p, pcCtx);
+  return box;
 }
 function avatar(p, status) {
   const letter = ((p && (p.name || p.username)) || "?").trim().charAt(0).toUpperCase() || "?";
@@ -392,7 +399,7 @@ function paintPlayers() {
     const status = g.mode === "online" && !mine && !p.bot ? (p.online === false ? "offline" : "available") : null;
     const sub = gone ? SEAT_NAMES[cname] + " | left" : count + (count === 1 ? " card" : " cards") + (called ? " | Last card!" : "");
     box.appendChild(h("div", { class: "wx-pl" + (live ? " live" : "") + (mine ? " me" : "") + (gone ? " gone" : ""), "data-seat": p.seat, "data-color": cname, style: "--pc:" + SEAT_HEX[cname] }, [
-      avatar(p, status),
+      pcAvatar(p, status),
       h("div", { class: "wx-pin" }, [nameWithBadge(playerLabel(g, p), p.verified), h("span", { class: called ? "last" : "", text: sub })]),
       h("div", { class: "wx-pt", "data-timer": p.seat }),
     ]));
@@ -832,7 +839,7 @@ function finishGame(winner, reason, view, players, result) {
     const gone = (g.view.out || []).includes(p.seat);
     const cname = SEAT_COLORS[p.seat];
     list.appendChild(h("div", { class: "wx-res" + (p.seat === winner ? " win" : ""), style: "--pc:" + SEAT_HEX[cname] }, [
-      avatar(p),
+      pcAvatar(p),
       h("div", { class: "grow" }, [nameWithBadge(playerLabel(g, p), p.verified), h("small", { text: gone ? "Left the game" : p.seat === winner ? "Out of cards" : left + (left === 1 ? " card left" : " cards left") })]),
       h("b", { class: "pts", text: gone ? "-" : String(points[p.seat] != null ? points[p.seat] : 0) }),
     ]));
@@ -1428,6 +1435,7 @@ async function joinGuest(btn, input) {
   } catch (e) { busy(btn, false); toast(e.message); if (e.code === "ended" || e.code === "playing" || e.code === "expired") refreshGuestInfo(); }
 }
 async function initGuest() {
+  if (await claimGuestIfRequested({ base: BASE })) return;
   $("cxMenu").hidden = true;
   $("cxGuest").hidden = false;
   const back = $("cxBack"); if (back) back.setAttribute("href", "/whot");

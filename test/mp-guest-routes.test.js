@@ -1,0 +1,273 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerChessRoutes } from "../routes/chess.js";
+import { registerWhotRoutes } from "../routes/whot.js";
+import { registerSnakesRoutes } from "../routes/snakes.js";
+import { registerTttRoutes } from "../routes/tictactoe.js";
+import { createMpPersistence } from "../services/mp-persist.js";
+import { createPlayerStats } from "../services/player-stats.js";
+import { createFakeFirestore } from "./helpers/fake-firestore.js";
+
+const quiet = { log() {}, warn() {}, error() {} };
+const pass = (req, res, next) => next();
+class Limiter { middleware() { return pass; } }
+
+const KINDS = {
+  chess: { api: "chess", register: registerChessRoutes, stats: "chess", startEvent: "game_start", helloEvent: "hello" },
+  whot: { api: "whot", register: registerWhotRoutes, stats: "whot", startEvent: "whot_game_start", helloEvent: "whot_hello" },
+  snakes: { api: "snakes", register: registerSnakesRoutes, stats: "snakes", startEvent: "snakes_game_start", helloEvent: "snakes_hello" },
+  ttt: { api: "tictactoe", register: registerTttRoutes, stats: "ttt", startEvent: "ttt_game_start", helloEvent: "ttt_hello" },
+};
+
+function profileOf(uid) {
+  return { uid, firstName: uid, lastName: "", username: uid.toLowerCase(), showProfilePhoto: false };
+}
+
+async function boot(kind, fake) {
+  const cfg = KINDS[kind];
+  const handlers = new Map();
+  const router = {
+    get: (path, ...chain) => handlers.set("GET " + path, chain),
+    post: (path, ...chain) => handlers.set("POST " + path, chain),
+    use: () => {},
+  };
+  const persistence = createMpPersistence({ db: fake.db, log: quiet, setTimer: () => 0, clearTimer: () => {} });
+  const playerStats = createPlayerStats({ db: fake.db, log: quiet });
+  const deps = {
+    requireAuth: (req, res, next) => (req.uid ? next() : res.status(401).json({ error: "not_authenticated" })),
+    requireSiteOrigin: pass,
+    SimpleRateLimiter: Limiter,
+    getUserProfile: async (uid) => profileOf(uid),
+    searchUsersByUsername: async () => [],
+    creditCompetitiveGameWin: async () => {},
+    persistence,
+    playerStats,
+  };
+  let chessHub = null;
+  if (kind !== "chess") {
+    const chessRouter = { get() {}, post() {}, use() {} };
+    chessHub = registerChessRoutes(chessRouter, { ...deps, persistence: null, playerStats: null });
+    deps.chessHub = chessHub;
+  }
+  const hub = cfg.register(router, deps);
+  const presence = chessHub || hub;
+  await persistence.start();
+  const events = new Map();
+  const connectUser = (uid, profile) => {
+    events.set(uid, []);
+    return presence.connect(uid, profile || { uid, username: uid.toLowerCase(), name: uid, photo: null, verified: false, guest: uid.startsWith("guest_") }, { send: (e, d) => events.get(uid).push([e, d]) });
+  };
+  const last = (uid, name) => [...(events.get(uid) || [])].reverse().find((x) => x[0] === name)?.[1];
+
+  async function call(method, path, { uid = null, params = {}, body = {}, cookies = {}, query = {} } = {}) {
+    const chain = handlers.get(method + " " + path);
+    assert.ok(chain, "missing route " + method + " " + path);
+    const out = { status: 200, body: null, cookies: [], cleared: [], sse: null, ended: false };
+    const req = { uid, params, body, cookies, query, ip: "10.0.0.1", secure: true, get: () => "", on() {}, socket: { on() {} } };
+    const sse = [];
+    const res = {
+      headersSent: false,
+      set(k, v) { return res; },
+      status(c) { out.status = c; return res; },
+      json(b) { out.body = b; out.ended = true; return res; },
+      cookie(name, value) { out.cookies.push([name, value]); return res; },
+      clearCookie(name) { out.cleared.push(name); return res; },
+      flushHeaders() {},
+      write(text) { sse.push(text); return true; },
+      on() {},
+      end() { out.ended = true; },
+      type() { return res; },
+      send(b) { out.body = b; return res; },
+    };
+    let i = 0;
+    const pending = [];
+    const next = () => { const h = chain[i++]; if (h) pending.push(Promise.resolve(h(req, res, next))); };
+    next();
+    while (pending.length) await pending.shift();
+    out.sse = sse;
+    out.events = () => parseSse(sse);
+    return out;
+  }
+  return { cfg, hub, chessHub, presence, persistence, playerStats, call, connectUser, last, events };
+}
+
+function parseSse(chunks) {
+  return chunks.join("").split("\n\n").map((block) => {
+    const m = /event: ([^\n]+)\ndata: (.+)/s.exec(block);
+    return m ? [m[1], JSON.parse(m[2])] : null;
+  }).filter(Boolean);
+}
+const lastEvent = (stream, name) => [...stream.events()].reverse().find((e) => e[0] === name)?.[1];
+
+function guestRoute(cfg, tail) { return "/api/" + cfg.api + "/guest" + tail; }
+
+async function startGuestGame(w, kind, host = "HOST", name = "Zed") {
+  const cfg = w.cfg;
+  w.connectUser(host);
+  const created = await w.call("POST", guestRoute(cfg, "/links"), { uid: host, body: { color: "white" } });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  const token = (created.body.link || created.body).token;
+  const joined = await w.call("POST", guestRoute(cfg, "/join/:token"), { params: { token }, body: { name } });
+  assert.equal(joined.status, 200, JSON.stringify(joined.body));
+  const [cookieName, cookieValue] = joined.cookies[0];
+  const cookies = { [cookieName]: cookieValue };
+  const query = kind === "ttt" ? { invite: token } : {};
+  const stream = await w.call("GET", guestRoute(cfg, "/stream"), { cookies, query });
+  assert.ok(stream.sse.length > 0, "stream should have opened");
+  const guestUid = cookieValue.split(".")[0];
+  return { token, cookies, query, guestUid, host, stream };
+}
+
+for (const kind of Object.keys(KINDS)) {
+  test(kind + ": a guest link and an active guest game survive a server restart", async () => {
+    const fake = createFakeFirestore();
+    const a = await boot(kind, fake);
+    const s = await startGuestGame(a, kind);
+    const infoBefore = await a.call("GET", guestRoute(a.cfg, "/info/:token"), { params: { token: s.token }, cookies: s.cookies, query: s.query });
+    assert.equal(infoBefore.body.status, "playing");
+    assert.equal(infoBefore.body.you, true);
+    const helloA = lastEvent(s.stream, a.cfg.helloEvent);
+    const startA = lastEvent(s.stream, a.cfg.startEvent);
+    const gameId = (helloA && helloA.game && helloA.game.id) || (startA && startA.id);
+    assert.ok(gameId, "a game should be running");
+    await a.persistence.shutdown();
+
+    const stored = [...fake.stores.get("mpRooms").values()];
+    const guestDoc = stored.find((d) => d.type === "guest");
+    assert.ok(guestDoc, "guest session must be stored");
+    const guestData = JSON.parse(guestDoc.data);
+    assert.ok(guestData.secretHash && !guestData.secret, "guest secret must be stored hashed");
+
+    const b = await boot(kind, fake);
+    const infoAfter = await b.call("GET", guestRoute(b.cfg, "/info/:token"), { params: { token: s.token }, cookies: s.cookies, query: s.query });
+    assert.equal(infoAfter.status, 200);
+    assert.equal(infoAfter.body.status, "playing");
+    assert.equal(infoAfter.body.you, true, "the same guest cookie must still be accepted");
+
+    const stream = await b.call("GET", guestRoute(b.cfg, "/stream"), { cookies: s.cookies, query: s.query });
+    assert.ok(stream.sse.length > 0);
+    b.connectUser(s.host);
+    const hello = lastEvent(stream, b.cfg.helloEvent);
+    const restoredGame = (hello && hello.game) || null;
+    assert.ok(restoredGame, "the game must be resumed for the reconnecting guest");
+    assert.equal(restoredGame.id, gameId);
+    const hostHello = b.last(s.host, b.cfg.helloEvent);
+    assert.equal(hostHello.game.id, gameId);
+  });
+
+  test(kind + ": a wrong or forged guest cookie is still rejected after a restart", async () => {
+    const fake = createFakeFirestore();
+    const a = await boot(kind, fake);
+    const s = await startGuestGame(a, kind);
+    await a.persistence.shutdown();
+    const b = await boot(kind, fake);
+    const [name, value] = Object.entries(s.cookies)[0];
+    const forged = { [name]: value.split(".")[0] + ".deadbeefdeadbeefdeadbeefdeadbeefdead" };
+    const res = await b.call("GET", guestRoute(b.cfg, "/stream"), { cookies: forged, query: s.query });
+    assert.equal(res.status, 401);
+  });
+
+  test(kind + ": profile cards are only available for players in your game", async () => {
+    const fake = createFakeFirestore();
+    const a = await boot(kind, fake);
+    const s = await startGuestGame(a, kind);
+    const own = await a.call("GET", guestRoute(a.cfg, "/profile/:uid"), { params: { uid: s.guestUid }, cookies: s.cookies, query: s.query });
+    assert.equal(own.status, 200, JSON.stringify(own.body));
+    assert.equal(own.body.self, true);
+    assert.equal(own.body.viewerIsGuest, true);
+    assert.equal(own.body.stats.rating, 5);
+    const opp = await a.call("GET", guestRoute(a.cfg, "/profile/:uid"), { params: { uid: s.host }, cookies: s.cookies, query: s.query });
+    assert.equal(opp.status, 200);
+    assert.equal(opp.body.self, false);
+    assert.equal(opp.body.profile.uid, s.host);
+    const stranger = await a.call("GET", "/api/" + a.cfg.api + "/profile/:uid", { uid: "STRANGER", params: { uid: s.host } });
+    assert.equal(stranger.status, 403);
+    const hostView = await a.call("GET", "/api/" + a.cfg.api + "/profile/:uid", { uid: s.host, params: { uid: s.guestUid } });
+    assert.equal(hostView.status, 200);
+    assert.equal(hostView.body.profile.guest, true);
+    const anon = await a.call("GET", "/api/" + a.cfg.api + "/profile/:uid", { params: { uid: s.host } });
+    assert.equal(anon.status, 401);
+  });
+
+  test(kind + ": a guest who signs up keeps their seat, game and stats, with no duplicate player", async () => {
+    const fake = createFakeFirestore();
+    const a = await boot(kind, fake);
+    const s = await startGuestGame(a, kind);
+    const stats = a.playerStats;
+    await fake.db.collection("playerStats").doc(s.guestUid).set({ games: { [a.cfg.stats]: { played: 3, wins: 2, losses: 1, draws: 0, rating: 5, ratedGames: 0, pairs: {}, recent: [] } } });
+    await fake.db.collection("playerStats").doc("ACCOUNT").set({ games: { [a.cfg.stats]: { played: 1, wins: 0, losses: 1, draws: 0, rating: 4.6, ratedGames: 1, pairs: {}, recent: [] } } });
+
+    const isHost = await a.call("POST", guestRoute(a.cfg, "/claim"), { uid: s.host, cookies: s.cookies, query: s.query });
+    assert.equal(isHost.status, 400);
+
+    const claimed = await a.call("POST", guestRoute(a.cfg, "/claim"), { uid: "ACCOUNT", cookies: s.cookies, query: s.query });
+    assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
+    assert.equal(claimed.body.resumed, true);
+    assert.ok(claimed.body.next.startsWith("/"));
+    assert.ok(claimed.cleared.length >= 1, "the guest cookie must be cleared");
+
+    const merged = await stats.getStats("ACCOUNT", a.cfg.stats);
+    assert.equal(merged.played, 4);
+    assert.equal(merged.wins, 2);
+    assert.equal(merged.losses, 2);
+    assert.equal(fake.raw("playerStats", s.guestUid), undefined, "the guest stats record must be gone");
+
+    const old = await a.call("GET", guestRoute(a.cfg, "/stream"), { cookies: s.cookies, query: s.query });
+    assert.equal(old.status, 401, "the old guest session is not valid any more");
+
+    a.connectUser("ACCOUNT");
+    const hello = a.last("ACCOUNT", a.cfg.helloEvent);
+    assert.ok(hello && hello.game, "the account must land in the same game");
+    const gameId = a.hub.activeGameOf ? a.hub.activeGameOf("ACCOUNT").id : a.hub.myGame("ACCOUNT").id;
+    assert.equal(hello.game.id, gameId);
+    const seatsOfAccount = a.hub.activeGameOf ? a.hub.activeGameOf("ACCOUNT").players.filter((p) => p.uid === "ACCOUNT").length : 1;
+    assert.equal(seatsOfAccount, 1);
+    const guestSeat = a.hub.activeGameOf ? a.hub.activeGameOf(s.guestUid) : a.hub.myGame(s.guestUid);
+    assert.equal(guestSeat, null, "the old guest identity must not keep a seat");
+
+    await a.persistence.shutdown();
+    const b = await boot(kind, fake);
+    b.connectUser("ACCOUNT");
+    b.connectUser(s.host);
+    assert.ok(b.last("ACCOUNT", b.cfg.helloEvent).game, "the converted seat survives a restart too");
+  });
+
+  test(kind + ": a signed-in player who is already in a game cannot be merged into another", async () => {
+    const fake = createFakeFirestore();
+    const a = await boot(kind, fake);
+    const s = await startGuestGame(a, kind);
+    a.connectUser("OTHER1"); a.connectUser("OTHER2");
+    if (kind === "chess") a.hub.challenge("OTHER1", { toUid: "OTHER2", color: "white" }), a.hub.respond("OTHER2", [...a.events.get("OTHER2")].find((e) => e[0] === "challenge")[1].id, true);
+    else a.hub.startDirect("OTHER1", "OTHER2");
+    const res = await a.call("POST", guestRoute(a.cfg, "/claim"), { uid: "OTHER1", cookies: s.cookies, query: s.query });
+    assert.equal(res.status, 409);
+    const still = await a.call("GET", guestRoute(a.cfg, "/info/:token"), { params: { token: s.token }, cookies: s.cookies, query: s.query });
+    assert.equal(still.body.you, true, "the guest session must be left untouched");
+  });
+}
+
+test("guest links expire only by their own rules, not because of a restart", async () => {
+  const fake = createFakeFirestore();
+  const a = await boot("chess", fake);
+  a.connectUser("HOST");
+  const created = await a.call("POST", "/api/chess/guest/links", { uid: "HOST", body: { color: "white" } });
+  const token = (created.body.link || created.body).token;
+  await a.persistence.shutdown();
+
+  const b = await boot("chess", fake);
+  const info = await b.call("GET", "/api/chess/guest/info/:token", { params: { token } });
+  assert.equal(info.body.status, "open");
+
+  const docs = fake.stores.get("mpRooms");
+  const key = [...docs.keys()].find((k) => k.startsWith("chess:link:"));
+  const stored = docs.get(key);
+  const data = JSON.parse(stored.data);
+  assert.ok(stored.expiresAt >= data.expiresAt + 60 * 60 * 1000 - 5, "an open link is kept until one hour after it expires");
+  stored.expiresAt = Date.now() - 1000;
+  docs.set(key, stored);
+  await b.persistence.shutdown();
+  const c = await boot("chess", fake);
+  const gone = await c.call("GET", "/api/chess/guest/info/:token", { params: { token } });
+  assert.notEqual(gone.body.status, "open", "a record past its own expiry is removed on boot");
+  assert.equal(docs.has(key), false);
+});
