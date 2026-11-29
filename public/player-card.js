@@ -169,7 +169,7 @@ export function openPlayerCard(profile, ctx) {
   }
   body.appendChild(skel);
 
-  const url = ctx.base + "/profile/" + encodeURIComponent(profile.uid) + (ctx.query || "");
+  const url = typeof ctx.url === "function" ? ctx.url(profile) : (ctx.url || (ctx.base + "/profile/" + encodeURIComponent(profile.uid) + (ctx.query || "")));
   fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } })
     .then(async (res) => {
       const data = await res.json().catch(() => ({}));

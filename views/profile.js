@@ -93,6 +93,7 @@ input{font-family:inherit}
   display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;
   font-size:1.9rem;color:#04141a;background-size:cover;background-position:center;transition:opacity .2s var(--ease);
 }
+.pf-avatar.stats-tappable{cursor:pointer}
 .pf-avatar-check{
   position:absolute;inset:0;border-radius:50%;background:rgba(10,10,15,.6);
   display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.7);
@@ -2870,6 +2871,32 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   editBadge.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
   document.getElementById('pfAvatarWrap').appendChild(editBadge);
   setAvatar(profile);
+  const statsAvatar = document.getElementById('pfAvatar');
+  statsAvatar.classList.add('stats-tappable');
+  statsAvatar.setAttribute('role', 'button');
+  statsAvatar.setAttribute('tabindex', '0');
+  statsAvatar.setAttribute('aria-label', 'View your overall game stats');
+  statsAvatar.title = 'Tap to view your overall game stats';
+  const openOwnGameStats = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const { openPlayerCard } = await import('/player-card.js');
+      openPlayerCard({
+        uid: profile.uid,
+        name: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.username,
+        username: profile.username,
+        photo: profile.photoURL || profile.photo || null,
+        verified: !!(profile.isAdmin || profile.verified),
+      }, { url: '/api/profile/game-stats', editUrl: '/account' });
+    } catch (err) {
+      showToast('Could not open your game stats. Please try again.');
+    }
+  };
+  statsAvatar.addEventListener('click', openOwnGameStats);
+  statsAvatar.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') openOwnGameStats(e);
+  });
   if (window.EsStatus) {
     EsStatus.init({ me: profile });
     EsStatus.ring(document.getElementById('pfAvatar'), profile.uid, document.getElementById('pfAvatarWrap'));

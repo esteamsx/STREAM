@@ -835,6 +835,15 @@ const mpPersistence = createMpPersistence({ db });
 const playerStats = createPlayerStats({ db });
 mpRuntime.persistence = mpPersistence;
 mpRuntime.playerStats = playerStats;
+app.get("/api/profile/game-stats", requireAuth, async (req, res) => {
+  try {
+    const stats = await playerStats.getOverallStats(req.uid);
+    res.set("Cache-Control", "no-store").json({ stats, self: true, viewerIsGuest: false });
+  } catch (err) {
+    console.error("[profile-game-stats]", err && err.message);
+    res.status(500).json({ error: "Could not load your game stats." });
+  }
+});
 let mpReadyPromise = null;
 let mpRestored = false;
 app.use(/^\/api\/(chess|ludo|whot|snakes|tictactoe)\//, (req, res, next) => {
