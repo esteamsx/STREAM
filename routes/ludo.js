@@ -1,9 +1,11 @@
 import crypto from "crypto";
 import { createLudoHub } from "../services/ludo-mp.js";
+import { mpRuntime } from "../services/mp-runtime.js";
+import { outcomesFromLudo } from "../services/player-stats.js";
 
 /* Ludo API. Presence and the event stream are shared with chess (/api/chess/stream), so a
    signed-in player is online for Ludo on every page. Guests get their own stream below. */
-export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, creditCompetitiveGameWin, chessHub, hub = createLudoHub({ chess: chessHub }) }) {
+export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, creditCompetitiveGameWin, chessHub, playerStats = mpRuntime.playerStats, hub = createLudoHub({ chess: chessHub }) }) {
   const photoFor = (uid, p) => {
     if (!p || p.showProfilePhoto === false || !p.photoURL) return null;
     const url = String(p.photoURL);
@@ -40,6 +42,7 @@ export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, Sim
   hub.setOnGameOver((game) => {
     const l = linkByGame(game.id);
     if (l) { l.status = "ended"; l.endedAt = Date.now(); l.result = { winner: game.result ? game.result.winner : null, reason: game.result ? game.result.reason : null }; }
+    if (playerStats) playerStats.recordResult(outcomesFromLudo(game)).catch((e) => console.error("[ludo] stats", e && e.message));
   });
 
   function readGuest(req) {
@@ -72,6 +75,28 @@ export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, Sim
       res.status(500).json({ error: "Something went wrong. Please try again." });
     }
   };
+
+  async function sendCard(req, res, uid) {
+    try {
+      const requester = req.uid || req.guest.uid;
+      const target = String(uid || "").slice(0, 80);
+      const profile = hub.viewProfile(requester, target);
+      const stats = playerStats ? await playerStats.getOverallStats(target) : { played: 0, wins: 0, losses: 0, draws: 0, rating: 5, rated: false, byGame: {} };
+      res.set("Cache-Control", "no-store").json({
+        profile: { uid: profile.uid || target, username: profile.username || "", name: profile.name || "", photo: profile.photo || null, verified: !!profile.verified, guest: !!profile.guest || target.startsWith("guest_") },
+        stats, self: target === requester, viewerIsGuest: !!req.guest, game: "ludo",
+      });
+    } catch (e) {
+      if (e && e.code && e instanceof hub.HubError) {
+        const status = e.code === "no_game" ? 404 : e.code === "not_together" ? 403 : 400;
+        return res.status(status).set("Cache-Control", "no-store").json({ error: e.message, code: e.code });
+      }
+      console.error("[ludo] profile", e && e.message);
+      res.status(500).set("Cache-Control", "no-store").json({ error: "Could not load this profile." });
+    }
+  }
+  router.get("/api/ludo/profile/:uid", requireAuth, readLimiter, (req, res) => sendCard(req, res, req.params.uid));
+  router.get("/api/ludo/guest/profile/:uid", guestIpLimiter, requireGuest, (req, res) => sendCard(req, res, req.params.uid));
 
   /* ---- who is online ---- */
   router.get("/api/ludo/online", requireAuth, readLimiter, async (req, res) => {

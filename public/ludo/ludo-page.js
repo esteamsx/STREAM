@@ -4,6 +4,7 @@ import {
 } from "/ludo/ludo-engine.js";
 import { sound } from "/chess/chess-sound.js";
 import { createVoice } from "/ludo/ludo-voice.js";
+import { attachPlayerCard } from "/player-card.js";
 
 const GUEST_MATCH = /^\/ludo\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : null;
@@ -127,6 +128,10 @@ function avatar(p, status) {
     box.appendChild(img);
   } else box.appendChild(document.createTextNode(letter));
   if (status) box.appendChild(h("i", { class: "st " + status }));
+  if (!p.bot && p.uid && state.game && (state.game.mode === "online" || (state.game.mode === "bot" && state.me && p.uid === state.me.uid))) {
+    const base = GUEST_TOKEN ? "/api/ludo/guest" : "/api/ludo";
+    attachPlayerCard(box, p, { base, photoSrc, signupNext: GUEST_TOKEN ? "/ludo/guest/" + GUEST_TOKEN + "?claim=1" : "" });
+  }
   return box;
 }
 function nameWithBadge(name, verified) {

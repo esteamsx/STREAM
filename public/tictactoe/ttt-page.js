@@ -93,7 +93,7 @@ function toast(msg) {
 const pcCtx = () => ({ base: GAME_API(), query: GUEST_TOKEN ? "?invite=" + encodeURIComponent(GUEST_TOKEN) : "", signupNext: GUEST_TOKEN ? "/tictactoe/guest/" + GUEST_TOKEN + "?claim=1" : "" });
 function pcAvatar(p, status) {
   const box = avatar(p, status);
-  if (state.game && state.game.mode === "online") attachPlayerCard(box, p, pcCtx);
+  if (state.game && (state.game.mode === "online" || (state.game.mode === "bot" && p && p.uid && state.me && p.uid === state.me.uid))) attachPlayerCard(box, p, pcCtx);
   return box;
 }
 function avatar(p, status) {
@@ -205,7 +205,7 @@ function openSettings() {
 
 /* ------------------------------------------------------------------ games */
 const botProfile = (seat) => ({ seat, mark: MARKS[seat], bot: true, name: "Computer", username: "computer", online: true, out: false });
-const myProfile = (seat) => ({ seat, mark: MARKS[seat], name: (state.me && (state.me.name || state.me.username)) || "You", username: (state.me && state.me.username) || "", photo: state.me && state.me.photo, verified: !!(state.me && state.me.verified), online: true, out: false });
+const myProfile = (seat) => ({ uid: state.me && state.me.uid, seat, mark: MARKS[seat], name: (state.me && (state.me.name || state.me.username)) || "You", username: (state.me && state.me.username) || "", photo: state.me && state.me.photo, verified: !!(state.me && state.me.verified), online: true, out: false });
 
 function newGame(o) {
   return Object.assign({ mode: "bot", id: null, key: null, you: 0, players: [], view: null, deadline: 0, seq: 0, room: null, spectator: false, over: false, result: null,

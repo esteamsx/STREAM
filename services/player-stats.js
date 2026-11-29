@@ -5,13 +5,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const RATED_PAIR_LIMIT = 5;
 const COUNTED_PAIR_LIMIT = 12;
 const RECENT_KEEP = 12;
-const GAME_KEYS = ["chess", "whot", "snakes", "ttt"];
+const GAME_KEYS = ["chess", "whot", "snakes", "ttt", "ludo"];
 
 const ABORT_REASONS = {
   chess: { reasons: ["abandoned", "abandoned_both", "resign", "move_timeout", "timeout"], minLength: 6 },
   whot: { reasons: ["left", "timeout", "resign", "abandoned"], minLength: 6 },
   snakes: { reasons: ["left", "timeout", "resign", "abandoned"], minLength: 6 },
   ttt: { reasons: ["left", "timeout", "resign", "abandoned"], minLength: 3 },
+  ludo: { reasons: ["left", "timeout", "resign", "resigned"], minLength: 6 },
 };
 
 export const isGuestUid = (uid) => String(uid || "").startsWith("guest_");
@@ -60,6 +61,18 @@ export function outcomesFromSeats(kind, game) {
     reason: game.result ? game.result.reason : null,
     length: Number(game.seq) || 0,
     players: game.players.map((p) => ({ uid: p.uid, outcome: outcome(p) })),
+  };
+}
+
+export function outcomesFromLudo(game) {
+  const winner = game.result ? game.result.winner : null;
+  const outcome = (player) => (winner == null ? "draw" : player.color === winner ? "win" : "loss");
+  return {
+    kind: "ludo",
+    gameId: game.id,
+    reason: game.result ? game.result.reason : null,
+    length: Number(game.seq) || 0,
+    players: game.players.map((player) => ({ uid: player.uid, outcome: outcome(player) })),
   };
 }
 
@@ -141,6 +154,31 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     }
   }
 
+  async function getOverallStats(uid) {
+    const empty = { played: 0, wins: 0, losses: 0, draws: 0, rating: displayRating(RATING_START), rated: false, byGame: {} };
+    if (!db || !uid) return empty;
+    try {
+      const snap = await refOf(uid).get();
+      if (!snap.exists) return empty;
+      const doc = snap.data() || {};
+      let ratingPoints = 0, ratedGames = 0;
+      const out = { ...empty, byGame: {} };
+      for (const kind of GAME_KEYS) {
+        const g = cleanGame(doc.games && doc.games[kind]);
+        out.byGame[kind] = { played: g.played, wins: g.wins, losses: g.losses, draws: g.draws, rating: displayRating(g.rating), rated: g.ratedGames > 0 };
+        for (const key of ["played", "wins", "losses", "draws"]) out[key] += g[key];
+        ratingPoints += g.rating * g.ratedGames;
+        ratedGames += g.ratedGames;
+      }
+      out.rating = displayRating(ratedGames ? ratingPoints / ratedGames : RATING_START);
+      out.rated = ratedGames > 0;
+      return out;
+    } catch (err) {
+      log.error("[player-stats] overall read failed: " + String((err && (err.code || err.message)) || err).slice(0, 120));
+      return empty;
+    }
+  }
+
   async function mergeGuest(guestUid, uid) {
     if (!db || !isGuestUid(guestUid) || !uid || isGuestUid(uid)) return { merged: false };
     return db.runTransaction(async (tx) => {
@@ -173,5 +211,5 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     });
   }
 
-  return { recordResult, getStats, mergeGuest };
+  return { recordResult, getStats, getOverallStats, mergeGuest };
 }

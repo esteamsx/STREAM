@@ -68,6 +68,7 @@ const MESSAGES = {
   no_table: "That table is no longer open.",
   table_full: "That table is full.",
   few_players: "You need at least 2 players to start.",
+  not_together: "That player is not in your Ludo game.",
 };
 const err = (code) => new HubError(code, MESSAGES[code]);
 const COLOR_IDS = ["red", "green", "yellow", "blue"];
@@ -593,8 +594,21 @@ export function createLudoHub({ chess, now = () => Date.now(), randomHex = (n) =
     }
   }
 
+  function viewProfile(requesterUid, targetUid) {
+    if (requesterUid !== targetUid) {
+      let together = false;
+      for (const game of games.values()) {
+        if (!playerOf(game, targetUid)) continue;
+        if (playerOf(game, requesterUid) || game.spectators.has(requesterUid)) { together = true; break; }
+      }
+      if (!together) throw err("not_together");
+    }
+    for (const game of games.values()) if (playerOf(game, targetUid)) return profileOf(targetUid, game);
+    return profileOf(targetUid);
+  }
+
   return {
-    challenge, cancelChallenge, respond, startDirect, roll, move, resign, syncState, rewardableWin, sweep, hello,
+    challenge, cancelChallenge, respond, startDirect, roll, move, resign, syncState, rewardableWin, sweep, hello, viewProfile,
     createTable, startTableNow, leaveTable, myTable,
     getRoom, setRoom, spectate, leaveSpectate, voiceJoin, voiceSignal,
     isBusy, isOnline, activeGameOf,

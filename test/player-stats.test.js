@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPlayerStats, classifyEnding, outcomesFromChess, outcomesFromSeats } from "../services/player-stats.js";
+import { createPlayerStats, classifyEnding, outcomesFromChess, outcomesFromSeats, outcomesFromLudo } from "../services/player-stats.js";
 import { createFakeFirestore } from "./helpers/fake-firestore.js";
 
 const quiet = { log() {}, warn() {}, error() {} };
@@ -79,7 +79,7 @@ test("repeat farming between the same two accounts stops moving the rating, then
 
 test("a player can not write their own stats: only the server result path exists", async () => {
   const { stats } = make();
-  assert.deepEqual(Object.keys(stats).sort(), ["getStats", "mergeGuest", "recordResult"]);
+  assert.deepEqual(Object.keys(stats).sort(), ["getOverallStats", "getStats", "mergeGuest", "recordResult"]);
   const res = await stats.recordResult({ kind: "chess", gameId: "x", players: [{ uid: "A", outcome: "win" }], reason: "checkmate", length: 30 });
   assert.equal(res.skipped, "few_players");
   const same = await stats.recordResult({ kind: "chess", gameId: "y", players: [{ uid: "A", outcome: "win" }, { uid: "A", outcome: "loss" }], reason: "checkmate", length: 30 });
@@ -126,6 +126,21 @@ test("results are read straight from the finished game objects", () => {
   assert.deepEqual(seats.players.map((p) => p.outcome), ["loss", "win", "loss"]);
   const drawn = outcomesFromSeats("ttt", { id: "t1", seq: 9, players: [{ uid: "A", seat: 0 }, { uid: "B", seat: 1 }], result: { winner: null, reason: "draw" } });
   assert.deepEqual(drawn.players.map((p) => p.outcome), ["draw", "draw"]);
+  const ludo = outcomesFromLudo({ id: "l1", seq: 42, players: [{ uid: "A", color: 0 }, { uid: "B", color: 1 }, { uid: "C", color: 2 }], result: { winner: 2, reason: "home" } });
+  assert.deepEqual(ludo.players.map((p) => p.outcome), ["loss", "loss", "win"]);
+  assert.equal(ludo.kind, "ludo");
+  assert.equal(ludo.length, 42);
+});
+
+test("overall stats total games and retain separate totals for every game", async () => {
+  const { stats } = make();
+  await stats.recordResult(duel("c1", "A", "B", "win"));
+  await stats.recordResult({ kind: "ludo", gameId: "l1", reason: "home", length: 30, players: [{ uid: "A", outcome: "loss" }, { uid: "C", outcome: "win" }] });
+  const overall = await stats.getOverallStats("A");
+  assert.deepEqual([overall.played, overall.wins, overall.losses, overall.draws], [2, 1, 1, 0]);
+  assert.equal(overall.byGame.chess.played, 1);
+  assert.equal(overall.byGame.ludo.losses, 1);
+  assert.equal(overall.byGame.whot.played, 0);
 });
 
 test("without a database nothing breaks", async () => {

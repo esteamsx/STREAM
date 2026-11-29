@@ -393,24 +393,64 @@
     return !!document.querySelector(".page-overlay.show,.pm-overlay.show,.tr-overlay.show,.st-ov.show,.st-full");
   }
 
+    function bindStatusHold(el, uid) {
+    if (el._stHold) {
+      el._stHold.uid = uid;
+      return;
+    }
+    var hold = el._stHold = { uid: uid, timer: null, fired: false };
+    function clearHold() {
+      if (hold.timer) clearTimeout(hold.timer);
+      hold.timer = null;
+    }
+    hold.down = function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      clearHold();
+      hold.fired = false;
+      hold.timer = setTimeout(function () {
+        hold.timer = null;
+        hold.fired = true;
+        if (el._stBefore) el._stBefore();
+        openUser(hold.uid, el._stAfter);
+      }, 450);
+    };
+    hold.up = clearHold;
+    hold.click = function (e) {
+      if (!hold.fired) return;
+      hold.fired = false;
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    };
+    el.addEventListener("pointerdown", hold.down, true);
+    el.addEventListener("pointerup", hold.up, true);
+    el.addEventListener("pointercancel", hold.up, true);
+    el.addEventListener("pointerleave", hold.up, true);
+    el.addEventListener("click", hold.click, true);
+  }
+
+  function unbindStatusHold(el) {
+    var hold = el && el._stHold;
+    if (!hold) return;
+    if (hold.timer) clearTimeout(hold.timer);
+    el.removeEventListener("pointerdown", hold.down, true);
+    el.removeEventListener("pointerup", hold.up, true);
+    el.removeEventListener("pointercancel", hold.up, true);
+    el.removeEventListener("pointerleave", hold.up, true);
+    el.removeEventListener("click", hold.click, true);
+    el._stHold = null;
+  }
+
     function ring(avatarEl, uid, clickEl) {
     if (!avatarEl || !uid) return;
     clickEl = clickEl || avatarEl;
     api("/api/status/summary/" + encodeURIComponent(uid)).then(function (s) {
       avatarEl.classList.remove("st-ring", "seen");
       if (!s.count) {
-        if (clickEl._stH) { clickEl.removeEventListener("click", clickEl._stH, true); clickEl._stH = null; }
+        unbindStatusHold(clickEl);
         return;
       }
       avatarEl.classList.add("st-ring");
       if (s.allSeen) avatarEl.classList.add("seen");
-      if (!clickEl._stH) {
-        clickEl._stH = function (e) {
-          e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-          openUser(uid);
-        };
-        clickEl.addEventListener("click", clickEl._stH, true);
-      }
+      bindStatusHold(clickEl, uid);
     }).catch(function () {});
   }
 
@@ -424,20 +464,13 @@
   function markRing(el, uid, info, clickable) {
     el.classList.remove("st-ring", "seen", "st-inset");
     if (!info) {
-      if (el._stH) { el.removeEventListener("click", el._stH, true); el._stH = null; }
+      unbindStatusHold(el);
       return;
     }
     el.classList.add("st-ring");
     if (el.hasAttribute("data-st-uid")) el.classList.add("st-inset");
     if (info.allSeen) el.classList.add("seen");
-    if (clickable && !el._stH) {
-      el._stH = function (e) {
-        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-        if (el._stBefore) el._stBefore();
-        openUser(uid, el._stAfter);
-      };
-      el.addEventListener("click", el._stH, true);
-    }
+    if (clickable) bindStatusHold(el, uid);
   }
 
   function applyRingData(f) {

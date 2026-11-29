@@ -53,7 +53,9 @@ export function attachMultiplayerExtras({
     try {
       const target = String(rawTarget || "").slice(0, 80);
       const p = hub.viewProfile(requesterUid, target);
-      const stats = playerStats ? await playerStats.getStats(target, statsKey) : { played: 0, wins: 0, losses: 0, draws: 0, rating: 5, rated: false };
+      const stats = playerStats
+        ? await (playerStats.getOverallStats ? playerStats.getOverallStats(target) : playerStats.getStats(target, statsKey))
+        : { played: 0, wins: 0, losses: 0, draws: 0, rating: 5, rated: false, byGame: {} };
       res.set("Cache-Control", "no-store").json({
         profile: { uid: p.uid || target, username: p.username || "", name: p.name || "", photo: p.photo || null, verified: !!p.verified, guest: !!p.guest || target.startsWith("guest_") },
         stats,

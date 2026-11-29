@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   createWeeklyActivityService,
   getWeeklyActivityPeriod,
@@ -16,6 +17,14 @@ import { injectPromoSlot } from "../middleware/promo-slot.js";
 
 const HOUR = 60 * 60 * 1000;
 const TARGET = WEEKLY_ACTIVITY_HOURS * 60 * 60;
+
+test("weekly reward claim copy uses the server reward amount for admin accounts", () => {
+  const source = readFileSync(new URL("../public/weekly-rewards.js", import.meta.url), "utf8");
+  assert.match(source, /rewardCoins\(data\)/);
+  assert.match(source, /Claim " \+ rewardCoins\(\) \+ " Coins/);
+  assert.match(source, /Number\(result\.coinsAwarded\) \|\| rewardCoins\(result\.summary\)/);
+  assert.doesNotMatch(source, /Claim 10 Coins|10 coins claimed|10 coins added to your account|Your 5-coin reward/);
+});
 
 function qualifyingData(now) {
   const period = getWeeklyActivityPeriod(now);

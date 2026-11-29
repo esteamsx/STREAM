@@ -227,7 +227,7 @@
       '<div class="es-weekly-stats"><div class="es-weekly-stat"><span>Qualifying days</span><b id="esWeeklyDays">— / 3</b></div>' +
       '<div class="es-weekly-stat"><span>Weekly reset</span><b id="esWeeklyReset">—</b></div></div>' +
       '<div class="es-weekly-day-section"><div class="es-weekly-section-title">Activity by day <span>1+ hour qualifies</span></div><div class="es-weekly-days" id="esWeeklyDayGrid"></div></div>' +
-      '<div class="es-weekly-reward-card"><div class="es-weekly-reward-icon" aria-hidden="true">🎁</div><div class="es-weekly-reward-copy"><b>Weekly milestone</b><span id="esWeeklyMilestone">Earn 10 coins after meeting this week’s activity target.</span></div></div>' +
+      '<div class="es-weekly-reward-card"><div class="es-weekly-reward-icon" aria-hidden="true">🎁</div><div class="es-weekly-reward-copy"><b>Weekly milestone</b><span id="esWeeklyMilestone">Loading this week’s reward…</span></div></div>' +
       '<div class="es-weekly-altcha" id="esWeeklyAltchaWrap" hidden><p>Confirm you are not a robot to claim your weekly reward.</p><altcha-widget id="esWeeklyAltcha" challengeurl="/api/captcha/challenge" workers="4"></altcha-widget></div>' +
       '<div class="es-weekly-status" id="esWeeklyStatus" role="status" aria-live="polite">Loading your account activity…</div>' +
       '<button type="button" class="es-weekly-claim" id="esWeeklyClaim" disabled>Complete the milestone to claim</button>' +
@@ -306,6 +306,11 @@
       syncClaimButton();
     }
 
+    function rewardCoins(data) {
+      var amount = Number((data || activityData || {}).rewardCoins);
+      return Number.isFinite(amount) && amount > 0 ? amount : 10;
+    }
+
     function syncClaimButton() {
       if (!activityData) return;
       var eligible = !!activityData.eligible && !activityData.claimed;
@@ -313,9 +318,9 @@
       var canClaim = eligible && captchaReady && !claimBusy;
       claimButton.disabled = !canClaim;
       claimButton.classList.toggle("is-ready", !!canClaim);
-      if (activityData.claimed) claimButton.textContent = "10 coins claimed";
+      if (activityData.claimed) claimButton.textContent = rewardCoins() + " coins claimed";
       else if (!activityData.eligible) claimButton.textContent = "Complete the milestone to claim";
-      else if (canClaim) claimButton.textContent = "🎁 Claim 10 Coins";
+      else if (canClaim) claimButton.textContent = "🎁 Claim " + rewardCoins() + " Coins";
       else if (altchaLoadFailed) claimButton.textContent = "Human check unavailable";
       else claimButton.textContent = "Complete the human check first";
     }
@@ -379,7 +384,7 @@
       overlay.querySelector("#esWeeklyCoins").textContent = Number(data.coinBalance || 0).toLocaleString() + " coins";
       overlay.querySelector("#esWeeklyHoursLeft").textContent = data.hoursRemaining ? data.hoursRemaining + " hour" + (data.hoursRemaining === 1 ? "" : "s") + " remaining" : targetHours + "-hour target complete";
       overlay.querySelector("#esWeeklyDays").textContent = data.qualifyingDays + " / " + requiredDays;
-      overlay.querySelector("#esWeeklyMilestone").textContent = "Earn 10 coins after " + targetHours + " active hour" + (targetHours === 1 ? "" : "s") + " across " + requiredDays + " qualifying day" + (requiredDays === 1 ? "" : "s") + ".";
+      overlay.querySelector("#esWeeklyMilestone").textContent = "Earn " + rewardCoins(data) + " coins after " + targetHours + " active hour" + (targetHours === 1 ? "" : "s") + " across " + requiredDays + " qualifying day" + (requiredDays === 1 ? "" : "s") + ".";
       overlay.querySelector("#esWeeklyPercent").textContent = Number(data.progressPercent || 0) + "%";
       overlay.querySelector("#esWeeklyProgress").style.width = Math.min(100, Number(data.progressPercent || 0)) + "%";
       overlay.querySelector(".es-weekly-progress-track").setAttribute("aria-valuemax", String(targetHours));
@@ -392,11 +397,11 @@
       if (data.claimed) {
         status.className = "es-weekly-status is-success";
         status.textContent = "Reward claimed for this week. Your next milestone starts at the weekly reset.";
-        claimButton.textContent = "10 coins claimed";
+        claimButton.textContent = rewardCoins(data) + " coins claimed";
       } else if (data.eligible) {
         status.className = "es-weekly-status is-success";
         status.textContent = weeklyCaptchaPassed
-          ? "Milestone complete. Your 5-coin reward is ready to claim."
+          ? "Milestone complete. Your " + rewardCoins(data) + "-coin reward is ready to claim."
           : "Milestone complete. Complete the human check to claim.";
       } else {
         status.className = "es-weekly-status";
@@ -495,7 +500,8 @@
         else loadSummary();
         window.dispatchEvent(new CustomEvent("es:coin-balance-updated", { detail: { coinBalance: result.coinBalance, added: result.coinsAwarded } }));
         status.className = "es-weekly-status is-success";
-        status.textContent = "10 coins added to your account balance.";
+        var awarded = Number(result.coinsAwarded) || rewardCoins(result.summary);
+        status.textContent = awarded + " coins added to your account balance.";
       }).catch(function (error) {
         var message = error && error.message ? error.message : "The reward could not be claimed.";
         if (error && error.code === "EMAIL_VERIFICATION_REQUIRED") {

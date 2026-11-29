@@ -23,6 +23,17 @@ function fakeChess() {
   };
 }
 
+test("Ludo player profiles are available to the player or someone in the same match only", () => {
+  const chess = fakeChess();
+  chess.online.add("a");
+  chess.online.add("b");
+  const hub = createLudoHub({ chess });
+  hub.startDirect("a", "b", { color: "red" });
+  assert.equal(hub.viewProfile("a", "a").uid, "a");
+  assert.equal(hub.viewProfile("a", "b").uid, "b");
+  assert.throws(() => hub.viewProfile("outsider", "b"), (e) => e.code === "not_together");
+});
+
 test("only the authenticated winner of a sufficiently played natural Ludo match gets reward proof", () => {
   const chess = fakeChess();
   let now = 1_000_000;

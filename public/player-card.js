@@ -24,6 +24,11 @@ const CSS = `
 .pc-bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#ffb73c,#ffe08a);transition:width .8s cubic-bezier(.22,1,.36,1) .15s}
 .pc-note{font-size:.72rem;color:var(--muted,rgba(255,255,255,.5));min-height:1em}
 .pc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.pc-breakdown{display:grid;gap:6px;margin-top:14px;text-align:left}
+.pc-card{max-height:calc(100dvh - 40px);overflow-y:auto}
+.pc-breakdown>div{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.055);font-size:.7rem}
+.pc-breakdown span:first-child{font-weight:700}
+.pc-breakdown span:last-child{color:var(--muted,rgba(255,255,255,.6));text-align:right}
 .pc-cell{padding:10px 4px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
 .pc-cell b{display:block;font:700 1.15rem var(--font-display,'Space Grotesk',Inter,sans-serif)}
 .pc-cell small{display:block;margin-top:2px;font-size:.66rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,rgba(255,255,255,.5))}
@@ -205,7 +210,7 @@ function render(body, data, fallback, ctx, close) {
   const fill = el("i");
   bar.appendChild(fill);
   body.appendChild(bar);
-  body.appendChild(el("div", "pc-note", stats.rated ? "Player rating" : "New player, rating starts at 5.0"));
+  body.appendChild(el("div", "pc-note", stats.byGame ? (stats.rated ? "Average rating across games" : "New player, rating starts at 5.0") : (stats.rated ? "Player rating" : "New player, rating starts at 5.0")));
   requestAnimationFrame(() => { fill.style.width = Math.max(0, Math.min(100, (Number.isFinite(value) ? value : 5) * 10)) + "%"; });
 
   const grid = el("div", "pc-grid");
@@ -216,6 +221,19 @@ function render(body, data, fallback, ctx, close) {
     grid.appendChild(cell);
   }
   body.appendChild(grid);
+
+  if (stats.byGame) {
+    const names = { chess: "Chess", ttt: "Tic-tac-toe", whot: "Whot", ludo: "Ludo", snakes: "Snakes and Ladders" };
+    const breakdown = el("div", "pc-breakdown");
+    for (const [key, name] of Object.entries(names)) {
+      const game = stats.byGame[key] || {};
+      const row = el("div");
+      row.appendChild(el("span", "", name));
+      row.appendChild(el("span", "", `${Number(game.played) || 0} games · ${Number(game.wins) || 0} W · ${Number(game.losses) || 0} L · ${Number(game.draws) || 0} D`));
+      breakdown.appendChild(row);
+    }
+    body.appendChild(breakdown);
+  }
 
   if (data.self && data.viewerIsGuest) {
     const btn = el("button", "pc-btn", "Sign Up");
