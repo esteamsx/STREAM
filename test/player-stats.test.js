@@ -23,6 +23,15 @@ test("a finished game updates games, wins, losses and the rating for both player
   assert.ok(a.rating > 5 && b.rating < 5);
 });
 
+test("three rated wins against the same equally rated account raise a 5.0 rating to 5.6", async () => {
+  const { stats, clock } = make();
+  for (let i = 1; i <= 3; i++) {
+    clock.t += 60_000;
+    assert.equal((await stats.recordResult(duel("win-" + i, "A", "B", "win"))).rated, true);
+  }
+  assert.equal((await stats.getStats("A", "chess")).rating, 5.6);
+});
+
 test("draws count as draws for both players", async () => {
   const { stats } = make();
   await stats.recordResult(duel("g1", "A", "B", "draw", { reason: "stalemate" }));
@@ -44,6 +53,25 @@ test("draw ratings move toward the opponent when player ratings differ", async (
   const bAfter = await stats.getStats("B", "chess");
   assert.ok(aAfter.rating < aBefore.rating);
   assert.ok(bAfter.rating > bBefore.rating);
+});
+
+test("a second consecutive rated draw lowers rating less than a loss", async () => {
+  const { stats, clock } = make();
+  await stats.recordResult(duel("draw-1", "A", "B", "draw", { reason: "stalemate" }));
+  const afterFirst = await stats.getStats("A", "chess");
+  assert.equal(afterFirst.rating, 5);
+  clock.t += 60_000;
+  await stats.recordResult(duel("draw-2", "A", "B", "draw", { reason: "stalemate" }));
+  const afterSecond = await stats.getStats("A", "chess");
+  assert.equal(afterSecond.rating, 4.9);
+  clock.t += 60_000;
+  await stats.recordResult(duel("draw-3", "A", "B", "draw", { reason: "stalemate" }));
+  const afterThird = await stats.getStats("A", "chess");
+  assert.ok(afterThird.rating < afterSecond.rating);
+
+  const other = make();
+  await other.stats.recordResult(duel("loss-1", "C", "D", "loss"));
+  assert.ok(afterSecond.rating > (await other.stats.getStats("C", "chess")).rating);
 });
 
 test("the same game can never be counted twice", async () => {

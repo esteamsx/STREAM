@@ -5,6 +5,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const RATED_PAIR_LIMIT = 5;
 const COUNTED_PAIR_LIMIT = 12;
 const RECENT_KEEP = 12;
+const DRAW_STREAK_START = 2;
+const DRAW_PENALTY_STEP = 0.1;
+const DRAW_PENALTY_MAX = 0.25;
 const GAME_KEYS = ["chess", "whot", "snakes", "ttt", "ludo"];
 
 const ABORT_REASONS = {
@@ -17,13 +20,14 @@ const ABORT_REASONS = {
 
 export const isGuestUid = (uid) => String(uid || "").startsWith("guest_");
 
-const emptyGame = () => ({ played: 0, wins: 0, losses: 0, draws: 0, rating: RATING_START, ratedGames: 0, pairs: {}, recent: [] });
+const emptyGame = () => ({ played: 0, wins: 0, losses: 0, draws: 0, rating: RATING_START, ratedGames: 0, drawStreak: 0, pairs: {}, recent: [] });
 
 function cleanGame(g) {
   const e = emptyGame();
   if (!g || typeof g !== "object") return e;
   for (const k of ["played", "wins", "losses", "draws", "ratedGames"]) e[k] = Math.max(0, Math.floor(Number(g[k]) || 0));
   e.rating = Number.isFinite(Number(g.rating)) ? roundRating(Number(g.rating)) : RATING_START;
+  e.drawStreak = Math.max(0, Math.floor(Number(g.drawStreak) || 0));
   e.pairs = g.pairs && typeof g.pairs === "object" ? g.pairs : {};
   e.recent = Array.isArray(g.recent) ? g.recent.slice(-RECENT_KEEP) : [];
   return e;
@@ -110,14 +114,20 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       }
       if (!counted) return { skipped: "pair_limit" };
       const rating = rated ? rateMatch(entries.map((e) => ({ uid: e.uid, rating: e.g.rating, ratedGames: e.g.ratedGames, outcome: e.outcome }))) : null;
+      const recordedRatings = {};
       for (const e of entries) {
         e.g.played += 1;
         if (e.outcome === "win") e.g.wins += 1;
         else if (e.outcome === "loss") e.g.losses += 1;
         else e.g.draws += 1;
         if (rating) {
-          e.g.rating = rating.get(e.uid).after;
+          e.g.drawStreak = e.outcome === "draw" ? e.g.drawStreak + 1 : 0;
+          const drawPenalty = e.outcome === "draw" && e.g.drawStreak >= DRAW_STREAK_START
+            ? Math.min(DRAW_PENALTY_MAX, DRAW_PENALTY_STEP * (e.g.drawStreak - DRAW_STREAK_START + 1))
+            : 0;
+          e.g.rating = roundRating(rating.get(e.uid).after - drawPenalty);
           e.g.ratedGames += 1;
+          recordedRatings[e.uid] = e.g.rating;
         }
         const pairs = {};
         for (const o of entries) {
@@ -134,7 +144,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         e.games[kind] = e.g;
       }
       entries.forEach((e, i) => tx.set(refs[i], { ...e.doc, games: e.games, updatedAt: t }));
-      return { counted: true, rated, ratings: rating ? Object.fromEntries([...rating].map(([uid, v]) => [uid, v.after])) : null };
+      return { counted: true, rated, ratings: rating ? recordedRatings : null };
     });
   }
 

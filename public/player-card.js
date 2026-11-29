@@ -216,7 +216,8 @@ function render(body, data, fallback, ctx, close) {
   const fill = el("i");
   bar.appendChild(fill);
   body.appendChild(bar);
-  body.appendChild(el("div", "pc-note", stats.byGame ? (stats.rated ? "Average rating across games" : "New player, rating starts at 5.0") : (stats.rated ? "Player rating" : "New player, rating starts at 5.0")));
+  const unratedNote = Number(stats.played) > 0 ? "Unrated matches count toward your record, not your rating" : "New player, rating starts at 5.0";
+  body.appendChild(el("div", "pc-note", stats.byGame ? (stats.rated ? "Average rating across games" : unratedNote) : (stats.rated ? "Player rating" : unratedNote)));
   requestAnimationFrame(() => { fill.style.width = Math.max(0, Math.min(100, (Number.isFinite(value) ? value : 5) * 10)) + "%"; });
 
   const grid = el("div", "pc-grid");
