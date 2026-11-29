@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { mpRuntime } from "./mp-runtime.js";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -36,7 +37,16 @@ export function attachMultiplayerExtras({
 
   if (playerStats) {
     hub.addGameOverListener((game) => {
-      playerStats.recordResult(outcomesOf(game)).catch((e) => console.error("[" + kind + "] stats", e && e.message));
+      const result = outcomesOf(game);
+      (async () => {
+        const recorded = await playerStats.recordResult(result);
+        if (!recorded || (recorded.skipped && recorded.skipped !== "pair_limit") || !mpRuntime.recordMultiplayerStreakResult) return;
+        for (const player of result.players || []) {
+          if (!player || !player.uid || String(player.uid).startsWith("guest_")) continue;
+          const rating = playerStats.getExactRating ? await playerStats.getExactRating(player.uid, statsKey) : (await playerStats.getStats(player.uid, statsKey)).rating;
+          await mpRuntime.recordMultiplayerStreakResult(player.uid, statsKey, String(result.gameId), player.outcome, rating);
+        }
+      })().catch((e) => console.error("[" + kind + "] multiplayer rewards", e && e.message));
     });
   }
 

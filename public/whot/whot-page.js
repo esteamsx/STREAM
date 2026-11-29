@@ -5,6 +5,7 @@ import {
 import { sound } from "/chess/chess-sound.js";
 import { createVoice } from "/ludo/ludo-voice.js";
 import { attachPlayerCard, claimGuestIfRequested } from "/player-card.js";
+import { requestStreakGift } from "/game-streak-gift.js";
 
 const GUEST_MATCH = /^\/whot\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : "";
@@ -876,6 +877,7 @@ function finishGame(winner, reason, view, players, result) {
     list,
     winner != null && collect > 0 ? h("div", { class: "wx-collect", text: (won ? "You collect " : wname + " collects ") + collect + " points" }) : null,
   ]);
+  if (won && g.mode !== "bot" && !g.spectator) requestStreakGift("whot", g.id);
   const row = h("div", { class: "row" });
   if (g.mode === "bot") {
     row.appendChild(h("button", { type: "button", class: "cx-btn ghost", onclick: () => { m.close(); leaveGame(); } }, ["Menu"]));

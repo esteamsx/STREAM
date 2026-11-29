@@ -295,6 +295,8 @@ import {
   followAllUsers,
   creditChessBotWin,
   creditCompetitiveGameWin,
+  recordMultiplayerStreakResult,
+  getMultiplayerGameReward,
   recordChessReview,
   listChessReviews,
   invalidateUserProfileCache,
@@ -835,6 +837,7 @@ const mpPersistence = createMpPersistence({ db });
 const playerStats = createPlayerStats({ db });
 mpRuntime.persistence = mpPersistence;
 mpRuntime.playerStats = playerStats;
+mpRuntime.recordMultiplayerStreakResult = recordMultiplayerStreakResult;
 app.get("/api/profile/game-stats", requireAuth, async (req, res) => {
   try {
     const stats = await playerStats.getOverallStats(req.uid);
@@ -865,6 +868,16 @@ app.use(snakesRouter);
 const tttRouter = express.Router();
 registerTttRoutes(tttRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, chessHub });
 app.use(tttRouter);
+const multiplayerGiftLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.uid || req.ip, "Slow down a little.").middleware();
+app.get("/api/multiplayer-streak-gift/:gameType/:gameId", requireAuth, multiplayerGiftLimiter, async (req, res) => {
+  try {
+    const reward = await getMultiplayerGameReward(req.uid, req.params.gameType, req.params.gameId);
+    if (!reward) return res.status(404).set("Cache-Control", "no-store").json({ pending: true });
+    res.set("Cache-Control", "no-store").json(reward);
+  } catch (error) {
+    res.status(500).set("Cache-Control", "no-store").json({ error: "Could not load the coin gift." });
+  }
+});
 mpReadyPromise = mpPersistence.start().catch((e) => console.error("[mp-persist] start failed:", e && e.message)).then(() => { mpRestored = true; });
 const moviesRouter = express.Router();
 registerMovieRoutes(moviesRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, isVerificationActive, isAdminEmail, listMovieWatchLater, getMovieWatchLater, saveMovieWatchLater, removeMovieWatchLater });

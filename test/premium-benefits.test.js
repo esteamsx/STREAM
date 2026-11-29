@@ -13,12 +13,12 @@ test("free and Premium channel charges use the exact requested coin amounts", ()
   assert.equal(channelCoinCost("poll", true), 5);
 });
 
-test("daily coin claims award one free, three Premium, and preserve the five-coin admin reward", () => {
+test("daily coin claims award one free, three Premium, and eight coins to admin", () => {
   assert.equal(dailyCoinClaimAmount(), 1);
   assert.equal(dailyCoinClaimAmount({ isPremium: false }), 1);
   assert.equal(dailyCoinClaimAmount({ isPremium: true }), 3);
-  assert.equal(dailyCoinClaimAmount({ isAdmin: true }), 5);
-  assert.equal(dailyCoinClaimAmount({ isAdmin: true, isPremium: true }), 5);
+  assert.equal(dailyCoinClaimAmount({ isAdmin: true }), 8);
+  assert.equal(dailyCoinClaimAmount({ isAdmin: true, isPremium: true }), 8);
 
   const auth = source("../services/auth.js");
   assert.match(auth, /amount = dailyCoinClaimAmount\(\{ isAdmin, isPremium: isVerificationActive\(data\) \}\)/);

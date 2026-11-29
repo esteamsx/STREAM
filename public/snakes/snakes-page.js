@@ -2,6 +2,7 @@ import { SEAT_COLORS, SEAT_NAMES, SIZE, LADDERS, SNAKES, newState, roll as engin
 import { sound } from "/chess/chess-sound.js";
 import { createVoice } from "/ludo/ludo-voice.js";
 import { attachPlayerCard, claimGuestIfRequested } from "/player-card.js";
+import { requestStreakGift } from "/game-streak-gift.js";
 
 const GUEST_MATCH = /^\/snakes\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : null;
@@ -719,14 +720,7 @@ function finishGame(winner, reason, view, players, result) {
     ]));
   }
   const m = modal([h("h2", { text: title }), h("p", { class: "cx-hint", style: "margin-top:8px", text: why }), list]);
-  if (won && g.mode === "online" && !g.spectator && !GUEST_TOKEN) {
-    api(BASE + "/game/" + encodeURIComponent(g.id) + "/reward", {}).then((reward) => {
-      if (!reward.rewarded) return;
-      const box = m.el.querySelector(".cx-modal");
-      const row = box && box.querySelector(".row");
-      if (box && row) box.insertBefore(h("p", { class: "cx-hint", style: "margin-top:8px", text: reward.message || "+1 coin for your Snakes and Ladders win!" }), row);
-    }).catch(() => { /* reward eligibility and account status are decided by the server */ });
-  }
+  if (won && g.mode === "online" && !g.spectator) requestStreakGift("snakes", g.id);
   const row = h("div", { class: "row" });
   if (g.mode === "bot") {
     row.appendChild(h("button", { type: "button", class: "cx-btn ghost", onclick: () => { m.close(); leaveGame(); } }, ["Menu"]));

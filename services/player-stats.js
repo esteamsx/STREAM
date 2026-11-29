@@ -210,6 +210,21 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     }
   }
 
+  async function getExactRating(uid, kind) {
+    if (!db || !uid || !GAME_KEYS.includes(kind)) return RATING_START;
+    try {
+      const recovered = await recoverGuestWinRating(uid, kind);
+      const snap = await refOf(uid).get();
+      if (!snap.exists) return RATING_START;
+      const doc = snap.data() || {};
+      const game = recovered || cleanGame(doc.games && doc.games[kind]);
+      return Number(game.rating);
+    } catch (err) {
+      log.error("[player-stats] rating read failed: " + String((err && (err.code || err.message)) || err).slice(0, 120));
+      return RATING_START;
+    }
+  }
+
   async function getOverallStats(uid) {
     const empty = { played: 0, wins: 0, losses: 0, draws: 0, rating: displayRating(RATING_START), rated: false, byGame: {} };
     if (!db || !uid) return empty;
@@ -267,5 +282,5 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     });
   }
 
-  return { recordResult, getStats, getOverallStats, mergeGuest };
+  return { recordResult, getStats, getExactRating, getOverallStats, mergeGuest };
 }

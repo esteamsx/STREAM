@@ -2,6 +2,7 @@ import { MARKS, newState, move as engineMove, chooseMove, viewOf, seatOfTurn, em
 import { sound } from "/chess/chess-sound.js";
 import { createVoice } from "/ludo/ludo-voice.js";
 import { attachPlayerCard, claimGuestIfRequested } from "/player-card.js";
+import { requestStreakGift } from "/game-streak-gift.js";
 
 const BASE = "/api/tictactoe";
 const STREAM = "/api/chess/stream";
@@ -628,6 +629,7 @@ function showResult(g, winner, reason) {
     : won ? "You got three " + MARKS[g.you] + " in a row." : wname + " got three " + MARKS[winner] + " in a row.";
   const title = winner == null ? "It is a draw" : g.spectator ? wname + " won" : won ? "You won!" : g.mode === "bot" ? "Computer won" : wname + " won";
   const m = modal([h("div", { class: "tx-bigmark" }), h("h2", { text: title }), h("p", { class: "cx-hint", style: "margin-top:8px", text: why })]);
+  if (won && g.mode !== "bot" && !g.spectator) requestStreakGift("ttt", g.id);
   if (winner != null) { const bm = m.el.querySelector(".tx-bigmark"); bm.innerHTML = MARK_SVG[MARKS[winner]]; bm.style.setProperty("--mc", MARK_HEX[MARKS[winner]]); } else m.el.querySelector(".tx-bigmark").remove();
   if (g.mode === "bot") {
     const s = state.score;

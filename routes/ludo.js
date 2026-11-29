@@ -42,7 +42,18 @@ export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, Sim
   hub.setOnGameOver((game) => {
     const l = linkByGame(game.id);
     if (l) { l.status = "ended"; l.endedAt = Date.now(); l.result = { winner: game.result ? game.result.winner : null, reason: game.result ? game.result.reason : null }; }
-    if (playerStats) playerStats.recordResult(outcomesFromLudo(game)).catch((e) => console.error("[ludo] stats", e && e.message));
+    if (playerStats) {
+      const result = outcomesFromLudo(game);
+      (async () => {
+        const recorded = await playerStats.recordResult(result);
+        if (!recorded || (recorded.skipped && recorded.skipped !== "pair_limit") || !mpRuntime.recordMultiplayerStreakResult) return;
+        for (const player of result.players || []) {
+          if (!player || !player.uid || String(player.uid).startsWith("guest_")) continue;
+          const rating = playerStats.getExactRating ? await playerStats.getExactRating(player.uid, "ludo") : (await playerStats.getStats(player.uid, "ludo")).rating;
+          await mpRuntime.recordMultiplayerStreakResult(player.uid, "ludo", String(result.gameId), player.outcome, rating);
+        }
+      })().catch((e) => console.error("[ludo] multiplayer rewards", e && e.message));
+    }
   });
 
   function readGuest(req) {

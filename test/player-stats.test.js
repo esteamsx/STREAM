@@ -82,6 +82,13 @@ test("the same game can never be counted twice", async () => {
   assert.equal((await stats.getStats("A", "chess")).played, 1);
 });
 
+test("exact ratings preserve two-decimal threshold values while display stats remain rounded", async () => {
+  const { stats, fake } = make();
+  await fake.db.collection("playerStats").doc("A").set({ games: { chess: { rating: 8.54, ratedGames: 12 } } });
+  assert.equal(await stats.getExactRating("A", "chess"), 8.54);
+  assert.equal((await stats.getStats("A", "chess")).rating, 8.5);
+});
+
 test("account-versus-guest games count and rate the account but leave the guest unranked", async () => {
   const { stats } = make();
   const res = await stats.recordResult(duel("g1", "HOST", "guest_abc", "win"));
@@ -144,7 +151,7 @@ test("repeat farming between the same two accounts stops moving the rating, then
 
 test("a player can not write their own stats: only the server result path exists", async () => {
   const { stats } = make();
-  assert.deepEqual(Object.keys(stats).sort(), ["getOverallStats", "getStats", "mergeGuest", "recordResult"]);
+  assert.deepEqual(Object.keys(stats).sort(), ["getExactRating", "getOverallStats", "getStats", "mergeGuest", "recordResult"]);
   const res = await stats.recordResult({ kind: "chess", gameId: "x", players: [{ uid: "A", outcome: "win" }], reason: "checkmate", length: 30 });
   assert.equal(res.skipped, "few_players");
   const same = await stats.recordResult({ kind: "chess", gameId: "y", players: [{ uid: "A", outcome: "win" }, { uid: "A", outcome: "loss" }], reason: "checkmate", length: 30 });

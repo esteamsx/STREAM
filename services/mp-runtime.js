@@ -1,1 +1,1 @@
-export const mpRuntime = { persistence: null, playerStats: null };
+export const mpRuntime = { persistence: null, playerStats: null, recordMultiplayerStreakResult: null };

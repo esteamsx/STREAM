@@ -26,6 +26,7 @@ import { CODING_PLAN_DEFS, CODING_PURCHASABLE_PLAN_KEYS, resolveCodingPlanForPro
 import { getVerifiedGoogleEmail, normalizeEmail } from "./provider-email.js";
 import { DEFAULT_RECENT_AUTH_MAX_AGE_MS, isRecentAuthentication } from "./recent-auth.js";
 import { siteOrigin } from "../config/site.js";
+import { multiplayerWinStreakCoins, nextMultiplayerWinStreak } from "./multiplayer-win-streak.js";
 const CODE_TTL_MS = 5 * 60 * 1000;
 const CODE_MAX_ATTEMPTS = 5;
 const CODE_RESEND_COOLDOWN_MS = 30 * 1000;
@@ -5388,44 +5389,69 @@ async function creditCompetitiveGameWin(uid, gameType, gameId, participantUids) 
   const id = String(gameId || "");
   const participants = [...new Set((Array.isArray(participantUids) ? participantUids : []).map((v) => String(v || "")))].sort();
   if (!uid || !["ludo", "snakes_ladders"].includes(type) || !/^[A-Za-z0-9_-]{1,100}$/.test(id)
-    || participants.length < 2 || !participants.includes(uid) || participants.some((v) => !v || v.startsWith("guest_"))) {
+    || participants.length < 2 || !participants.includes(uid)) {
     throw Object.assign(new Error("This game is not eligible for a coin reward."), { status: 400 });
   }
+  const user = await db.collection("users").doc(uid).get();
+  return { rewarded: false, coins: 0, balance: user.exists ? (Number(user.data()?.coinBalance) || 0) : 0 };
+}
 
-  const userRef = db.collection("users").doc(uid);
-  const rewardId = crypto.createHash("sha256").update(`${type}:${id}`).digest("hex");
-  const rewardRef = db.collection("coinGameRewards").doc(rewardId);
-  const pairId = crypto.createHash("sha256").update(`v1:${participants.join("|")}`).digest("hex");
-  const pairRef = db.collection("coinGameRewardPairs").doc(pairId);
-  let result = { rewarded: false, coins: 0, balance: 0 };
+const MULTIPLAYER_STREAK_GAMES = new Set(["chess", "ludo", "snakes", "ttt", "whot"]);
+function multiplayerResultRewardRef(uid, gameType, gameId) {
+  const id = crypto.createHash("sha256").update(`${uid}:${gameType}:${gameId}`).digest("hex");
+  return db.collection("multiplayerStreakRewards").doc(id);
+}
+async function recordMultiplayerStreakResult(uid, gameType, gameId, outcome, rating) {
+  const accountUid = String(uid || "");
+  const type = String(gameType || "");
+  const id = String(gameId || "");
+  const resultType = String(outcome || "");
+  if (!accountUid || accountUid.startsWith("guest_") || !MULTIPLAYER_STREAK_GAMES.has(type)
+    || !/^[A-Za-z0-9_-]{1,100}$/.test(id) || !["win", "loss", "draw"].includes(resultType)) {
+    return { rewarded: false, coins: 0, streak: 0 };
+  }
+  const userRef = db.collection("users").doc(accountUid);
+  const eventRef = multiplayerResultRewardRef(accountUid, type, id);
+  let result = { rewarded: false, coins: 0, streak: 0 };
   await db.runTransaction(async (tx) => {
-    const [userSnap, rewardSnap, pairSnap] = await Promise.all([tx.get(userRef), tx.get(rewardRef), tx.get(pairRef)]);
-    if (!userSnap.exists) throw Object.assign(new Error("Account not found."), { status: 404 });
-    const data = userSnap.data();
-    result = { rewarded: false, coins: 0, balance: data.coinBalance || 0 };
-    if (rewardSnap.exists) return;
-    if (coinLedgerMismatch(data)) throw Object.assign(new Error("Your coin balance failed a security check. Contact support."), { status: 409 });
-    assertCoinsAllowed(data);
-
+    const [userSnap, eventSnap] = await Promise.all([tx.get(userRef), tx.get(eventRef)]);
+    if (eventSnap.exists) { result = eventSnap.data() || result; return; }
+    if (!userSnap.exists) return;
+    const data = userSnap.data() || {};
+    const streak = nextMultiplayerWinStreak(data.multiplayerWinStreak, resultType);
+    const ratingValue = Number(rating);
+    const amount = multiplayerWinStreakCoins(streak, ratingValue, isAdminEmail(data.email));
     const now = Date.now();
-    const priorPair = pairSnap.exists ? pairSnap.data() : null;
-    if (priorPair && now - (priorPair.at || 0) < GAME_COIN_REWARD_WINDOW_MS) return;
-    const win = data.gameCoinRewardWindow && now - (data.gameCoinRewardWindow.since || 0) < GAME_COIN_REWARD_WINDOW_MS
-      ? data.gameCoinRewardWindow : { since: now, count: 0 };
-    if (win.count >= GAME_COIN_REWARD_DAILY_MAX) return;
-
-    const ledger = appendCoinLedger(tx, userRef, data, 1, `${type}_win`, { gameId: id });
-    tx.update(userRef, {
-      coinBalance: admin.firestore.FieldValue.increment(1),
-      gameCoinRewardWindow: { since: win.since, count: win.count + 1 },
-      ...ledger,
-    });
-    tx.set(rewardRef, { uid, type, gameId: id, participants, at: now });
-    tx.set(pairRef, { participants, type, gameId: id, at: now });
-    result = { rewarded: true, coins: 1, balance: (data.coinBalance || 0) + 1 };
+    const event = {
+      uid: accountUid, gameType: type, gameId: id, outcome: resultType,
+      rating: Number.isFinite(ratingValue) ? ratingValue : null, streak,
+      rewarded: amount > 0, coins: amount,
+      balance: (Number(data.coinBalance) || 0) + amount, at: now,
+    };
+    if (amount > 0) {
+      if (coinLedgerMismatch(data)) throw Object.assign(new Error("Your coin balance failed a security check. Contact support."), { status: 409 });
+      assertCoinsAllowed(data);
+      const ledger = appendCoinLedger(tx, userRef, data, amount, "multiplayer_win_streak", { gameType: type, gameId: id, streak });
+      tx.update(userRef, { coinBalance: admin.firestore.FieldValue.increment(amount), multiplayerWinStreak: streak, ...ledger });
+    } else {
+      tx.update(userRef, { multiplayerWinStreak: streak });
+    }
+    tx.set(eventRef, event);
+    result = event;
   });
-  if (result.rewarded) invalidateUserProfileCache(uid);
+  if (result.rewarded) invalidateUserProfileCache(accountUid);
   return result;
+}
+async function getMultiplayerGameReward(uid, gameType, gameId) {
+  const accountUid = String(uid || "");
+  const type = String(gameType || "");
+  const id = String(gameId || "");
+  if (!accountUid || accountUid.startsWith("guest_") || !MULTIPLAYER_STREAK_GAMES.has(type) || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) return null;
+  const snap = await multiplayerResultRewardRef(accountUid, type, id).get();
+  if (!snap.exists) return null;
+  const { uid: owner, gameType: savedType, gameId: savedId, rewarded, coins, streak, rating } = snap.data() || {};
+  if (owner !== accountUid || savedType !== type || savedId !== id) return null;
+  return { rewarded: !!rewarded, coins: Number(coins) || 0, streak: Number(streak) || 0, rating: Number.isFinite(Number(rating)) ? Number(rating) : null };
 }
 
 async function recordChessReview(uid, review) {
@@ -6823,6 +6849,8 @@ export {
   followAllUsers,
   creditChessBotWin,
   creditCompetitiveGameWin,
+  recordMultiplayerStreakResult,
+  getMultiplayerGameReward,
   recordChessReview,
   listChessReviews,
   getWeeklyActivitySummary,

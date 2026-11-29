@@ -3,6 +3,7 @@ import { pieceSymbols, pieceInner, PIECE_SETS } from "/chess/chess-pieces.js";
 import { sound } from "/chess/chess-sound.js";
 import { createVoice } from "/chess/chess-voice.js";
 import { attachPlayerCard, claimGuestIfRequested } from "/player-card.js";
+import { requestStreakGift } from "/game-streak-gift.js";
 
 const GUEST_MATCH = /^\/chess\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : null;
@@ -1499,6 +1500,7 @@ function onServerMove(ev) {
 function onServerGameOver(d) {
   const g = state.game;
   if (!g || g.mode !== "online" || g.id !== d.gameId) return;
+  if (d.winner != null && d.winner === g.myColor && !g.spectator) requestStreakGift("chess", g.id);
   finishOnline(d.winner, d.reason, false, d.clocks);
 }
 
