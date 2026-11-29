@@ -20,13 +20,14 @@ const ABORT_REASONS = {
 
 export const isGuestUid = (uid) => String(uid || "").startsWith("guest_");
 
-const emptyGame = () => ({ played: 0, wins: 0, losses: 0, draws: 0, rating: RATING_START, ratedGames: 0, drawStreak: 0, pairs: {}, recent: [] });
+const emptyGame = () => ({ played: 0, wins: 0, losses: 0, draws: 0, rating: RATING_START, ratedGames: 0, guestRating: RATING_START, drawStreak: 0, pairs: {}, recent: [] });
 
 function cleanGame(g) {
   const e = emptyGame();
   if (!g || typeof g !== "object") return e;
   for (const k of ["played", "wins", "losses", "draws", "ratedGames"]) e[k] = Math.max(0, Math.floor(Number(g[k]) || 0));
   e.rating = Number.isFinite(Number(g.rating)) ? roundRating(Number(g.rating)) : RATING_START;
+  e.guestRating = Number.isFinite(Number(g.guestRating)) ? roundRating(Number(g.guestRating)) : RATING_START;
   e.drawStreak = Math.max(0, Math.floor(Number(g.drawStreak) || 0));
   e.pairs = g.pairs && typeof g.pairs === "object" ? g.pairs : {};
   e.recent = Array.isArray(g.recent) ? g.recent.slice(-RECENT_KEEP) : [];
@@ -83,6 +84,43 @@ export function outcomesFromLudo(game) {
 export function createPlayerStats({ db = null, now = () => Date.now(), log = console } = {}) {
   const refOf = (uid) => db.collection(COLLECTION).doc(String(uid));
 
+  async function recoverGuestWinRating(uid, kind) {
+    if (!db || !uid || isGuestUid(uid)) return null;
+    return db.runTransaction(async (tx) => {
+      const ref = refOf(uid);
+      const snap = await tx.get(ref);
+      if (!snap.exists) return null;
+      const doc = snap.data() || {};
+      const games = doc.games && typeof doc.games === "object" ? { ...doc.games } : {};
+      const g = cleanGame(games[kind]);
+      const pairEntries = Object.entries(g.pairs);
+      const pairCount = pairEntries.reduce((sum, [, stamps]) => sum + (Array.isArray(stamps) ? stamps.length : 0), 0);
+      // Before guest games were rated, their outcome counters and opponent IDs
+      // were retained, but not per-result outcomes. Recover only the unambiguous
+      // all-win case, with a small enough opponent history to have been rated.
+      if (g.ratedGames || !g.played || g.played > RATED_PAIR_LIMIT || g.wins !== g.played || g.losses || g.draws ||
+          pairCount !== g.played || !pairEntries.length || pairEntries.some(([opponent]) => !isGuestUid(opponent))) return null;
+      let rating = RATING_START;
+      let ratedGames = 0;
+      const guestRatings = new Map();
+      for (const [, stamps] of pairEntries) {
+        for (let i = 0; i < stamps.length; i++) {
+          const opponent = pairEntries.find(([, list]) => list === stamps)?.[0];
+          const opponentRating = guestRatings.get(opponent) ?? RATING_START;
+          const change = rateMatch([{ uid, rating, ratedGames, outcome: "win" }, { uid: opponent, rating: opponentRating, ratedGames: 0, outcome: "loss" }]);
+          rating = change.get(uid).after;
+          guestRatings.set(opponent, change.get(opponent).after);
+          ratedGames += 1;
+        }
+      }
+      g.rating = rating;
+      g.ratedGames = ratedGames;
+      games[kind] = g;
+      tx.set(ref, { ...doc, games, updatedAt: now() });
+      return g;
+    });
+  }
+
   async function recordResult(result) {
     if (!db) return { skipped: "no_db" };
     const kind = result.kind;
@@ -103,7 +141,10 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       });
       if (entries.some((e) => e.g.recent.includes(result.gameId))) return { skipped: "duplicate" };
       let counted = true;
-      let rated = entries.every((e) => !isGuestUid(e.uid));
+      // A guest can still be the opponent for an account's rated result. Keep
+      // guest records unranked, but rate each registered account against the
+      // guest's starting rating so solo multiplayer games affect the account.
+      let rated = entries.some((e) => !isGuestUid(e.uid));
       for (const a of entries) {
         for (const b of entries) {
           if (a === b) continue;
@@ -113,7 +154,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         }
       }
       if (!counted) return { skipped: "pair_limit" };
-      const rating = rated ? rateMatch(entries.map((e) => ({ uid: e.uid, rating: e.g.rating, ratedGames: e.g.ratedGames, outcome: e.outcome }))) : null;
+      const rating = rated ? rateMatch(entries.map((e) => ({ uid: e.uid, rating: isGuestUid(e.uid) ? e.g.guestRating : e.g.rating, ratedGames: e.g.ratedGames, outcome: e.outcome }))) : null;
       const recordedRatings = {};
       for (const e of entries) {
         e.g.played += 1;
@@ -121,13 +162,17 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         else if (e.outcome === "loss") e.g.losses += 1;
         else e.g.draws += 1;
         if (rating) {
-          e.g.drawStreak = e.outcome === "draw" ? e.g.drawStreak + 1 : 0;
-          const drawPenalty = e.outcome === "draw" && e.g.drawStreak >= DRAW_STREAK_START
-            ? Math.min(DRAW_PENALTY_MAX, DRAW_PENALTY_STEP * (e.g.drawStreak - DRAW_STREAK_START + 1))
-            : 0;
-          e.g.rating = roundRating(rating.get(e.uid).after - drawPenalty);
-          e.g.ratedGames += 1;
-          recordedRatings[e.uid] = e.g.rating;
+          if (isGuestUid(e.uid)) {
+            e.g.guestRating = rating.get(e.uid).after;
+          } else {
+            e.g.drawStreak = e.outcome === "draw" ? e.g.drawStreak + 1 : 0;
+            const drawPenalty = e.outcome === "draw" && e.g.drawStreak >= DRAW_STREAK_START
+              ? Math.min(DRAW_PENALTY_MAX, DRAW_PENALTY_STEP * (e.g.drawStreak - DRAW_STREAK_START + 1))
+              : 0;
+            e.g.rating = roundRating(rating.get(e.uid).after - drawPenalty);
+            e.g.ratedGames += 1;
+            recordedRatings[e.uid] = e.g.rating;
+          }
         }
         const pairs = {};
         for (const o of entries) {
@@ -153,10 +198,11 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     const view = { played: 0, wins: 0, losses: 0, draws: 0, rating: displayRating(RATING_START), rated: false };
     if (!db || !uid) return view;
     try {
+      const recovered = await recoverGuestWinRating(uid, kind);
       const snap = await refOf(uid).get();
       if (!snap.exists) return view;
       const doc = snap.data() || {};
-      const g = cleanGame(doc.games && doc.games[kind]);
+      const g = recovered || cleanGame(doc.games && doc.games[kind]);
       return { played: g.played, wins: g.wins, losses: g.losses, draws: g.draws, rating: displayRating(g.rating), rated: g.ratedGames > 0 };
     } catch (err) {
       log.error("[player-stats] read failed: " + String((err && (err.code || err.message)) || err).slice(0, 120));
@@ -174,7 +220,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       let ratingPoints = 0, ratedGames = 0;
       const out = { ...empty, byGame: {} };
       for (const kind of GAME_KEYS) {
-        const g = cleanGame(doc.games && doc.games[kind]);
+        const g = await recoverGuestWinRating(uid, kind) || cleanGame(doc.games && doc.games[kind]);
         out.byGame[kind] = { played: g.played, wins: g.wins, losses: g.losses, draws: g.draws, rating: displayRating(g.rating), rated: g.ratedGames > 0 };
         for (const key of ["played", "wins", "losses", "draws"]) out[key] += g[key];
         ratingPoints += g.rating * g.ratedGames;

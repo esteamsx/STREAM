@@ -82,15 +82,37 @@ test("the same game can never be counted twice", async () => {
   assert.equal((await stats.getStats("A", "chess")).played, 1);
 });
 
-test("games with a guest count in the stats but never move any rating", async () => {
+test("account-versus-guest games count and rate the account but leave the guest unranked", async () => {
   const { stats } = make();
   const res = await stats.recordResult(duel("g1", "HOST", "guest_abc", "win"));
-  assert.equal(res.rated, false);
+  assert.equal(res.rated, true);
   const host = await stats.getStats("HOST", "chess");
   assert.equal(host.played, 1);
   assert.equal(host.wins, 1);
-  assert.equal(host.rating, 5);
+  assert.ok(host.rating > 5);
   assert.equal((await stats.getStats("guest_abc", "chess")).rating, 5);
+});
+
+test("three wins against the same guest raise a new account rating from 5.0 to 5.6", async () => {
+  const { stats, clock } = make();
+  for (let i = 1; i <= 3; i++) {
+    clock.t += 60_000;
+    assert.equal((await stats.recordResult(duel("guest-win-" + i, "HOST", "guest_abc", "win"))).rated, true);
+  }
+  assert.equal((await stats.getStats("HOST", "chess")).rating, 5.6);
+  assert.equal((await stats.getStats("guest_abc", "chess")).rating, 5);
+});
+
+test("legacy all-win records exclusively against guests are recovered once", async () => {
+  const { stats, fake } = make();
+  await fake.db.collection("playerStats").doc("HOST").set({ games: { chess: {
+    played: 3, wins: 3, losses: 0, draws: 0, rating: 5, ratedGames: 0,
+    pairs: { guest_abc: [1, 2, 3] }, recent: ["old-1", "old-2", "old-3"],
+  } } });
+  assert.equal((await stats.getStats("HOST", "chess")).rating, 5.6);
+  const recovered = fake.raw("playerStats", "HOST").games.chess;
+  assert.equal(recovered.ratedGames, 3);
+  assert.equal((await stats.getStats("HOST", "chess")).rating, 5.6);
 });
 
 test("games abandoned almost at once are not counted, but real short wins are", async () => {
