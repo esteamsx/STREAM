@@ -5,6 +5,7 @@ export const WEEKLY_ACTIVITY_REQUIRED_DAYS = 3;
 export const ADMIN_WEEKLY_ACTIVITY_HOURS = 5;
 export const ADMIN_WEEKLY_ACTIVITY_REQUIRED_DAYS = 3;
 export const WEEKLY_ACTIVITY_REWARD_COINS = 10;
+export const ADMIN_WEEKLY_ACTIVITY_REWARD_COINS = 100;
 export const WEEKLY_ACTIVITY_TARGET_SECONDS = WEEKLY_ACTIVITY_HOURS * 60 * 60;
 export const WEEKLY_ACTIVITY_DAY_SECONDS = 60 * 60;
 export const WEEKLY_ACTIVITY_MIN_PULSE_MS = 75 * 1000;
@@ -38,13 +39,26 @@ export function getWeeklyActivityPeriod(now = Date.now()) {
   };
 }
 
-function dataForPeriod(data, period) {
+function dataForPeriod(data, period, thresholds = {}) {
   const sameWeek = data && data.weekKey === period.key;
+  const hours = Number(thresholds.hours) > 0 ? Number(thresholds.hours) : WEEKLY_ACTIVITY_HOURS;
+  const requiredDays = Number(thresholds.requiredDays) > 0 ? Number(thresholds.requiredDays) : WEEKLY_ACTIVITY_REQUIRED_DAYS;
+  const previousWeekKey = new Date(period.startAt - 7 * DAY_MS).toISOString().slice(0, 10);
+  const carryOver = !sameWeek && thresholds.adminRollover === true && data?.weekKey === previousWeekKey;
+  const previousQualifyingDays = Object.values(data?.daySeconds || {})
+    .filter((seconds) => Number(seconds) >= WEEKLY_ACTIVITY_DAY_SECONDS).length;
+  const carryOverSeconds = carryOver
+    ? Math.max(0, (Number(data.seconds) || 0) - hours * 60 * 60)
+    : 0;
+  const carryOverDays = carryOver
+    ? Math.max(0, (Number(data.carryOverDays) || 0) + previousQualifyingDays - requiredDays)
+    : 0;
   return {
     ...(sameWeek ? data : {}),
     weekKey: period.key,
-    seconds: sameWeek ? Math.max(0, Number(data.seconds) || 0) : 0,
+    seconds: sameWeek ? Math.max(0, Number(data.seconds) || 0) : carryOverSeconds,
     daySeconds: sameWeek && data.daySeconds && typeof data.daySeconds === "object" ? { ...data.daySeconds } : {},
+    carryOverDays: sameWeek ? Math.max(0, Number(data.carryOverDays) || 0) : carryOverDays,
     lastBeatAt: sameWeek && Number.isFinite(data.lastBeatAt) ? data.lastBeatAt : null,
     sessionHash: sameWeek && typeof data.sessionHash === "string" ? data.sessionHash : null,
     recentIntervals: sameWeek && Array.isArray(data.recentIntervals) ? data.recentIntervals.slice(-8) : [],
@@ -62,15 +76,26 @@ function dataForPeriod(data, period) {
 
 function thresholdsForProfile(profile, isAdminEmail) {
   return typeof isAdminEmail === "function" && isAdminEmail(profile?.email)
-    ? { hours: ADMIN_WEEKLY_ACTIVITY_HOURS, requiredDays: ADMIN_WEEKLY_ACTIVITY_REQUIRED_DAYS }
-    : { hours: WEEKLY_ACTIVITY_HOURS, requiredDays: WEEKLY_ACTIVITY_REQUIRED_DAYS };
+    ? {
+        hours: ADMIN_WEEKLY_ACTIVITY_HOURS,
+        requiredDays: ADMIN_WEEKLY_ACTIVITY_REQUIRED_DAYS,
+        rewardCoins: ADMIN_WEEKLY_ACTIVITY_REWARD_COINS,
+        adminRollover: true,
+      }
+    : {
+        hours: WEEKLY_ACTIVITY_HOURS,
+        requiredDays: WEEKLY_ACTIVITY_REQUIRED_DAYS,
+        rewardCoins: WEEKLY_ACTIVITY_REWARD_COINS,
+        adminRollover: false,
+      };
 }
 
 export function summarizeWeeklyActivity(data, now = Date.now(), coinBalance = 0, thresholds = {}) {
   const period = getWeeklyActivityPeriod(now);
-  const state = dataForPeriod(data, period);
+  const state = dataForPeriod(data, period, thresholds);
   const hours = Number(thresholds.hours) > 0 ? Number(thresholds.hours) : WEEKLY_ACTIVITY_HOURS;
   const requiredDays = Number(thresholds.requiredDays) > 0 ? Number(thresholds.requiredDays) : WEEKLY_ACTIVITY_REQUIRED_DAYS;
+  const rewardCoins = Number(thresholds.rewardCoins) > 0 ? Number(thresholds.rewardCoins) : WEEKLY_ACTIVITY_REWARD_COINS;
   const targetSeconds = hours * 60 * 60;
   const seconds = Math.min(WEEKLY_ACTIVITY_TARGET_SECONDS, state.seconds);
   const days = Array.from({ length: 7 }, (_, index) => {
@@ -79,7 +104,7 @@ export function summarizeWeeklyActivity(data, now = Date.now(), coinBalance = 0,
     const activeSeconds = Math.min(24 * 60 * 60, Math.max(0, Number(state.daySeconds[key]) || 0));
     return { date: key, seconds: activeSeconds, qualifies: activeSeconds >= WEEKLY_ACTIVITY_DAY_SECONDS };
   });
-  const qualifyingDays = days.filter((day) => day.qualifies).length;
+  const qualifyingDays = state.carryOverDays + days.filter((day) => day.qualifies).length;
   const claimed = state.claimedWeek === period.key;
   const eligible = !claimed && seconds >= targetSeconds && qualifyingDays >= requiredDays;
   const secondsRemaining = Math.max(0, targetSeconds - seconds);
@@ -103,7 +128,7 @@ export function summarizeWeeklyActivity(data, now = Date.now(), coinBalance = 0,
     days,
     claimed,
     eligible,
-    rewardCoins: WEEKLY_ACTIVITY_REWARD_COINS,
+    rewardCoins,
     coinBalance: Math.max(0, Number(coinBalance) || 0),
   };
 }
@@ -260,15 +285,17 @@ export function createWeeklyActivityService({
     }
 
     const activityRef = activityRefFor(String(uid));
+    const userRef = db.collection("users").doc(String(uid));
     const result = await db.runTransaction(async (tx) => {
       timestamp = now();
       period = getWeeklyActivityPeriod(timestamp);
-      const snap = await tx.get(activityRef);
+      const [snap, userSnap] = await Promise.all([tx.get(activityRef), tx.get(userRef)]);
       const stored = snap.exists ? snap.data() : {};
       if (stored.weekKey && stored.weekKey > period.key) {
         return { status: "stale_week", creditedSeconds: 0, logged: false };
       }
-      const state = dataForPeriod(stored, period);
+      const thresholds = thresholdsForProfile(userSnap.exists ? userSnap.data() : null, isAdminEmail);
+      const state = dataForPeriod(stored, period, thresholds);
       const lastBeatAt = Number(state.lastBeatAt) || 0;
       const storedSession = state.sessionHash || null;
       const base = {
@@ -409,10 +436,10 @@ export function createWeeklyActivityService({
         if (stored.weekKey && stored.weekKey > period.key) {
           throw makeError("Activity data changed at the weekly reset. Refresh and try again.", 409, "weekly_activity/stale_week");
         }
-        const state = dataForPeriod(stored, period);
         if (!userSnap.exists) throw makeError("Your account could not be found.", 404, "weekly_activity/account_missing");
         const userData = userSnap.data() || {};
         const thresholds = thresholdsForProfile(userData, isAdminEmail);
+        const state = dataForPeriod(stored, period, thresholds);
         if (state.claimedWeek === period.key) {
           throw makeError("This week's activity reward has already been claimed.", 409, "weekly_activity/already_claimed");
         }
@@ -427,15 +454,16 @@ export function createWeeklyActivityService({
           throw error;
         }
 
+        const rewardCoins = thresholds.rewardCoins;
         const ledgerFields = typeof appendCoinLedger === "function"
-          ? appendCoinLedger(tx, userRef, userData, WEEKLY_ACTIVITY_REWARD_COINS, "weekly_activity", {
+          ? appendCoinLedger(tx, userRef, userData, rewardCoins, "weekly_activity", {
               weekKey: period.key,
               activeSeconds: summary.seconds,
               qualifyingDays: summary.qualifyingDays,
             })
           : {};
         tx.set(userRef, {
-          coinBalance: increment ? increment(WEEKLY_ACTIVITY_REWARD_COINS) : (Number(userData.coinBalance) || 0) + WEEKLY_ACTIVITY_REWARD_COINS,
+          coinBalance: increment ? increment(rewardCoins) : (Number(userData.coinBalance) || 0) + rewardCoins,
           ...ledgerFields,
         }, { merge: true });
         tx.set(activityRef, {
@@ -443,10 +471,10 @@ export function createWeeklyActivityService({
           claimedWeek: period.key,
           updatedAt: timestamp,
         }, { merge: true });
-        const coinBalance = (Number(userData.coinBalance) || 0) + WEEKLY_ACTIVITY_REWARD_COINS;
+        const coinBalance = (Number(userData.coinBalance) || 0) + rewardCoins;
         return {
           ok: true,
-          coinsAwarded: WEEKLY_ACTIVITY_REWARD_COINS,
+          coinsAwarded: rewardCoins,
           coinBalance,
           summary: summarizeWeeklyActivity({ ...state, claimedWeek: period.key }, timestamp, coinBalance, thresholds),
         };

@@ -6,6 +6,7 @@ import {
   summarizeWeeklyActivity,
   WEEKLY_ACTIVITY_HOURS,
   ADMIN_WEEKLY_ACTIVITY_HOURS,
+  ADMIN_WEEKLY_ACTIVITY_REWARD_COINS,
   WEEKLY_ACTIVITY_MAX_PULSE_MS,
   WEEKLY_ACTIVITY_MIN_PULSE_MS,
 } from "../services/weekly-activity.js";
@@ -131,6 +132,7 @@ function createHarness(startAt = Date.UTC(2026, 9, 26, 12)) {
     },
     coinLedgerMismatch: (data) => !!data.coinLedgerTip && data.coinBalance !== data.coinLedgerTipBalance,
     assertCoinsAllowed: (data) => { if (data.coinRestricted) throw Object.assign(new Error("restricted"), { status: 400 }); },
+    getUserProfile: async (uid) => db.documents.get(`users/${uid}`) || null,
     isAdminEmail: (email) => email === "etimpaschal95@gmail.com",
     invalidateProfileCache: () => {},
     onAbuse: (event) => events.push(event),
@@ -280,7 +282,7 @@ test("claim checks eligibility server-side and awards exactly once under concurr
   assert.equal(h.db.documents.get("users/user-claim/coinLedger/1").type, "weekly_activity");
 });
 
-test("weekly progress and the 10-coin claim use the default and admin thresholds", async () => {
+test("weekly progress and payout use regular and admin-specific thresholds and rewards", async () => {
   const now = Date.UTC(2026, 9, 29, 12);
   const h = createHarness(now);
   const accounts = [
@@ -292,12 +294,53 @@ test("weekly progress and the 10-coin claim use the default and admin thresholds
     putUser(h.db, uid, { coinBalance: 0, ...profile });
     h.db.documents.set(`users/${uid}/weeklyActivity/current`, uid === "admin-user" ? adminQualifyingData(now) : qualifyingData(now));
   }
+  assert.equal((await h.service.getSummary("admin-user")).rewardCoins, ADMIN_WEEKLY_ACTIVITY_REWARD_COINS);
+  assert.equal((await h.service.getSummary("verified-user")).rewardCoins, 10);
   const claims = await Promise.all(accounts.map(([uid]) => h.service.claim(uid)));
-  assert.deepEqual(claims.map((result) => result.coinsAwarded), [10, 10, 10]);
-  for (const [uid] of accounts) {
-    assert.equal(h.db.documents.get(`users/${uid}`).coinBalance, 10);
+  assert.deepEqual(claims.map((result) => result.coinsAwarded), [10, 10, ADMIN_WEEKLY_ACTIVITY_REWARD_COINS]);
+  for (const [index, [uid]] of accounts.entries()) {
+    const expectedCoins = index === 2 ? ADMIN_WEEKLY_ACTIVITY_REWARD_COINS : 10;
+    assert.equal(h.db.documents.get(`users/${uid}`).coinBalance, expectedCoins);
     assert.equal(h.db.documents.get(`users/${uid}/weeklyActivity/current`).claimedWeek, getWeeklyActivityPeriod(now).key);
+    assert.equal(h.db.documents.get(`users/${uid}/coinLedger/1`).delta, expectedCoins);
   }
+});
+
+test("only the admin carries weekly hours and qualifying-day surplus into the next week", async () => {
+  const previousMonday = Date.UTC(2026, 9, 26, 12);
+  const nextMonday = Date.UTC(2026, 10, 2, 0, 1);
+  const h = createHarness(nextMonday);
+  const previousPeriod = getWeeklyActivityPeriod(previousMonday);
+  const surplusDays = {};
+  for (let index = 0; index < 5; index++) {
+    surplusDays[new Date(previousPeriod.startAt + index * 24 * HOUR).toISOString().slice(0, 10)] = 60 * 60;
+  }
+  const previousWeekState = {
+    weekKey: previousPeriod.key,
+    seconds: (ADMIN_WEEKLY_ACTIVITY_HOURS + 2.5) * 60 * 60,
+    daySeconds: surplusDays,
+    claimedWeek: previousPeriod.key,
+  };
+  putUser(h.db, "admin-user", { email: "etimpaschal95@gmail.com" });
+  putUser(h.db, "regular-user");
+  h.db.documents.set("users/admin-user/weeklyActivity/current", structuredClone(previousWeekState));
+  h.db.documents.set("users/regular-user/weeklyActivity/current", structuredClone(previousWeekState));
+
+  const adminSummary = await h.service.getSummary("admin-user");
+  const regularSummary = await h.service.getSummary("regular-user");
+  assert.equal(adminSummary.seconds, 2.5 * 60 * 60);
+  assert.equal(adminSummary.qualifyingDays, 2);
+  assert.equal(adminSummary.eligible, false);
+  assert.equal(regularSummary.seconds, 0);
+  assert.equal(regularSummary.qualifyingDays, 0);
+
+  const rolledPulse = await h.service.recordPulse("admin-user", pulse());
+  assert.equal(rolledPulse.status, "baseline");
+  const savedAdminState = h.db.documents.get("users/admin-user/weeklyActivity/current");
+  assert.equal(savedAdminState.weekKey, getWeeklyActivityPeriod(nextMonday).key);
+  assert.equal(savedAdminState.seconds, 2.5 * 60 * 60);
+  assert.equal(savedAdminState.carryOverDays, 2);
+  assert.equal((await h.service.getSummary("admin-user")).qualifyingDays, 2);
 });
 
 test("claims reject non-eligible, restricted, and inconsistent-ledger accounts", async () => {
