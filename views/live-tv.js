@@ -15,6 +15,7 @@ document.addEventListener('contextmenu', function(e){
 ${siteHeadFor("live")}
 <script nonce="__CSP_NONCE__">(function(){var m=document.getElementById('themeColorMeta');if(m)m.setAttribute('content',document.documentElement.getAttribute('data-theme')==='light'?'#F5F6FA':'#0A0A0F');})();</script>
 <script nonce="__CSP_NONCE__" src="/interactive.js" defer></script>
+<script type="module" src="/activity-crown.js"></script>
 <script nonce="__CSP_NONCE__" src="/devtools-guard.js" defer></script>
 <title>ES TEAMS TV</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2679,6 +2680,7 @@ var FS_ADD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 var FS_FOLLOWING_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 11l2 2 4-4"/></svg>';
 var FS_VERIFIED_BADGE = '<svg class="fs-verified-badge" viewBox="0 0 24 24" width="14" height="14" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
 function fsEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
+function tvActivityCrown(uid){ if(!uid || String(uid).startsWith('guest_')) return ''; return '<button type="button" class="ac-trigger" data-activity-crown="' + fsEsc(uid) + '" aria-label="Open activity crown rating" title="Activity crown rating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18.5 1.8 7.7l5.3 3.3L12 3l4.9 8 5.3-3.3L21 18.5H3Zm1.1 2h15.8v1.7H4.1v-1.7Z"/></svg></button>'; }
 var fsDebounceTimer = null;
 
 function openFriendSearch(){
@@ -2714,7 +2716,7 @@ function fsRenderUser(u){
   info.className = 'fs-user-info';
   var name = document.createElement('div');
   name.className = 'fs-user-name';
-  name.innerHTML = fsEsc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? FS_VERIFIED_BADGE : '');
+  name.innerHTML = fsEsc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? FS_VERIFIED_BADGE : '') + tvActivityCrown(u.uid);
   var uname = document.createElement('div');
   uname.className = 'fs-user-username';
   uname.textContent = '@' + (u.matchedAltUsername || u.username);
@@ -2769,7 +2771,7 @@ async function openMiniPreview(username){
     } else {
       avatar.textContent = ((u.firstName || '')[0] || (u.username || '?')[0] || '?').toUpperCase();
     }
-    document.getElementById('mpvName').innerHTML = fsEsc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? FS_VERIFIED_BADGE : '');
+    document.getElementById('mpvName').innerHTML = fsEsc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? FS_VERIFIED_BADGE : '') + tvActivityCrown(u.uid);
     document.getElementById('mpvUsername').textContent = '@' + u.username;
     document.getElementById('mpvFollowers').textContent = formatCount(u.followers != null ? u.followers : 0);
     document.getElementById('mpvFollowing').textContent = formatCount(u.following != null ? u.following : 0);

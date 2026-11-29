@@ -1,3 +1,4 @@
+import { createActivityCrownBadge } from "/activity-crown.js";
 import { Chess } from "/chess/chess-engine.js";
 import { pieceSymbols, pieceInner, PIECE_SETS } from "/chess/chess-pieces.js";
 import { sound } from "/chess/chess-sound.js";
@@ -1019,14 +1020,16 @@ function capturedOf(g) {
   return { lost, score };    // lost.w = white pieces that were taken; score > 0 means white is ahead
 }
 
-function nameWithBadge(name, verified) {
+function nameWithBadge(name, verified, uid) {
   const b = h("b", { class: "cx-nm" }, [h("span", { text: name })]);
   if (verified) b.insertAdjacentHTML("beforeend", ICON.tick);
+  const crown = createActivityCrownBadge(uid);
+  if (crown) b.appendChild(crown);
   return b;
 }
 
 function playerBar(who, color, name, p, id) {
-  return h("div", { class: "cx-pbar", id }, [pcAvatar(p), h("div", { class: "who" }, [nameWithBadge(name, !!(p && p.verified)), h("div", { class: "cx-cap", "data-cap": color })]), h("div", { class: "cx-clk", id: id + "Clk", text: "" })]);
+  return h("div", { class: "cx-pbar", id }, [pcAvatar(p), h("div", { class: "who" }, [nameWithBadge(name, !!(p && p.verified), p && p.uid), h("div", { class: "cx-cap", "data-cap": color })]), h("div", { class: "cx-clk", id: id + "Clk", text: "" })]);
 }
 
 function renderGameInfo() {
@@ -1707,7 +1710,7 @@ async function openRoom() {
       const ps = peerState.get(uid);
       const ring = h("div", { class: "cx-pring", "data-lv": uid });
       ring.appendChild(avatar({ name, photo }));
-      const kids = [ring, h("div", { class: "grow" }, [nameWithBadge(name, verified), h("small", { text: role + (ps ? (ps.state === "connected" ? " | voice connected" : ps.state === "failed" ? " | voice failed" : " | connecting") : "") })])];
+      const kids = [ring, h("div", { class: "grow" }, [nameWithBadge(name, verified, uid), h("small", { text: role + (ps ? (ps.state === "connected" ? " | voice connected" : ps.state === "failed" ? " | voice failed" : " | connecting") : "") })])];
       if (canMute && ps) {
         const m = h("button", { type: "button", class: "cx-vbtn sm" + (ps.muted ? "" : " on"), "aria-label": ps.muted ? "Hear " + name : "Mute " + name });
         m.innerHTML = ps.muted ? VI.spkOff : VI.spk;

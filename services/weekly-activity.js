@@ -71,6 +71,7 @@ function dataForPeriod(data, period, thresholds = {}) {
     suspiciousCount: data && data.suspiciousCount && typeof data.suspiciousCount === "object"
       ? { ...data.suspiciousCount }
       : {},
+    lifetimeActiveSeconds: Math.max(0, Number(data?.lifetimeActiveSeconds) || 0),
   };
 }
 
@@ -396,6 +397,7 @@ export function createWeeklyActivityService({
       tx.set(activityRef, {
         ...state,
         seconds: Math.min(7 * 24 * 60 * 60, state.seconds + awardedSeconds),
+        lifetimeActiveSeconds: state.lifetimeActiveSeconds + awardedSeconds,
         daySeconds,
         lastBeatAt: timestamp,
         sessionHash: pulse.sessionHash,

@@ -1,3 +1,4 @@
+import { createActivityCrownBadge } from "/activity-crown.js";
 import {
   COLORS, COLOR_NAMES, START, HOME, SAFE,
   newState, applyRoll, applyMove, legalTokens, chooseToken, rollValue, colorOfTurn, pathOf,
@@ -135,9 +136,11 @@ function avatar(p, status) {
   }
   return box;
 }
-function nameWithBadge(name, verified) {
+function nameWithBadge(name, verified, uid) {
   const b = h("b", { class: "cx-nm" }, [h("span", { text: name })]);
   if (verified) b.insertAdjacentHTML("beforeend", ICON.tick);
+  const crown = createActivityCrownBadge(uid);
+  if (crown) b.appendChild(crown);
   return b;
 }
 function modal(content) {
@@ -470,7 +473,7 @@ function paintPlayers() {
     box.appendChild(h("div", { class: "lx-pl" + (live ? " live" : "") + (mine ? " me" : "") + (gone ? " gone" : ""), "data-color": cname, style: "--pc:" + COLOR_HEX[cname] }, [
       avatar(p, status),
       h("div", { class: "lx-pin" }, [
-        nameWithBadge(playerLabel(g, p), p.verified),
+        nameWithBadge(playerLabel(g, p), p.verified, p.uid),
         h("span", { text: gone ? COLOR_NAMES[cname] + " | left" : COLOR_NAMES[cname] + " | " + home + "/4 home" }),
       ]),
       h("div", { class: "lx-pt", "data-timer": p.color }),
@@ -1061,7 +1064,7 @@ async function openRoom() {
       const ps = peerState.get(uid);
       const ring = h("div", { class: "cx-pring", "data-lv": uid });
       ring.appendChild(avatar({ name, photo }));
-      const kids = [ring, h("div", { class: "grow" }, [nameWithBadge(name, verified), h("small", { text: role + (ps ? (ps.state === "connected" ? " | voice connected" : ps.state === "failed" ? " | voice failed" : " | connecting") : "") })])];
+      const kids = [ring, h("div", { class: "grow" }, [nameWithBadge(name, verified, uid), h("small", { text: role + (ps ? (ps.state === "connected" ? " | voice connected" : ps.state === "failed" ? " | voice failed" : " | connecting") : "") })])];
       if (canMute && ps) {
         const m = h("button", { type: "button", class: "cx-vbtn sm" + (ps.muted ? "" : " on"), "aria-label": ps.muted ? "Hear " + name : "Mute " + name });
         m.innerHTML = ps.muted ? VI.spkOff : VI.spk;
@@ -1327,10 +1330,10 @@ function tablePanel() {
   box.appendChild(h("div", { class: "cx-h" }, [h("span", { class: "cx-live", text: "Your table | " + t.seats.length + " of " + t.size + " players" })]));
   const seats = h("div", { class: "lx-seats" });
   for (const s of t.seats) {
-    seats.appendChild(h("div", { class: "lx-seat", style: "--pc:" + COLOR_HEX[COLORS[s.color]] }, [avatar(s), h("div", { class: "grow" }, [nameWithBadge(s.name || s.username || "Player", s.verified), h("small", { text: COLOR_NAMES[COLORS[s.color]] + (s.uid === t.host ? " | host" : "") })])]));
+    seats.appendChild(h("div", { class: "lx-seat", style: "--pc:" + COLOR_HEX[COLORS[s.color]] }, [avatar(s), h("div", { class: "grow" }, [nameWithBadge(s.name || s.username || "Player", s.verified, s.uid), h("small", { text: COLOR_NAMES[COLORS[s.color]] + (s.uid === t.host ? " | host" : "") })])]));
   }
   for (const inv of t.invited || []) {
-    seats.appendChild(h("div", { class: "lx-seat wait" }, [avatar(inv.to), h("div", { class: "grow" }, [nameWithBadge(inv.to.name || inv.to.username || "Player", inv.to.verified), h("small", { text: "Invited | waiting..." })])]));
+    seats.appendChild(h("div", { class: "lx-seat wait" }, [avatar(inv.to), h("div", { class: "grow" }, [nameWithBadge(inv.to.name || inv.to.username || "Player", inv.to.verified, inv.to.uid), h("small", { text: "Invited | waiting..." })])]));
   }
   const empty = t.size - t.seats.length - (t.invited || []).length;
   for (let i = 0; i < empty; i++) seats.appendChild(h("div", { class: "lx-seat empty" }, [h("div", { class: "cx-av" }, ["+"]), h("div", { class: "grow" }, [h("small", { text: "Open seat | invite a player below" })])]));
@@ -1358,7 +1361,7 @@ function renderOnlinePanel(card) {
   if (solo.length) {
     card.appendChild(h("div", { class: "cx-h", text: "Waiting for an answer" }));
     for (const o of solo) {
-      card.appendChild(h("div", { class: "cx-wait", "data-out": o.id }, [avatar(o.to), h("div", { class: "grow" }, [nameWithBadge(o.to.name || o.to.username, o.to.verified), h("div", { class: "cx-sub", text: "Ludo | waiting..." })]),
+      card.appendChild(h("div", { class: "cx-wait", "data-out": o.id }, [avatar(o.to), h("div", { class: "grow" }, [nameWithBadge(o.to.name || o.to.username, o.to.verified, o.to.uid), h("div", { class: "cx-sub", text: "Ludo | waiting..." })]),
         h("button", { type: "button", class: "cx-btn ghost sm", onclick: () => api("/api/ludo/challenge/" + encodeURIComponent(o.id) + "/cancel", {}).catch((e) => toast(e.message)) }, ["Cancel"])]));
     }
   }
@@ -1400,7 +1403,7 @@ function paintLobbyPlayers() {
     const seated = !!(state.table && state.table.seats.some((s) => s.uid === p.uid));
     const can = p.status === "available" && !waiting && !seated;
     const label = p.status === "offline" ? "Offline" : p.status === "playing" ? "In a game" : "Online";
-    box.appendChild(h("div", { class: "cx-player", "data-uid": p.uid }, [avatar(p, p.status), h("div", { class: "cx-pinfo" }, [nameWithBadge(p.name || p.username, p.verified), h("span", { text: "@" + p.username + " | " + label })]),
+    box.appendChild(h("div", { class: "cx-player", "data-uid": p.uid }, [avatar(p, p.status), h("div", { class: "cx-pinfo" }, [nameWithBadge(p.name || p.username, p.verified, p.uid), h("span", { text: "@" + p.username + " | " + label })]),
       h("button", { type: "button", class: "cx-btn pill", "data-challenge": p.uid, disabled: can ? null : true, onclick: () => openChallengeSheet(p) }, [seated ? "Seated" : waiting ? "Sent" : state.table ? "Invite" : "Challenge"])]));
   }
 }
@@ -1446,7 +1449,7 @@ function openChallengeSheet(p) {
 
 function requestRow(r) {
   const left = Math.max(0, Math.round((r.expiresAt - serverNow()) / 1000));
-  return h("div", { class: "cx-req", "data-req": r.id }, [avatar(r.from), h("div", { class: "cx-pinfo" }, [nameWithBadge(r.from.name || r.from.username, r.from.verified), h("span", { text: "wants to play Ludo | " + (r.size > 2 ? r.size + " players | " : "") + left + "s" })]),
+  return h("div", { class: "cx-req", "data-req": r.id }, [avatar(r.from), h("div", { class: "cx-pinfo" }, [nameWithBadge(r.from.name || r.from.username, r.from.verified, r.from.uid), h("span", { text: "wants to play Ludo | " + (r.size > 2 ? r.size + " players | " : "") + left + "s" })]),
     h("div", { class: "acts" }, [
       h("button", { type: "button", class: "cx-btn sm", "data-accept": r.id, onclick: () => respondChallenge(r, true) }, ["Accept"]),
       h("button", { type: "button", class: "cx-btn ghost sm", "data-decline": r.id, onclick: () => respondChallenge(r, false) }, ["Decline"]),

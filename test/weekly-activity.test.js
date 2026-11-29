@@ -198,11 +198,14 @@ test("only valid server-timed intervals earn progress; rapid, idle, and manipula
   const accepted = await h.service.recordPulse(uid, pulse());
   assert.equal(accepted.status, "credited");
   assert.ok(accepted.creditedSeconds > 0);
+  assert.equal(h.db.documents.get(`users/${uid}/weeklyActivity/current`).lifetimeActiveSeconds, accepted.creditedSeconds);
   const before = h.db.documents.get(`users/${uid}/weeklyActivity/current`).seconds;
+  const lifetimeBefore = h.db.documents.get(`users/${uid}/weeklyActivity/current`).lifetimeActiveSeconds;
   h.advance(WEEKLY_ACTIVITY_MAX_PULSE_MS + 1);
   const idle = await h.service.recordPulse(uid, pulse());
   assert.equal(idle.status, "idle_gap");
   assert.equal(h.db.documents.get(`users/${uid}/weeklyActivity/current`).seconds, before);
+  assert.equal(h.db.documents.get(`users/${uid}/weeklyActivity/current`).lifetimeActiveSeconds, lifetimeBefore);
   await assert.rejects(h.service.recordPulse(uid, { ...pulse(), hours: 50 }), { status: 400, abuseCode: "client_supplied_progress" });
   assert.ok(h.events.some((event) => event.code === "client_supplied_progress"));
 });
@@ -231,10 +234,12 @@ test("week rollover resets progress and the first reconnect heartbeat is only a 
   await h.service.recordPulse("user-rollover", pulse());
   const previous = h.db.documents.get("users/user-rollover/weeklyActivity/current");
   assert.ok(previous.seconds > 0);
+  const lifetimeBeforeReset = previous.lifetimeActiveSeconds;
   h.setNow(Date.UTC(2026, 10, 2, 0, 1));
   const rolled = await h.service.recordPulse("user-rollover", pulse());
   assert.equal(rolled.status, "baseline");
   assert.equal((await h.service.getSummary("user-rollover")).seconds, 0);
+  assert.equal(h.db.documents.get("users/user-rollover/weeklyActivity/current").lifetimeActiveSeconds, lifetimeBeforeReset);
   h.advance(110000);
   const next = await h.service.recordPulse("user-rollover", pulse());
   assert.equal(next.status, "credited");

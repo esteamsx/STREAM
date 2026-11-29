@@ -1,3 +1,4 @@
+import { createActivityCrownBadge } from "/activity-crown.js";
 import { MARKS, newState, move as engineMove, chooseMove, viewOf, seatOfTurn, emptyCells } from "/tictactoe/ttt-engine.js";
 import { sound } from "/chess/chess-sound.js";
 import { createVoice } from "/ludo/ludo-voice.js";
@@ -110,9 +111,11 @@ function avatar(p, status) {
   if (status) box.appendChild(h("i", { class: "st " + status }));
   return box;
 }
-function nameWithBadge(name, verified) {
+function nameWithBadge(name, verified, uid) {
   const b = h("b", { class: "cx-nm" }, [h("span", { text: name })]);
   if (verified) b.insertAdjacentHTML("beforeend", ICON.tick);
+  const crown = createActivityCrownBadge(uid);
+  if (crown) b.appendChild(crown);
   return b;
 }
 function modal(content) {
@@ -297,7 +300,7 @@ function paintPlayers() {
     badge.style.setProperty("--mc", MARK_HEX[mark]);
     box.appendChild(h("div", { class: "tx-pl" + (live ? " live" : "") + (mine ? " me" : "") + (v.winner === p.seat ? " won" : ""), "data-seat": p.seat, "data-mark": mark, style: "--pc:" + MARK_HEX[mark] }, [
       pcAvatar(p, status),
-      h("div", { class: "tx-pin" }, [nameWithBadge(playerLabel(g, p), p.verified), h("span", { text: "Plays " + mark })]),
+      h("div", { class: "tx-pin" }, [nameWithBadge(playerLabel(g, p), p.verified, p.uid), h("span", { text: "Plays " + mark })]),
       badge,
       h("div", { class: "tx-pt", "data-timer": p.seat }),
     ]));
@@ -696,7 +699,7 @@ function renderOnlinePanel(card) {
   if (state.outgoing.length) {
     card.appendChild(h("div", { class: "cx-h", text: "Waiting for an answer" }));
     for (const o of state.outgoing) {
-      card.appendChild(h("div", { class: "cx-wait", "data-out": o.id }, [avatar(o.to), h("div", { class: "grow" }, [nameWithBadge(o.to.name || o.to.username, o.to.verified), h("div", { class: "cx-sub", text: "Tic-Tac-Toe | waiting..." })]),
+      card.appendChild(h("div", { class: "cx-wait", "data-out": o.id }, [avatar(o.to), h("div", { class: "grow" }, [nameWithBadge(o.to.name || o.to.username, o.to.verified, o.to.uid), h("div", { class: "cx-sub", text: "Tic-Tac-Toe | waiting..." })]),
         h("button", { type: "button", class: "cx-btn ghost sm", onclick: () => api(BASE + "/challenge/" + encodeURIComponent(o.id) + "/cancel", {}).catch((e) => toast(e.message)) }, ["Cancel"])]));
     }
   }
@@ -793,7 +796,7 @@ function paintLobbyPlayers() {
     const waiting = state.outgoing.some((o) => o.to.uid === p.uid);
     const can = p.status === "available" && !waiting;
     const label = p.status === "offline" ? "Offline" : p.status === "playing" ? "In a game" : "Online";
-    box.appendChild(h("div", { class: "cx-player", "data-uid": p.uid }, [avatar(p, p.status), h("div", { class: "cx-pinfo" }, [nameWithBadge(p.name || p.username, p.verified), h("span", { text: "@" + p.username + " | " + label })]),
+    box.appendChild(h("div", { class: "cx-player", "data-uid": p.uid }, [avatar(p, p.status), h("div", { class: "cx-pinfo" }, [nameWithBadge(p.name || p.username, p.verified, p.uid), h("span", { text: "@" + p.username + " | " + label })]),
       h("button", { type: "button", class: "cx-btn pill", "data-challenge": p.uid, disabled: can ? null : true, onclick: () => openChallengeSheet(p) }, [waiting ? "Sent" : "Challenge"])]));
   }
 }
@@ -983,7 +986,7 @@ async function openRoom() {
       const ps = peerState.get(uid);
       const ring = h("div", { class: "cx-pring", "data-lv": uid });
       ring.appendChild(avatar({ name, photo }));
-      const kids = [ring, h("div", { class: "grow" }, [nameWithBadge(name, verified), h("small", { text: role + (ps ? (ps.state === "connected" ? " | voice connected" : ps.state === "failed" ? " | voice failed" : " | connecting") : "") })])];
+      const kids = [ring, h("div", { class: "grow" }, [nameWithBadge(name, verified, uid), h("small", { text: role + (ps ? (ps.state === "connected" ? " | voice connected" : ps.state === "failed" ? " | voice failed" : " | connecting") : "") })])];
       if (canMute && ps) {
         const m = h("button", { type: "button", class: "cx-vbtn sm" + (ps.muted ? "" : " on"), "aria-label": ps.muted ? "Hear " + name : "Mute " + name });
         m.innerHTML = ps.muted ? VI.spkOff : VI.spk;
@@ -1311,7 +1314,7 @@ async function initGuest() {
 
 function requestRow(r) {
   const left = Math.max(0, Math.round((r.expiresAt - serverNow()) / 1000));
-  return h("div", { class: "cx-req", "data-req": r.id }, [avatar(r.from), h("div", { class: "cx-pinfo" }, [nameWithBadge(r.from.name || r.from.username, r.from.verified), h("span", { text: "wants to play Tic-Tac-Toe | " + left + "s" })]),
+  return h("div", { class: "cx-req", "data-req": r.id }, [avatar(r.from), h("div", { class: "cx-pinfo" }, [nameWithBadge(r.from.name || r.from.username, r.from.verified, r.from.uid), h("span", { text: "wants to play Tic-Tac-Toe | " + left + "s" })]),
     h("div", { class: "acts" }, [
       h("button", { type: "button", class: "cx-btn sm", "data-accept": r.id, onclick: () => respondChallenge(r, true) }, ["Accept"]),
       h("button", { type: "button", class: "cx-btn ghost sm", "data-decline": r.id, onclick: () => respondChallenge(r, false) }, ["Decline"]),

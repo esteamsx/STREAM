@@ -14,6 +14,7 @@ ${siteHeadFor("profile")}
 <script nonce="__CSP_NONCE__" src="/interactive.js" defer></script>
 <script nonce="__CSP_NONCE__" src="/guest-gate.js" defer></script>
 <script nonce="__CSP_NONCE__" src="/status-ui.js?v=${BUILD}" defer></script>
+<script type="module" src="/activity-crown.js"></script>
 <title>ES TEAMS TV</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -983,6 +984,11 @@ async function postJSON(url, body){
   return data;
 }
 const VERIFIED_BADGE = '<svg class="pf-verified" viewBox="0 0 24 24" width="18" height="18" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
+
+function activityCrownMarkup(uid){
+  if (!uid || String(uid).startsWith('guest_')) return '';
+  return '<button type="button" class="ac-trigger" data-activity-crown="' + esc(uid) + '" aria-label="Open activity crown rating" title="Activity crown rating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18.5 1.8 7.7l5.3 3.3L12 3l4.9 8 5.3-3.3L21 18.5H3Zm1.1 2h15.8v1.7H4.1v-1.7Z"/></svg></button>';
+}
 const VERIFY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
 
@@ -1361,7 +1367,7 @@ async function runTagSearch(q){
       info.className = 'flist-info';
       const name = document.createElement('div');
       name.className = 'flist-name';
-      name.innerHTML = esc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? VERIFIED_BADGE : '');
+      name.innerHTML = esc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? VERIFIED_BADGE : '') + activityCrownMarkup(u.uid);
       const uname = document.createElement('div');
       uname.className = 'flist-username';
       uname.textContent = '@' + (u.matchedAltUsername || u.username);
@@ -1428,7 +1434,7 @@ function createFeedPostCard(post){
   const nameEl = document.createElement('span');
   nameEl.className = 'feed-post-name';
   nameEl.innerHTML = esc((author.firstName || author.lastName) ? ((author.firstName || '') + ' ' + (author.lastName || '')).trim() : ('@' + (author.username || ''))) +
-    ((author.isAdmin || author.verified) ? VERIFIED_BADGE : '');
+    ((author.isAdmin || author.verified) ? VERIFIED_BADGE : '') + activityCrownMarkup(author.uid);
   nameEl.addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.username); });
   nameRow.appendChild(nameEl);
   body.appendChild(nameRow);
@@ -1992,7 +1998,7 @@ let loadedCommentsById = {};
 function commentAuthorLabel(author){
   if (!author) return 'Someone';
   const name = ((author.firstName || '') + ' ' + (author.lastName || '')).trim();
-  return esc(name || ('@' + author.username)) + ((author.isAdmin || author.verified) ? VERIFIED_BADGE : '');
+  return esc(name || ('@' + author.username)) + ((author.isAdmin || author.verified) ? VERIFIED_BADGE : '') + activityCrownMarkup(author.uid);
 }
 
 function renderCommentRow(c, postId){
@@ -2557,7 +2563,7 @@ function flistRenderRow(u){
   info.className = 'flist-info';
   const name = document.createElement('div');
   name.className = 'flist-name';
-  name.innerHTML = esc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? VERIFIED_BADGE : '');
+  name.innerHTML = esc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? VERIFIED_BADGE : '') + activityCrownMarkup(u.uid);
   const uname = document.createElement('div');
   uname.className = 'flist-username';
   uname.textContent = '@' + u.username;
@@ -2654,7 +2660,7 @@ async function openMiniPreview(username){
     } else {
       avatar.textContent = ((u.firstName || '')[0] || (u.username || '?')[0] || '?').toUpperCase();
     }
-    document.getElementById('mpvName').innerHTML = esc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? VERIFIED_BADGE : '');
+    document.getElementById('mpvName').innerHTML = esc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? VERIFIED_BADGE : '') + activityCrownMarkup(u.uid);
     document.getElementById('mpvUsername').textContent = '@' + u.username;
     document.getElementById('mpvFollowers').textContent = formatCount(u.followers ?? 0);
     document.getElementById('mpvFollowing').textContent = formatCount(u.following ?? 0);
@@ -2762,7 +2768,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     }
     document.getElementById('pfName').innerHTML =
       (((user.firstName || '') + ' ' + (user.lastName || '')).trim() || ('@' + user.username)) +
-      ((user.isAdmin || user.verified) ? VERIFIED_BADGE : '');
+      ((user.isAdmin || user.verified) ? VERIFIED_BADGE : '') + activityCrownMarkup(user.uid);
     document.getElementById('pfUsername').textContent = '@' + user.username;
     addGetVerifiedButton(user);
     setupAltUsernames(user.altUsernames);
@@ -2919,7 +2925,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   }
   document.getElementById('pfName').innerHTML =
     (((profile.firstName || '') + ' ' + (profile.lastName || '')).trim() || 'Unnamed') +
-    ((profile.isAdmin || profile.verified) ? VERIFIED_BADGE : '');
+    ((profile.isAdmin || profile.verified) ? VERIFIED_BADGE : '') + activityCrownMarkup(profile.uid);
   document.getElementById('pfUsername').textContent = profile.username ? ('@' + profile.username) : profile.email;
   addGetVerifiedButton({ ...profile, isSelf: true });
   setupAltUsernames(profile.altUsernames);
@@ -2992,7 +2998,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     }
     document.getElementById('vaName').innerHTML =
       (((ownProfile.firstName || '') + ' ' + (ownProfile.lastName || '')).trim() || ('@' + ownProfile.username)) +
-      ((ownProfile.isAdmin || ownProfile.verified) ? VERIFIED_BADGE : '');
+      ((ownProfile.isAdmin || ownProfile.verified) ? VERIFIED_BADGE : '') + activityCrownMarkup(ownProfile.uid);
     document.getElementById('vaUsername').textContent = ownProfile.username ? ('@' + ownProfile.username) : '';
 
     const vaBioEl = document.getElementById('vaBio');
