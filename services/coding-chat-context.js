@@ -27,7 +27,7 @@ export function isRepositoryFilesRequest(value) {
   const asksForSpecificContent = /\b(?:file|files|tree|source(?: code)?|contents|readme|directory|folder|code|structure|module|route)\b/i.test(text);
   if (isRepositoryStatusQuestion(text) && !asksForSpecificContent) return false;
 
-  const action = /\b(?:read|inspect|analy[sz]e|review|search|find|explain|summari[sz]e|scan|browse|list|show|check|debug|modify|update|fix|edit|change|implement|open|describe)\b/i.test(text);
+  const action = /\b(?:read|inspect|analy[sz]e|review|search|find|explain|summari[sz]e|scan|browse|list|show|view|access|check|debug|modify|update|fix|edit|change|implement|open|describe)\b/i.test(text);
   const target = /\b(?:github|repo|repos|repository|repositories|codebase|project|file|files|source|code|readme|tree|directory|folder|module|route)\b/i.test(text);
   const asksWhatIsInside = /\b(?:what(?:'s| is) in|show me|tell me about)\b.{0,100}\b(?:repo|repository|codebase|project)\b/i.test(text);
   return (action && target) || asksWhatIsInside;
@@ -49,7 +49,7 @@ function includesInlineCode(value) {
     || /^\s*(?:#!|import\s|export\s|const\s|let\s|var\s|function\s|class\s|def\s|public\s|private\s|package\s|<\?php)/m.test(text);
 }
 
-export function getCodingChatContext(messages, { repositoryContextEnabled = false, currentRequestHasAttachments = false } = {}) {
+export function getCodingChatContext(messages, { currentRequestHasAttachments = false } = {}) {
   const recent = Array.isArray(messages) ? messages.slice(-MAX_CONTEXT_MESSAGES) : [];
   let contextStart = 0;
   for (let index = 0; index < recent.length; index += 1) {
@@ -66,7 +66,7 @@ export function getCodingChatContext(messages, { repositoryContextEnabled = fals
     latestUserMessage,
     repositoryStatusRequested,
     missingCurrentFile,
-    includeRepositoryContext: repositoryContextEnabled === true && repositoryFilesRequested && !missingCurrentFile,
+    includeRepositoryContext: repositoryFilesRequested && !missingCurrentFile,
   };
 }
 

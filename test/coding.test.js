@@ -143,8 +143,29 @@ test("COD\\NG includes bounded GitHub repository context without duplicating it"
   assert.equal(typeof content, "string");
   assert.match(content, /Repository context \(esteamsx\/STREAM @ feature\/coding-agent\)/);
   assert.match(content, /Repository file: src\/file-0\.js/);
+  assert.match(payload.system, /authenticated GitHub access successfully loaded/);
+  assert.match(payload.system, /read-only snapshot/);
+  assert.doesNotMatch(payload.system, /no repository content was loaded for this request/i);
   assert.ok(content.length <= 81000);
   assert.ok((content.match(/Repository file:/g) || []).length <= 12);
+});
+
+test("COD\\NG preserves repository context when the user message contains attachments", () => {
+  const previousScanner = process.env.CODING_CLAMSCAN_BIN;
+  process.env.CODING_CLAMSCAN_BIN = "/bin/true";
+  try {
+    const payload = buildCodingPayload({
+      messages: [{ role: "user", content: "Inspect my connected GitHub repository and this screenshot." }],
+      attachments: [{ name: "screen.png", mime: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" }],
+      repositoryContext: { repo: { fullName: "esteamsx/STREAM", ref: "main" }, tree: "server.js\t100\tabc123\n", files: [] },
+    });
+    const content = payload.messages[0].content;
+    assert.ok(Array.isArray(content));
+    assert.ok(content.some((block) => block.type === "text" && /Repository context \(esteamsx\/STREAM @ main\)/.test(block.text)));
+    assert.ok(content.some((block) => block.type === "image"));
+  } finally {
+    if (previousScanner == null) delete process.env.CODING_CLAMSCAN_BIN; else process.env.CODING_CLAMSCAN_BIN = previousScanner;
+  }
 });
 
 test("COD\\NG treats greetings/topic changes as context resets and reads GitHub files only on explicit requests", () => {
@@ -179,6 +200,12 @@ test("COD\\NG treats greetings/topic changes as context resets and reads GitHub 
   const repoInspection = getCodingChatContext([{ role: "user", content: "Please inspect the source files in my linked GitHub repository." }], { repositoryContextEnabled: true });
   assert.equal(repoInspection.repositoryStatusRequested, false);
   assert.equal(repoInspection.includeRepositoryContext, true);
+
+  const repoInspectionWithoutBrowserToggle = getCodingChatContext([{ role: "user", content: "Please inspect the source files in my linked GitHub repository." }]);
+  assert.equal(repoInspectionWithoutBrowserToggle.includeRepositoryContext, true);
+
+  const repoAccessQuestion = getCodingChatContext([{ role: "user", content: "Can you view my connected repository?" }]);
+  assert.equal(repoAccessQuestion.includeRepositoryContext, true);
 
   const uploadedFileOnly = getCodingChatContext([{ role: "user", content: "Please read the file I uploaded." }], { repositoryContextEnabled: true });
   assert.equal(uploadedFileOnly.includeRepositoryContext, false);

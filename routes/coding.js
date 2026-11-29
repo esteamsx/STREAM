@@ -204,7 +204,7 @@ export function registerCodingRoutes({ requireAuth, requireSiteOrigin, SimpleRat
     res.once("close", () => { if (!res.writableEnded && !finished) { controller.abort(); void activity.finish("cancelled"); } });
     try {
       const requestAttachments = Array.isArray(request.attachments) ? request.attachments : [];
-      const chatContext = getCodingChatContext(request.messages, { repositoryContextEnabled: request.includeRepositoryContext === true, currentRequestHasAttachments: requestAttachments.length > 0 });
+      const chatContext = getCodingChatContext(request.messages, { currentRequestHasAttachments: requestAttachments.length > 0 });
       if (chatContext.repositoryStatusRequested && requestAttachments.length === 0) {
         let status;
         try { status = await getConnectionStatus(req.uid); }
