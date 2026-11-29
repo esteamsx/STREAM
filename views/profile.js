@@ -83,7 +83,7 @@ input{font-family:inherit}
 .pf-avatar-wrap.editable{cursor:pointer}
 .pf-avatar-wrap::after{
   content:'';position:absolute;inset:-4px;border-radius:50%;border:3px solid transparent;
-  border-top-color:var(--accent);opacity:0;animation:pfSpin .8s linear infinite;
+  border-top-color:var(--accent);opacity:0;animation:pfSpin .8s linear infinite;pointer-events:none;
 }
 .pf-avatar-wrap.uploading::after{opacity:1}
 .pf-avatar-wrap.uploading .pf-avatar{opacity:.5}
@@ -94,6 +94,7 @@ input{font-family:inherit}
   font-size:1.9rem;color:#04141a;background-size:cover;background-position:center;transition:opacity .2s var(--ease);
 }
 .pf-avatar.stats-tappable{cursor:pointer}
+.pf-avatar-stats-hitarea{position:absolute;inset:0;z-index:1;border:0;border-radius:50%;padding:0;background:transparent;cursor:pointer}
 .pf-avatar-check{
   position:absolute;inset:0;border-radius:50%;background:rgba(10,10,15,.6);
   display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.7);
@@ -103,7 +104,7 @@ input{font-family:inherit}
 .pf-avatar-check svg{width:34px;height:34px;color:#3DDC84}
 .pf-avatar-edit-badge{
   position:absolute;bottom:-1px;right:-1px;width:26px;height:26px;border-radius:50%;
-  background:var(--accent);display:flex;align-items:center;justify-content:center;
+  z-index:2;background:var(--accent);display:flex;align-items:center;justify-content:center;
   border:2px solid var(--dark);color:#04141a;
 }
 .pf-avatar-edit-badge svg{width:13px;height:13px}
@@ -2704,10 +2705,6 @@ function photoCooldownDaysLeft(){
 
 let openOwnGameStats = null;
 document.getElementById('pfAvatarWrap').addEventListener('click', (e) => {
-  if (e.target.closest('#pfAvatar')) {
-    if (openOwnGameStats) openOwnGameStats(e);
-    return;
-  }
   if (!e.target.closest('.pf-avatar-edit-badge') || !ownProfile) return;
   const daysLeft = photoCooldownDaysLeft();
   if (daysLeft > 0) {
@@ -2886,11 +2883,12 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   });
   setAvatar(profile);
   const statsAvatar = document.getElementById('pfAvatar');
-  statsAvatar.classList.add('stats-tappable');
-  statsAvatar.setAttribute('role', 'button');
-  statsAvatar.setAttribute('tabindex', '0');
-  statsAvatar.setAttribute('aria-label', 'View your overall game stats');
-  statsAvatar.title = 'Tap to view your overall game stats';
+  const statsHitArea = document.createElement('button');
+  statsHitArea.type = 'button';
+  statsHitArea.className = 'pf-avatar-stats-hitarea';
+  statsHitArea.setAttribute('aria-label', 'View your overall game stats');
+  statsHitArea.title = 'Tap to view your overall game stats';
+  document.getElementById('pfAvatarWrap').insertBefore(statsHitArea, editBadge);
   openOwnGameStats = async (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -2907,13 +2905,11 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
       showToast('Could not open your game stats. Please try again.');
     }
   };
-  statsAvatar.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') openOwnGameStats(e);
-  });
+  statsHitArea.addEventListener('click', openOwnGameStats);
   if (window.EsStatus) {
     EsStatus.init({ me: profile });
-    EsStatus.ring(document.getElementById('pfAvatar'), profile.uid);
-    window.addEventListener('es-status-changed', function(){ EsStatus.ring(document.getElementById('pfAvatar'), profile.uid); });
+    EsStatus.ring(statsAvatar, profile.uid, statsHitArea);
+    window.addEventListener('es-status-changed', function(){ EsStatus.ring(statsAvatar, profile.uid, statsHitArea); });
     const stParams = new URLSearchParams(location.search);
     if (stParams.get('status') === 'mine') {
       stParams.delete('status');
