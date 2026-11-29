@@ -2702,8 +2702,13 @@ function photoCooldownDaysLeft(){
   return Math.max(0, Math.ceil((PHOTO_COOLDOWN_MS - elapsed) / (24 * 60 * 60 * 1000)));
 }
 
-document.getElementById('pfAvatarWrap').addEventListener('click', () => {
-  if (!ownProfile) return; 
+let openOwnGameStats = null;
+document.getElementById('pfAvatarWrap').addEventListener('click', (e) => {
+  if (e.target.closest('#pfAvatar')) {
+    if (openOwnGameStats) openOwnGameStats(e);
+    return;
+  }
+  if (!e.target.closest('.pf-avatar-edit-badge') || !ownProfile) return;
   const daysLeft = photoCooldownDaysLeft();
   if (daysLeft > 0) {
     showToast('You can change your profile picture again in ' + daysLeft + ' day' + (daysLeft === 1 ? '' : 's') + '.');
@@ -2868,8 +2873,17 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   document.getElementById('pfAvatarWrap').classList.add('editable');
   const editBadge = document.createElement('div');
   editBadge.className = 'pf-avatar-edit-badge';
+  editBadge.setAttribute('role', 'button');
+  editBadge.setAttribute('tabindex', '0');
+  editBadge.setAttribute('aria-label', 'Change profile picture');
   editBadge.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
   document.getElementById('pfAvatarWrap').appendChild(editBadge);
+  editBadge.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      document.getElementById('pfAvatarInput').click();
+    }
+  });
   setAvatar(profile);
   const statsAvatar = document.getElementById('pfAvatar');
   statsAvatar.classList.add('stats-tappable');
@@ -2877,7 +2891,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   statsAvatar.setAttribute('tabindex', '0');
   statsAvatar.setAttribute('aria-label', 'View your overall game stats');
   statsAvatar.title = 'Tap to view your overall game stats';
-  const openOwnGameStats = async (e) => {
+  openOwnGameStats = async (e) => {
     e.preventDefault();
     e.stopPropagation();
     try {
@@ -2893,14 +2907,13 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
       showToast('Could not open your game stats. Please try again.');
     }
   };
-  statsAvatar.addEventListener('click', openOwnGameStats);
   statsAvatar.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') openOwnGameStats(e);
   });
   if (window.EsStatus) {
     EsStatus.init({ me: profile });
-    EsStatus.ring(document.getElementById('pfAvatar'), profile.uid, document.getElementById('pfAvatarWrap'));
-    window.addEventListener('es-status-changed', function(){ EsStatus.ring(document.getElementById('pfAvatar'), profile.uid, document.getElementById('pfAvatarWrap')); });
+    EsStatus.ring(document.getElementById('pfAvatar'), profile.uid);
+    window.addEventListener('es-status-changed', function(){ EsStatus.ring(document.getElementById('pfAvatar'), profile.uid); });
     const stParams = new URLSearchParams(location.search);
     if (stParams.get('status') === 'mine') {
       stParams.delete('status');
