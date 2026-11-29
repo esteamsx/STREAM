@@ -24,11 +24,17 @@ const CSS = `
 .pc-bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#ffb73c,#ffe08a);transition:width .8s cubic-bezier(.22,1,.36,1) .15s}
 .pc-note{font-size:.72rem;color:var(--muted,rgba(255,255,255,.5));min-height:1em}
 .pc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
-.pc-breakdown{display:grid;gap:6px;margin-top:14px;text-align:left}
+.pc-breakdown{margin-top:14px;overflow-x:auto;border:1px solid rgba(255,255,255,.1);border-radius:12px;text-align:left}
 .pc-card{max-height:calc(100dvh - 40px);overflow-y:auto}
-.pc-breakdown>div{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.055);font-size:.7rem}
-.pc-breakdown span:first-child{font-weight:700}
-.pc-breakdown span:last-child{color:var(--muted,rgba(255,255,255,.6));text-align:right}
+.pc-breakdown table{width:100%;min-width:286px;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+.pc-breakdown th,.pc-breakdown td{padding:8px 5px;border-bottom:1px solid rgba(255,255,255,.07);white-space:nowrap}
+.pc-breakdown th{font-size:.58rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,rgba(255,255,255,.55));font-weight:700;text-align:right}
+.pc-breakdown td{font-size:.67rem;text-align:right}
+.pc-breakdown th:first-child,.pc-breakdown td:first-child{text-align:left;width:38%;padding-left:9px}
+.pc-breakdown td:first-child{font-weight:700}
+.pc-breakdown th:last-child,.pc-breakdown td:last-child{padding-right:9px}
+.pc-breakdown td:last-child{color:var(--accent,#00E0FF);font-weight:700}
+.pc-breakdown tbody tr:last-child td{border-bottom:0}
 .pc-cell{padding:10px 4px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
 .pc-cell b{display:block;font:700 1.15rem var(--font-display,'Space Grotesk',Inter,sans-serif)}
 .pc-cell small{display:block;margin-top:2px;font-size:.66rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,rgba(255,255,255,.5))}
@@ -225,13 +231,32 @@ function render(body, data, fallback, ctx, close) {
   if (stats.byGame) {
     const names = { chess: "Chess", ttt: "Tic-tac-toe", whot: "Whot", ludo: "Ludo", snakes: "Snakes and Ladders" };
     const breakdown = el("div", "pc-breakdown");
+    const table = el("table");
+    const head = el("thead");
+    const header = el("tr");
+    for (const label of ["Game", "P", "W", "D", "L", "Rating"]) {
+      const th = el("th", "", label);
+      th.scope = "col";
+      header.appendChild(th);
+    }
+    head.appendChild(header);
+    table.appendChild(head);
+    const rows = el("tbody");
     for (const [key, name] of Object.entries(names)) {
       const game = stats.byGame[key] || {};
-      const row = el("div");
-      row.appendChild(el("span", "", name));
-      row.appendChild(el("span", "", `${Number(game.played) || 0} games · ${Number(game.wins) || 0} W · ${Number(game.losses) || 0} L · ${Number(game.draws) || 0} D`));
-      breakdown.appendChild(row);
+      const row = el("tr");
+      const gameCell = el("th", "", name);
+      gameCell.scope = "row";
+      row.appendChild(gameCell);
+      for (const value of [game.played, game.wins, game.draws, game.losses]) {
+        row.appendChild(el("td", "", String(Number(value) || 0)));
+      }
+      const gameRating = Number(game.rating);
+      row.appendChild(el("td", "", Number.isFinite(gameRating) ? gameRating.toFixed(1) : "5.0"));
+      rows.appendChild(row);
     }
+    table.appendChild(rows);
+    breakdown.appendChild(table);
     body.appendChild(breakdown);
   }
 

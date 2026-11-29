@@ -31,6 +31,21 @@ test("draws count as draws for both players", async () => {
   assert.equal(a.rating, 5);
 });
 
+test("draw ratings move toward the opponent when player ratings differ", async () => {
+  const { stats, clock } = make();
+  await stats.recordResult(duel("g1", "A", "B", "win"));
+  const aBefore = await stats.getStats("A", "chess");
+  const bBefore = await stats.getStats("B", "chess");
+  assert.ok(aBefore.rating > bBefore.rating);
+  clock.t += 60_000;
+  const result = await stats.recordResult(duel("g2", "A", "B", "draw", { reason: "stalemate" }));
+  assert.equal(result.rated, true);
+  const aAfter = await stats.getStats("A", "chess");
+  const bAfter = await stats.getStats("B", "chess");
+  assert.ok(aAfter.rating < aBefore.rating);
+  assert.ok(bAfter.rating > bBefore.rating);
+});
+
 test("the same game can never be counted twice", async () => {
   const { stats } = make();
   await stats.recordResult(duel("g1", "A", "B", "win"));
