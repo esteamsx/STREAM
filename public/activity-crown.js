@@ -5,7 +5,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const scoreCache = new Map();
 
 const CSS = `
-.ac-trigger{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:20px;height:20px;margin-left:2px;padding:1px;border:0;background:transparent;color:rgba(255,255,255,.38);opacity:.72;cursor:pointer;flex:0 0 auto;transition:color .2s,opacity .2s,transform .2s;}
+.ac-trigger{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;position:relative;top:-1px;width:20px;height:20px;margin-left:2px;padding:1px;border:0;background:transparent;color:rgba(255,255,255,.38);opacity:.72;cursor:pointer;flex:0 0 auto;transition:color .2s,opacity .2s,transform .2s;}
 .ac-trigger:hover,.ac-trigger:focus-visible{opacity:1;transform:translateY(-1px);outline:none}
 .ac-trigger svg{display:block;width:16px;height:16px;fill:currentColor}
 .ac-trigger.ac-gold{color:#f5b700;opacity:1;filter:drop-shadow(0 0 4px rgba(245,183,0,.38))}
