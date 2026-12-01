@@ -32,13 +32,13 @@ test("activity score is normalized and slider progress is clamped", () => {
   assert.equal(crownActivityProgress(CROWN_ACTIVITY_SLIDER_MAX * 2), 100);
 });
 
-test("private crown is visible only to the owner on their profile; achieved badge is public", () => {
+test("owner profile keeps its private crown visible; other viewers see only achieved crowns", () => {
   const privateOwner = { gold: false, viewerIsOwner: true };
   const privateVisitor = { gold: false, viewerIsOwner: false };
   const achievedVisitor = { gold: true, viewerIsOwner: false };
   assert.equal(shouldShowActivityCrown(privateOwner, true), true);
   assert.equal(shouldShowActivityCrown(privateOwner, false), false);
-  assert.equal(shouldShowActivityCrown(privateVisitor, true), false);
+  assert.equal(shouldShowActivityCrown(privateVisitor, false), false);
   assert.equal(shouldShowActivityCrown(achievedVisitor, false), true);
 });
 

@@ -81,7 +81,7 @@ function paintButton(button, data) {
 }
 
 export function shouldShowActivityCrown(data, ownerProfile = false) {
-  return !!(data && data.gold) || (!!ownerProfile && !!(data && data.viewerIsOwner));
+  return !!(data && data.gold) || !!ownerProfile;
 }
 
 function loadBadge(button) {

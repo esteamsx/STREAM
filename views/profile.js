@@ -987,7 +987,7 @@ const VERIFIED_BADGE = '<svg class="pf-verified" viewBox="0 0 24 24" width="18" 
 
 function activityCrownMarkup(uid, ownerProfile = false, avatarBadge = false){
   if (!uid || String(uid).startsWith('guest_')) return '';
-  return '<button type="button" class="ac-trigger' + (avatarBadge ? ' ac-avatar-trigger' : '') + ' ac-hidden" hidden data-activity-crown="' + esc(uid) + '"' + (ownerProfile ? ' data-activity-crown-owner-view="true"' : '') + ' aria-label="Open activity crown rating" title="Activity crown rating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18.5 1.8 7.7l5.3 3.3L12 3l4.9 8 5.3-3.3L21 18.5H3Zm1.1 2h15.8v1.7H4.1v-1.7Z"/></svg></button>';
+  return '<button type="button" class="ac-trigger' + (avatarBadge ? ' ac-avatar-trigger' : '') + (ownerProfile ? '' : ' ac-hidden') + '"' + (ownerProfile ? '' : ' hidden') + ' data-activity-crown="' + esc(uid) + '"' + (ownerProfile ? ' data-activity-crown-owner-view="true"' : '') + ' aria-label="Open activity crown rating" title="Activity crown rating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18.5 1.8 7.7l5.3 3.3L12 3l4.9 8 5.3-3.3L21 18.5H3Zm1.1 2h15.8v1.7H4.1v-1.7Z"/></svg></button>';
 }
 function setProfileAvatarCrown(uid, ownerProfile){
   const wrap = document.getElementById('pfAvatarWrap');
