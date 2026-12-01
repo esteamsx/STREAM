@@ -2775,7 +2775,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     }
     document.getElementById('pfName').innerHTML =
       (((user.firstName || '') + ' ' + (user.lastName || '')).trim() || ('@' + user.username)) +
-      ((user.isAdmin || user.verified) ? VERIFIED_BADGE : '') + activityCrownMarkup(user.uid, !!user.isSelf);
+      ((user.isAdmin || user.verified) ? VERIFIED_BADGE : '');
     document.getElementById('pfUsername').textContent = '@' + user.username;
     addGetVerifiedButton(user);
     setupAltUsernames(user.altUsernames);
@@ -2933,7 +2933,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   }
   document.getElementById('pfName').innerHTML =
     (((profile.firstName || '') + ' ' + (profile.lastName || '')).trim() || 'Unnamed') +
-    ((profile.isAdmin || profile.verified) ? VERIFIED_BADGE : '') + activityCrownMarkup(profile.uid, true);
+    ((profile.isAdmin || profile.verified) ? VERIFIED_BADGE : '');
   document.getElementById('pfUsername').textContent = profile.username ? ('@' + profile.username) : profile.email;
   addGetVerifiedButton({ ...profile, isSelf: true });
   setupAltUsernames(profile.altUsernames);
