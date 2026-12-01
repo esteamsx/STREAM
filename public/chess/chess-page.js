@@ -2,6 +2,7 @@ import { createActivityCrownBadge } from "/activity-crown.js";
 import { Chess } from "/chess/chess-engine.js";
 import { pieceSymbols, pieceInner, PIECE_SETS } from "/chess/chess-pieces.js";
 import { sound } from "/chess/chess-sound.js";
+import { moveSoundKind } from "/chess/chess-effects.js";
 import { createVoice } from "/chess/chess-voice.js";
 import { attachPlayerCard, claimGuestIfRequested } from "/player-card.js";
 import { requestStreakGift } from "/game-streak-gift.js";
@@ -813,9 +814,11 @@ function buildBoard() {
   }
 }
 
-function paintBoard() {
+function paintBoard(animationInfo = null) {
   const g = state.game;
   if (!g) return;
+  const originPiece = animationInfo && cells[animationInfo.from] && cells[animationInfo.from].querySelector(".cx-pc");
+  const originRect = originPiece && originPiece.getBoundingClientRect();
   const grid = g.chess.grid();
   const kingCheck = g.chess.isCheck() ? findKing(grid, g.chess.turnColor()) : null;
   for (let r = 0; r < 8; r++) {
@@ -831,6 +834,27 @@ function paintBoard() {
       const tg = g.selected && g.targets.has(name);
       el.classList.toggle("tgt", !!tg);
       el.classList.toggle("cap", !!(tg && (p || g.targets.get(name)[0].flags & 4)));
+    }
+  }
+  if (animationInfo) {
+    const moved = cells[animationInfo.to] && cells[animationInfo.to].querySelector(".cx-pc");
+    if (moved && originRect) {
+      const destRect = moved.getBoundingClientRect();
+      moved.classList.add("cx-moving");
+      moved.style.transform = `translate(${originRect.left - destRect.left}px, ${originRect.top - destRect.top}px)`;
+      requestAnimationFrame(() => {
+        moved.style.transform = "translate(0, 0)";
+        setTimeout(() => { moved.classList.remove("cx-moving"); moved.style.removeProperty("transform"); }, 280);
+      });
+    }
+    if (animationInfo.capture) {
+      const landing = cells[animationInfo.to];
+      if (landing) {
+        landing.classList.add("cx-capture-hit");
+        const capturedOn = landing.querySelector(".cx-pc");
+        if (capturedOn) capturedOn.classList.add("cx-capture-bounce");
+        setTimeout(() => { landing.classList.remove("cx-capture-hit"); if (capturedOn) capturedOn.classList.remove("cx-capture-bounce"); }, 420);
+      }
     }
   }
   const think = $("cxThink");
@@ -943,10 +967,8 @@ function attemptMove(from, to) {
 function playMoveSound(info) {
   const g = state.game;
   if (!g || !info) return;
-  if (String(info.san || "").endsWith("#")) return;       // checkmate has its own tune
-  if (g.chess.isCheck()) sound.check();                    // double click: the king is under attack
-  else if (info.capture) sound.capture();
-  else sound.move();
+  const kind = moveSoundKind(info, g.chess.isCheck());
+  if (kind) sound[kind]();
 }
 
 function afterMove(info) {
@@ -956,7 +978,7 @@ function afterMove(info) {
   g.selected = null;
   g.targets = new Map();
   g.legal = g.chess.moves();
-  paintBoard();
+  paintBoard(info);
   renderGameInfo();
 }
 
@@ -1432,10 +1454,13 @@ async function resyncGame(loud) {
     const localPlies = cur.chess.uciHistory().length;
     if (v.status === "over") { if (!cur.over) onServerGameOver({ gameId: v.id, winner: v.result && v.result.winner, reason: v.result && v.result.reason, clocks: v.clocks, fen: v.fen }); return; }
     if ((v.moves || []).length !== localPlies) {
+      for (const move of (v.moves || []).slice(localPlies)) {
+        const info = cur.chess.move({ from: move.uci.slice(0, 2), to: move.uci.slice(2, 4), promotion: move.uci[4] });
+        if (info) playMoveSound(info);
+      }
       state.lastEvent = Date.now();
       if (cur.spectator) startSpectate(v, cur.roomCode); else startOnlineGame(v, { resume: true });
       toast(loud ? "Board updated." : "Your opponent had already played. Board updated.");
-      sound.move();
     } else if (loud) toast("You are up to date.");
   } catch (e) {
     if (loud) toast("Could not reach the server. Check your internet.");
@@ -1480,11 +1505,13 @@ function onServerMove(ev) {
   if (!g || g.mode !== "online" || g.id !== ev.gameId) return;
   if (ev.serverTime) state.offset = ev.serverTime - Date.now();
   const mine = !g.spectator && ev.move.color === g.myColor;
+  let animationInfo = null;
   if (mine && g.pending === ev.move.uci) {
     g.pending = null;
   } else if (!mine) {
     const info = g.chess.move({ from: ev.move.from, to: ev.move.to, promotion: ev.move.promotion || undefined });
     if (!info) { connect(); return; }
+    animationInfo = info;
     playMoveSound(info);
     g.last = { from: ev.move.from, to: ev.move.to };
     g.selected = null; g.targets = new Map();
@@ -1495,7 +1522,7 @@ function onServerMove(ev) {
   g.paused = !!ev.paused;
   if (ev.drawOfferCleared) g.drawOffer = null;
   if (g.chess.fen().split(" ").slice(0, 4).join(" ") !== ev.fen.split(" ").slice(0, 4).join(" ")) { connect(); return; }
-  paintBoard();
+  paintBoard(animationInfo);
   renderGameInfo();
   ackMove(g);
 }
