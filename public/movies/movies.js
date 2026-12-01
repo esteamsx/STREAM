@@ -54,6 +54,27 @@
   }
   function detailUrl(slug) { return "/movies/title/" + encodeURIComponent(slug); }
   function setTitle(t) { document.title = (t ? t + " | " : "") + "Movies | ES TEAMS TV"; }
+  function searchHistoryKey() {
+    var uid = "guest";
+    try { for (var i = 0; i < localStorage.length; i++) { var key = localStorage.key(i); if (key && key.indexOf("firebase:authUser:") === 0) { var auth = JSON.parse(localStorage.getItem(key) || "{}"); if (auth.uid) { uid = String(auth.uid); break; } } } } catch (e) { /* isolated guest history */ }
+    return "moviebox-search-history:v1:" + encodeURIComponent(uid);
+  }
+  var historyKey = searchHistoryKey();
+  function readSearchHistory() { try { var items = JSON.parse(localStorage.getItem(historyKey) || "[]"); return Array.isArray(items) ? items.filter(function (x) { return typeof x === "string" && x.trim(); }).slice(0, 20) : []; } catch (e) { return []; } }
+  function saveSearchHistory(items) { try { localStorage.setItem(historyKey, JSON.stringify(items.slice(0, 20))); } catch (e) { /* storage unavailable */ } }
+  function renderSearchHistory() {
+    var items = readSearchHistory(); els.suggest.textContent = "";
+    if (!items.length) { closeSuggest(); return; }
+    els.suggest.appendChild(el("div", { class: "mv-history-heading", text: "Recent searches" }));
+    var list = el("div", { class: "mv-history-list" });
+    items.forEach(function (query, index) {
+      var row = el("div", { class: "mv-history-row" });
+      row.appendChild(el("button", { type: "button", role: "option", class: "mv-history-query", text: query, onclick: function () { els.input.value = query; runSearch(); } }));
+      row.appendChild(el("button", { type: "button", class: "mv-history-delete", text: "×", "aria-label": "Remove recent search " + query, title: "Remove", onclick: function (event) { event.stopPropagation(); var next = readSearchHistory(); next.splice(index, 1); saveSearchHistory(next); renderSearchHistory(); } }));
+      list.appendChild(row);
+    });
+    els.suggest.appendChild(list); els.suggest.classList.add("open");
+  }
   function toast(message, type) {
     if (window.EsUI && typeof window.EsUI.toast === "function") window.EsUI.toast(message, type || "success", 5000);
   }
@@ -832,6 +853,8 @@
   function runSearch() {
     var q = els.input.value.trim();
     if (!q) return;
+    var previous = readSearchHistory().filter(function (item) { return item.toLowerCase() !== q.toLowerCase(); });
+    previous.unshift(q); saveSearchHistory(previous.slice(0, 20));
     closeSuggest();
     els.input.blur();
     els.nav.classList.remove("searching");
@@ -847,7 +870,7 @@
     var q = els.input.value.trim();
     els.clear.hidden = !els.input.value;
     clearTimeout(sugTimer);
-    if (q.length < 2) { closeSuggest(); return; }
+    if (q.length < 2) { if (!q.length) renderSearchHistory(); else closeSuggest(); return; }
     var n = ++sugToken;
     showSearchLoading();
     sugTimer = setTimeout(function () {
@@ -880,8 +903,9 @@
   els.clear.addEventListener("click", function () { els.input.value = ""; els.clear.hidden = true; closeSuggest(); els.input.focus(); });
   document.addEventListener("click", function (e) { if (!els.form.contains(e.target) && e.target !== els.toggle && !els.toggle.contains(e.target)) closeSuggest(); });
   els.toggle.addEventListener("click", function () {
+    if (els.nav.classList.contains("searching") && els.suggest.classList.contains("open") && els.input.value.trim()) { runSearch(); return; }
     var on = els.nav.classList.toggle("searching");
-    if (on) els.input.focus(); else closeSuggest();
+    if (on) { els.input.focus(); if (!els.input.value.trim()) renderSearchHistory(); } else closeSuggest();
   });
 
   try { history.replaceState({ y: 0 }, ""); } catch (e) { /* ignore */ }

@@ -26,14 +26,19 @@ const ABUSE_CODES = new Set([
 ]);
 const INTERACTION_KINDS = new Set(["pointer", "keyboard", "touch", "scroll"]);
 const DAY_MS = 24 * 60 * 60 * 1000;
+const LAGOS_OFFSET_MS = 60 * 60 * 1000;
+
+function lagosDateKey(timestamp) {
+  return new Date(timestamp + LAGOS_OFFSET_MS).toISOString().slice(0, 10);
+}
 
 export function getWeeklyActivityPeriod(now = Date.now()) {
-  const date = new Date(now);
+  const date = new Date(now + LAGOS_OFFSET_MS);
   const offsetFromMonday = (date.getUTCDay() + 6) % 7;
-  const startAt = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - offsetFromMonday);
+  const startAt = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - offsetFromMonday) - LAGOS_OFFSET_MS;
   const endAt = startAt + 7 * DAY_MS;
   return {
-    key: new Date(startAt).toISOString().slice(0, 10),
+    key: lagosDateKey(startAt),
     startAt,
     endAt,
   };
@@ -43,7 +48,7 @@ function dataForPeriod(data, period, thresholds = {}) {
   const sameWeek = data && data.weekKey === period.key;
   const hours = Number(thresholds.hours) > 0 ? Number(thresholds.hours) : WEEKLY_ACTIVITY_HOURS;
   const requiredDays = Number(thresholds.requiredDays) > 0 ? Number(thresholds.requiredDays) : WEEKLY_ACTIVITY_REQUIRED_DAYS;
-  const previousWeekKey = new Date(period.startAt - 7 * DAY_MS).toISOString().slice(0, 10);
+  const previousWeekKey = lagosDateKey(period.startAt - 7 * DAY_MS);
   const carryOver = !sameWeek && thresholds.adminRollover === true && data?.weekKey === previousWeekKey;
   const previousQualifyingDays = Object.values(data?.daySeconds || {})
     .filter((seconds) => Number(seconds) >= WEEKLY_ACTIVITY_DAY_SECONDS).length;
@@ -72,6 +77,7 @@ function dataForPeriod(data, period, thresholds = {}) {
       ? { ...data.suspiciousCount }
       : {},
     lifetimeActiveSeconds: Math.max(0, Number(data?.lifetimeActiveSeconds) || 0),
+    lifetimeLastActiveAt: Number.isFinite(data?.lifetimeLastActiveAt) ? data.lifetimeLastActiveAt : null,
   };
 }
 
@@ -101,7 +107,7 @@ export function summarizeWeeklyActivity(data, now = Date.now(), coinBalance = 0,
   const seconds = Math.min(WEEKLY_ACTIVITY_TARGET_SECONDS, state.seconds);
   const days = Array.from({ length: 7 }, (_, index) => {
     const at = period.startAt + index * DAY_MS;
-    const key = new Date(at).toISOString().slice(0, 10);
+    const key = lagosDateKey(at);
     const activeSeconds = Math.min(24 * 60 * 60, Math.max(0, Number(state.daySeconds[key]) || 0));
     return { date: key, seconds: activeSeconds, qualifies: activeSeconds >= WEEKLY_ACTIVITY_DAY_SECONDS };
   });
@@ -213,13 +219,10 @@ function splitCreditAcrossDays(daySeconds, startAt, endAt) {
   const nextDays = { ...daySeconds };
   let cursor = startAt;
   while (cursor < endAt) {
-    const dayStart = Date.UTC(
-      new Date(cursor).getUTCFullYear(),
-      new Date(cursor).getUTCMonth(),
-      new Date(cursor).getUTCDate(),
-    );
+    const shifted = new Date(cursor + LAGOS_OFFSET_MS);
+    const dayStart = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - LAGOS_OFFSET_MS;
     const boundary = Math.min(endAt, dayStart + DAY_MS);
-    const key = new Date(dayStart).toISOString().slice(0, 10);
+    const key = lagosDateKey(dayStart);
     nextDays[key] = (Number(nextDays[key]) || 0) + (boundary - cursor) / 1000;
     cursor = boundary;
   }
@@ -398,6 +401,7 @@ export function createWeeklyActivityService({
         ...state,
         seconds: Math.min(7 * 24 * 60 * 60, state.seconds + awardedSeconds),
         lifetimeActiveSeconds: state.lifetimeActiveSeconds + awardedSeconds,
+        lifetimeLastActiveAt: awardedSeconds > 0 ? timestamp : state.lifetimeLastActiveAt,
         daySeconds,
         lastBeatAt: timestamp,
         sessionHash: pulse.sessionHash,

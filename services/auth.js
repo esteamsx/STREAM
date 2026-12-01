@@ -2839,11 +2839,12 @@ async function resolveEffectivePostStats(rawPosts) {
     rawPosts.filter((p) => p.resharedFrom && p.resharedFrom.postId).map((p) => p.resharedFrom.postId)
   )];
   const originalsById = new Map();
-  for (let i = 0; i < originalIds.length; i += 30) {
-    const chunk = originalIds.slice(i, i + 30);
-    const snap = await db.collection("posts").where(admin.firestore.FieldPath.documentId(), "in", chunk).get();
-    snap.forEach((d) => originalsById.set(d.id, d.data()));
-  }
+  const chunks = [];
+  for (let i = 0; i < originalIds.length; i += 30) chunks.push(originalIds.slice(i, i + 30));
+  const originalSnaps = await Promise.all(chunks.map((chunk) =>
+    db.collection("posts").where(admin.firestore.FieldPath.documentId(), "in", chunk).get()
+  ));
+  originalSnaps.forEach((snap) => snap.forEach((d) => originalsById.set(d.id, d.data())));
   const result = new Map();
   for (const p of rawPosts) {
     const src = (p.resharedFrom && p.resharedFrom.postId && originalsById.get(p.resharedFrom.postId)) || p;

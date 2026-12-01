@@ -38,7 +38,7 @@ import { quotaMaintenanceGate, checkQuotaError, startQuotaRecovery } from "./mid
 import { getDbUsage, diagnoseDbUsage } from "./services/db-usage.js";
 import { trackPageView, getAnalytics, flushCompletedDays, persistHourly } from "./middleware/analytics-tracker.js";
 import { verifyCoinLedgerChain } from "./services/coin-ledger.js";
-import { CROWN_ACTIVITY_GOLD_THRESHOLD, isGoldActivityCrown, normalizeCrownActivityScore } from "./services/activity-crown.js";
+import { CROWN_ACTIVITY_GOLD_THRESHOLD, decayCrownActivityScore, isGoldActivityCrown, normalizeCrownActivityScore } from "./services/activity-crown.js";
 import { pageLockGate } from "./middleware/page-lock.js";
 import { discoverLockablePages } from "./services/page-discovery.js";
 import { scrapeGate } from "./middleware/scrape-gate.js";
@@ -852,16 +852,22 @@ app.get("/api/profile/crown/:uid", requireAuth, async (req, res) => {
   const target = String(req.params.uid || "").slice(0, 128);
   if (!target || target.startsWith("guest_")) return res.status(404).set("Cache-Control", "no-store").json({ error: "Profile not found." });
   try {
-    const userSnap = await db.collection("users").doc(target).get();
+    const [userSnap, activitySnap] = await Promise.all([
+      db.collection("users").doc(target).get(),
+      db.collection("users").doc(target).collection("weeklyActivity").doc("current").get(),
+    ]);
     if (!userSnap.exists) return res.status(404).set("Cache-Control", "no-store").json({ error: "Profile not found." });
-    const activitySnap = await db.collection("users").doc(target).collection("weeklyActivity").doc("current").get();
     const activity = activitySnap.exists ? activitySnap.data() || {} : {};
-    const score = normalizeCrownActivityScore(activity.lifetimeActiveSeconds);
-    const stats = await playerStats.getOverallStats(target);
+    const lifetimeScore = normalizeCrownActivityScore(activity.lifetimeActiveSeconds);
+    const score = decayCrownActivityScore(lifetimeScore, activity.lifetimeLastActiveAt ?? activity.lastBeatAt, Date.now());
+    const gold = isGoldActivityCrown(lifetimeScore);
+    const viewerIsOwner = String(req.uid) === target;
+    const stats = req.query.badge === "1" ? undefined : await playerStats.getOverallStats(target);
     return res.set("Cache-Control", "no-store").json({
-      score,
+      score: gold || viewerIsOwner ? score : 0,
       threshold: CROWN_ACTIVITY_GOLD_THRESHOLD,
-      gold: isGoldActivityCrown(score),
+      gold,
+      viewerIsOwner,
       stats,
     });
   } catch (err) {

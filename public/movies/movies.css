@@ -56,6 +56,13 @@ button{cursor:pointer}
 .mv-suggest{position:absolute;top:calc(100% + 7px);left:0;right:0;z-index:500;display:none;padding:6px;border-radius:14px;background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.05) 100%),rgba(18,18,28,.72);border:1.5px solid rgba(0,224,255,.22);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);box-shadow:0 16px 40px rgba(0,0,0,.4);animation:mvDrop .18s var(--ease)}
 :root[data-theme="light"] .mv-suggest{background:linear-gradient(155deg,rgba(255,255,255,.5),rgba(255,255,255,.16) 40%,rgba(255,255,255,.24) 100%),rgba(255,255,255,.88);border-color:rgba(0,170,200,.3);box-shadow:0 16px 40px rgba(20,20,28,.12)}
 .mv-suggest.open{display:block}
+.mv-history-heading{padding:5px 10px 7px;font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.mv-history-list{max-height:min(250px,62vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.mv-history-row{display:flex;align-items:center;gap:4px;border-radius:9px}
+.mv-history-row:hover{background:rgba(0,224,255,.09)}
+.mv-suggest .mv-history-query{flex:1;min-width:0;white-space:nowrap;text-overflow:ellipsis}
+.mv-suggest .mv-history-delete{flex:none;width:30px;height:30px;padding:0;text-align:center;font-size:1.15rem;color:var(--muted);border-radius:50%}
+.mv-suggest .mv-history-delete:hover{color:var(--accent);background:var(--surface-tint)}
 .mv-suggest button{display:block;width:100%;text-align:left;padding:9px 10px;border:none;background:none;border-radius:8px;font-size:.82rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mv-suggest button:hover,.mv-suggest button.cur{background:rgba(0,224,255,.09);color:var(--accent)}
 @keyframes mvDrop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}

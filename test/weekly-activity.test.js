@@ -17,6 +17,8 @@ import { injectPromoSlot } from "../middleware/promo-slot.js";
 
 const HOUR = 60 * 60 * 1000;
 const TARGET = WEEKLY_ACTIVITY_HOURS * 60 * 60;
+const LAGOS_OFFSET = HOUR;
+function lagosDateKey(at) { return new Date(at + LAGOS_OFFSET).toISOString().slice(0, 10); }
 
 test("weekly reward claim copy uses the server reward amount for admin accounts", () => {
   const source = readFileSync(new URL("../public/weekly-rewards.js", import.meta.url), "utf8");
@@ -30,7 +32,7 @@ function qualifyingData(now) {
   const period = getWeeklyActivityPeriod(now);
   const daySeconds = {};
   for (let index = 0; index < 3; index++) {
-    daySeconds[new Date(period.startAt + index * 24 * HOUR).toISOString().slice(0, 10)] = TARGET / 3;
+    daySeconds[lagosDateKey(period.startAt + index * 24 * HOUR)] = TARGET / 3;
   }
   return { weekKey: period.key, seconds: TARGET, daySeconds, claimedWeek: null };
 }
@@ -39,7 +41,7 @@ function adminQualifyingData(now) {
   const period = getWeeklyActivityPeriod(now);
   const daySeconds = {};
   for (let index = 0; index < 3; index++) {
-    daySeconds[new Date(period.startAt + index * 24 * HOUR).toISOString().slice(0, 10)] = 60 * 60;
+    daySeconds[lagosDateKey(period.startAt + index * 24 * HOUR)] = 60 * 60;
   }
   return {
     weekKey: period.key,
@@ -168,11 +170,21 @@ function putUser(db, uid, data = {}) {
   db.documents.set(`users/${uid}`, { coinBalance: 0, ...data });
 }
 
-test("weekly period starts Monday at 00:00 UTC and rolls over at the next Monday", () => {
-  const sunday = Date.UTC(2026, 9, 25, 23, 59, 59);
-  const monday = Date.UTC(2026, 9, 26, 0, 0, 1);
+test("weekly period starts Monday at 00:00 Africa/Lagos and rolls over at that instant", () => {
+  const sunday = Date.UTC(2026, 9, 25, 22, 59, 59);
+  const monday = Date.UTC(2026, 9, 25, 23, 0, 0);
   assert.equal(getWeeklyActivityPeriod(sunday).key, "2026-10-19");
   assert.equal(getWeeklyActivityPeriod(monday).key, "2026-10-26");
+  assert.equal(getWeeklyActivityPeriod(monday).startAt, monday);
+});
+
+test("Lagos midnight changes the displayed activity date and Monday 00:00 resets the week", () => {
+  const beforeMidnight = Date.UTC(2026, 9, 25, 22, 59, 59);
+  const midnight = beforeMidnight + 1000;
+  assert.equal(lagosDateKey(beforeMidnight), "2026-10-25");
+  assert.equal(lagosDateKey(midnight), "2026-10-26");
+  assert.equal(getWeeklyActivityPeriod(midnight).key, "2026-10-26");
+  assert.equal(getWeeklyActivityPeriod(midnight).endAt, midnight + 7 * 24 * HOUR);
 });
 
 test("summary requires both 25 hours and three distinct one-hour days", () => {
@@ -183,7 +195,7 @@ test("summary requires both 25 hours and three distinct one-hour days", () => {
   assert.equal(summary.hoursCompleted, 25);
   assert.equal(summary.qualifyingDays, 3);
   assert.equal(summary.coinBalance, 7);
-  data.daySeconds[new Date(getWeeklyActivityPeriod(now).startAt + 2 * 24 * HOUR).toISOString().slice(0, 10)] = 3599;
+  data.daySeconds[lagosDateKey(getWeeklyActivityPeriod(now).startAt + 2 * 24 * HOUR)] = 3599;
   assert.equal(summarizeWeeklyActivity(data, now).eligible, false);
 });
 
@@ -227,7 +239,7 @@ test("activity challenges rotate once per pulse and reject replay without credit
 });
 
 test("week rollover resets progress and the first reconnect heartbeat is only a baseline", async () => {
-  const monday = Date.UTC(2026, 9, 26, 1);
+  const monday = Date.UTC(2026, 9, 25, 23, 1);
   const h = createHarness(monday);
   await h.service.recordPulse("user-rollover", pulse());
   h.advance(110000);
@@ -235,7 +247,7 @@ test("week rollover resets progress and the first reconnect heartbeat is only a 
   const previous = h.db.documents.get("users/user-rollover/weeklyActivity/current");
   assert.ok(previous.seconds > 0);
   const lifetimeBeforeReset = previous.lifetimeActiveSeconds;
-  h.setNow(Date.UTC(2026, 10, 2, 0, 1));
+  h.setNow(Date.UTC(2026, 10, 1, 23, 1));
   const rolled = await h.service.recordPulse("user-rollover", pulse());
   assert.equal(rolled.status, "baseline");
   assert.equal((await h.service.getSummary("user-rollover")).seconds, 0);
@@ -246,8 +258,8 @@ test("week rollover resets progress and the first reconnect heartbeat is only a 
 });
 
 test("a delayed pre-rollover transaction cannot replace the newer week's progress", async () => {
-  const sunday = Date.UTC(2026, 10, 1, 23, 59, 59);
-  const monday = Date.UTC(2026, 10, 2, 0, 1);
+  const sunday = Date.UTC(2026, 10, 1, 22, 59, 59);
+  const monday = Date.UTC(2026, 10, 1, 23, 1);
   const h = createHarness(sunday);
   const path = "users/user-race/weeklyActivity/current";
   h.db.documents.set(path, { weekKey: "2026-11-02", seconds: 7200, daySeconds: { "2026-11-02": 7200 }, lastBeatAt: monday, sessionHash: "new-week-session" });
@@ -327,7 +339,7 @@ test("only the admin carries weekly hours and qualifying-day surplus into the ne
   const previousPeriod = getWeeklyActivityPeriod(previousMonday);
   const surplusDays = {};
   for (let index = 0; index < 5; index++) {
-    surplusDays[new Date(previousPeriod.startAt + index * 24 * HOUR).toISOString().slice(0, 10)] = 60 * 60;
+    surplusDays[lagosDateKey(previousPeriod.startAt + index * 24 * HOUR)] = 60 * 60;
   }
   const previousWeekState = {
     weekKey: previousPeriod.key,
