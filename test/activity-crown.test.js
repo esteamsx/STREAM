@@ -48,8 +48,9 @@ test("owner profile keeps its private crown visible; other viewers see only achi
   assert.equal(shouldShowActivityCrown(belowThreshold, false), false);
 });
 
-test("inactivity decay has a two-week grace period, decays gradually, and is capped", () => {
+test("inactivity decay has a three-day grace period, decays gradually, and is capped", () => {
   const last = 1_000_000;
+  assert.equal(CROWN_ACTIVITY_DECAY_GRACE_MS, 3 * 24 * 60 * 60 * 1000);
   assert.equal(decayCrownActivityScore(20_000, last, last + CROWN_ACTIVITY_DECAY_GRACE_MS), 20_000);
   assert.equal(decayCrownActivityScore(20_000, last, last + CROWN_ACTIVITY_DECAY_GRACE_MS + 24 * 60 * 60 * 1000), 19_900);
   assert.equal(decayCrownActivityScore(20_000, last, last + 400 * 24 * 60 * 60 * 1000), 10_000);
