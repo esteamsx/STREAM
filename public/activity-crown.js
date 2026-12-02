@@ -100,7 +100,8 @@ function watchButtons(root = document) {
   if (root.matches && root.matches("[data-activity-crown]")) buttons.push(root);
   if (root.querySelectorAll) buttons.push(...root.querySelectorAll("[data-activity-crown]"));
   for (const button of buttons) {
-    if (typeof IntersectionObserver === "function") crownObserver.observe(button);
+    if (button.hidden || button.classList.contains("ac-hidden")) loadBadge(button);
+    else if (typeof IntersectionObserver === "function") crownObserver.observe(button);
     else loadBadge(button);
   }
 }

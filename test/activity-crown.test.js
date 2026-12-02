@@ -70,6 +70,10 @@ test("crown game details show a subdued calculated win rate", () => {
   assert.match(crownSource, /\$\{winRate\.toFixed\(1\)\}% win rate/);
 });
 
+test("public hidden crown badges load their milestone status immediately", () => {
+  assert.match(crownSource, /if \(button\.hidden \|\| button\.classList\.contains\("ac-hidden"\)\) loadBadge\(button\);/);
+});
+
 test("chess multiplayer link sheet keeps its title and uses a short Create button", () => {
   assert.match(chessPageSource, /h\("h2", \{ text: "Create Multiplayer Link" \}\)/);
   assert.match(chessPageSource, /id: "cxCreateGo"[\s\S]*?\}, \["Create"\]\)/);
