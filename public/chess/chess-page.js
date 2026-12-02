@@ -53,6 +53,7 @@ function pieceSvg(code, cls) {
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 45 45");
   if (cls) svg.setAttribute("class", cls);
+  if (cls === "cx-pc") svg.setAttribute("data-piece", code);
   const use = document.createElementNS(ns, "use");
   use.setAttribute("href", "#" + code);
   svg.appendChild(use);
@@ -796,6 +797,45 @@ function leaveGame() {
 }
 
 let cells = {};
+const activePieceAnimations = new Map();
+const PIECE_MOVE_DURATION_MS = 240;
+const easePieceMove = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+function stopPieceAnimation(node) {
+  const animation = activePieceAnimations.get(node);
+  if (animation) cancelAnimationFrame(animation.frame);
+  activePieceAnimations.delete(node);
+  node.classList.remove("cx-moving");
+  node.style.removeProperty("transform");
+}
+
+function animatePieceMove(node, fromX, fromY) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || Math.hypot(fromX, fromY) < 1) return;
+  const animation = { start: performance.now(), frame: 0 };
+  activePieceAnimations.set(node, animation);
+  node.classList.add("cx-moving");
+  node.style.transform = `translate3d(${fromX}px, ${fromY}px, 0)`;
+  const step = (now) => {
+    if (activePieceAnimations.get(node) !== animation) return;
+    const progress = Math.min(1, Math.max(0, (now - animation.start) / PIECE_MOVE_DURATION_MS));
+    const remaining = 1 - easePieceMove(progress);
+    node.style.transform = `translate3d(${fromX * remaining}px, ${fromY * remaining}px, 0)`;
+    if (progress < 1) animation.frame = requestAnimationFrame(step);
+    else {
+      activePieceAnimations.delete(node);
+      node.classList.remove("cx-moving");
+      node.style.removeProperty("transform");
+    }
+  };
+  animation.frame = requestAnimationFrame(step);
+}
+
+function setPieceCode(node, code) {
+  node.setAttribute("data-piece", code);
+  const use = node.querySelector("use");
+  if (use) use.setAttribute("href", "#" + code);
+}
+
 function buildBoard() {
   const g = state.game;
   const board = $("cxBoard");
@@ -818,17 +858,72 @@ function buildBoard() {
 function paintBoard(animationInfo = null) {
   const g = state.game;
   if (!g) return;
-  const originPiece = animationInfo && cells[animationInfo.from] && cells[animationInfo.from].querySelector(".cx-pc");
-  const originRect = originPiece && originPiece.getBoundingClientRect();
   const grid = g.chess.grid();
   const kingCheck = g.chess.isCheck() ? findKing(grid, g.chess.turnColor()) : null;
+  const before = [];
+  for (const [square, cell] of Object.entries(cells)) {
+    const node = cell.querySelector(".cx-pc");
+    if (node) before.push({ square, node, code: node.getAttribute("data-piece"), rect: node.getBoundingClientRect() });
+  }
+
+  const codeAt = (square) => {
+    const file = FILES.indexOf(square[0]);
+    const rank = 8 - Number(square[1]);
+    const piece = grid[rank] && grid[rank][file];
+    return piece ? piece.color + piece.type : null;
+  };
+  const stationary = new Set();
+  for (const item of before) if (codeAt(item.square) === item.code) stationary.add(item.node);
+  const missing = before.filter((item) => !stationary.has(item.node));
+  const destinations = [];
+  for (const [square, cell] of Object.entries(cells)) {
+    const code = codeAt(square);
+    if (code && !stationary.has(cell.querySelector(".cx-pc"))) destinations.push({ square, cell, code });
+  }
+  const used = new Set();
+  const moved = [];
+  for (const dest of destinations) {
+    const candidates = missing.filter((item) => !used.has(item.node) && (item.code === dest.code || (animationInfo && item.square === animationInfo.from && dest.square === animationInfo.to)));
+    candidates.sort((a, b) => {
+      if (animationInfo && dest.square === animationInfo.to) {
+        const aIsMover = a.square === animationInfo.from ? 1 : 0;
+        const bIsMover = b.square === animationInfo.from ? 1 : 0;
+        if (aIsMover !== bIsMover) return bIsMover - aIsMover;
+      }
+      const distance = (item) => Math.pow(item.rect.left - dest.cell.getBoundingClientRect().left, 2) + Math.pow(item.rect.top - dest.cell.getBoundingClientRect().top, 2);
+      return distance(a) - distance(b);
+    });
+    const source = candidates[0];
+    if (!source) continue;
+    used.add(source.node);
+    const captured = dest.cell.querySelector(".cx-pc");
+    if (captured && captured !== source.node) captured.remove();
+    stopPieceAnimation(source.node);
+    source.node.remove();
+    setPieceCode(source.node, dest.code);
+    dest.cell.insertBefore(source.node, dest.cell.firstChild);
+    const targetRect = source.node.getBoundingClientRect();
+    moved.push({ node: source.node, dx: source.rect.left - targetRect.left, dy: source.rect.top - targetRect.top });
+  }
+
+  for (const item of missing) if (!used.has(item.node)) {
+    stopPieceAnimation(item.node);
+    item.node.remove();
+  }
+
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const name = FILES[c] + (8 - r);
       const el = cells[name];
       const p = grid[r][c];
-      el.querySelectorAll(".cx-pc").forEach((n) => n.remove());
-      if (p) el.insertBefore(pieceSvg(p.color + p.type, "cx-pc"), el.firstChild);
+      const code = p ? p.color + p.type : null;
+      let pieceNode = el.querySelector(".cx-pc");
+      if (!code && pieceNode) { stopPieceAnimation(pieceNode); pieceNode.remove(); }
+      else if (code && (!pieceNode || pieceNode.getAttribute("data-piece") !== code)) {
+        if (pieceNode) { stopPieceAnimation(pieceNode); pieceNode.remove(); }
+        pieceNode = pieceSvg(code, "cx-pc");
+        el.insertBefore(pieceNode, el.firstChild);
+      }
       el.classList.toggle("last", !!(g.last && (g.last.from === name || g.last.to === name)));
       el.classList.toggle("sel", g.selected === name);
       el.classList.toggle("chk", kingCheck === name);
@@ -837,25 +932,13 @@ function paintBoard(animationInfo = null) {
       el.classList.toggle("cap", !!(tg && (p || g.targets.get(name)[0].flags & 4)));
     }
   }
-  if (animationInfo) {
-    const moved = cells[animationInfo.to] && cells[animationInfo.to].querySelector(".cx-pc");
-    if (moved && originRect) {
-      const destRect = moved.getBoundingClientRect();
-      moved.classList.add("cx-moving");
-      moved.style.transform = `translate(${originRect.left - destRect.left}px, ${originRect.top - destRect.top}px)`;
-      requestAnimationFrame(() => {
-        moved.style.transform = "translate(0, 0)";
-        setTimeout(() => { moved.classList.remove("cx-moving"); moved.style.removeProperty("transform"); }, 280);
-      });
-    }
-    if (animationInfo.capture) {
-      const landing = cells[animationInfo.to];
-      if (landing) {
-        landing.classList.add("cx-capture-hit");
-        const capturedOn = landing.querySelector(".cx-pc");
-        if (capturedOn) capturedOn.classList.add("cx-capture-bounce");
-        setTimeout(() => { landing.classList.remove("cx-capture-hit"); if (capturedOn) capturedOn.classList.remove("cx-capture-bounce"); }, 420);
-      }
+
+  for (const item of moved) animatePieceMove(item.node, item.dx, item.dy);
+  if (animationInfo && animationInfo.capture) {
+    const landing = cells[animationInfo.to];
+    if (landing) {
+      landing.classList.add("cx-capture-hit");
+      setTimeout(() => landing.classList.remove("cx-capture-hit"), 420);
     }
   }
   const think = $("cxThink");
@@ -1014,7 +1097,7 @@ function submitMove(from, to, promotion) {
     g.pending = null;
     g.last = null;
     g.legal = g.chess.moves();
-    paintBoard();
+    paintBoard({ from: to, to: from, capture: false });
     renderGameInfo();
     toast(e.message);
     if (e.code === "illegal_move" || e.code === "not_your_turn") connect();   // fetch the real position
