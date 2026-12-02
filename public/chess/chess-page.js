@@ -164,6 +164,28 @@ async function api(path, body) {
   return data;
 }
 
+let activityAwayAt = 0;
+let activityGameId = null;
+let activityAway = false;
+function reportPageActivity(away, keepalive = false) {
+  const g = state.game;
+  if (!g || g.mode !== "online" || g.spectator || g.over || !g.id) { activityGameId = null; activityAway = false; activityAwayAt = 0; return; }
+  if (activityGameId !== g.id) { activityGameId = g.id; activityAway = false; activityAwayAt = 0; }
+  if (activityAway === away) return;
+  const durationMs = away ? 0 : Math.max(0, Date.now() - activityAwayAt);
+  activityAway = away;
+  activityAwayAt = away ? Date.now() : 0;
+  const endpoint = BASE + "/game/" + encodeURIComponent(g.id) + "/activity";
+  const body = JSON.stringify({ event: away ? "away" : "return", durationMs });
+  if (keepalive) { try { fetch(endpoint, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {}); } catch { /* browser may be closing */ } }
+  else api(endpoint, { event: away ? "away" : "return", durationMs }).catch(() => {});
+}
+function refreshPageActivity() { reportPageActivity(!!document.hidden || !document.hasFocus()); }
+document.addEventListener("visibilitychange", refreshPageActivity);
+window.addEventListener("blur", refreshPageActivity);
+window.addEventListener("focus", refreshPageActivity);
+window.addEventListener("pagehide", () => reportPageActivity(true, true));
+
 const serverNow = () => Date.now() + state.offset;
 
 let es = null;
@@ -1518,6 +1540,7 @@ function startOnlineGame(v, { resume }) {
   const same = state.game && state.game.mode === "online" && state.game.id === v.id;
   markOnline(v.status === "over" ? null : v.id);
   enterGame(g);
+  refreshPageActivity();
   if (!resume || !same) toast(resume ? "Welcome back to your game." : "Game started. You are " + (v.color === "w" ? "White." : "Black."));
   if (v.status !== "over") { startVoiceFor(state.game); ackMove(state.game); }
   const m = document.querySelectorAll(".cx-ov");

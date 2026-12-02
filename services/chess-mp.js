@@ -475,6 +475,9 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       flag(game, color);
       throw err("timeout");
     }
+    const movedAt = now();
+    const thinkMs = Math.max(0, movedAt - game.turnStartedAt);
+    const clockMs = Math.max(0, Number(clocksNow(game, movedAt)[color]) || 0);
     const played = game.chess.move({ from: String(mv.from), to: String(mv.to), promotion });
     if (!played) throw err("illegal_move");
 
@@ -488,7 +491,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       game.moveDeadline = now() + MOVE_MS;
       game.acked = false;
     }
-    game.moves.push({ san: played.san, uci: played.uci });
+    game.moves.push({ san: played.san, uci: played.uci, color, at: movedAt, thinkMs, clockMs });
     const hadOffer = game.drawOffer;
     game.drawOffer = null;
     const payload = {

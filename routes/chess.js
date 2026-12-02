@@ -5,6 +5,7 @@ import { replayBotGame, analyzeBotGame } from "../services/chess-anticheat.js";
 import { hashSecret, attachMultiplayerExtras } from "../services/mp-guest-support.js";
 import { mpRuntime } from "../services/mp-runtime.js";
 import { outcomesFromChess } from "../services/player-stats.js";
+import { analyzeAndSaveChessGame, listChessFairPlayGames, markChessFairPlayReviewed, recordChessActivity } from "../services/chess-fairplay.js";
 
 const MAX_TABS = 10;
 
@@ -54,6 +55,9 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
   hub.setOnGameOver((game) => {
     const l = linkByGame(game.id);
     if (l) { l.status = "ended"; l.endedAt = Date.now(); l.result = { winner: game.result ? game.result.winner : null, reason: game.result ? game.result.reason : null }; }
+  });
+  if (typeof hub.addGameOverListener === "function") hub.addGameOverListener((game) => {
+    analyzeAndSaveChessGame(game).catch((e) => console.error("[chess-fairplay] post-game analysis failed:", e && e.message));
   });
 
   function readGuest(req) {
@@ -205,6 +209,19 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     const b = req.body || {};
     act(res, () => hub.move(req.uid, req.params.id, b.key, { from: b.from, to: b.to, promotion: b.promotion }));
   });
+  const activityLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.uid || (req.guest && req.guest.uid) || req.ip).middleware();
+  const captureActivity = (uid, gameId, event, durationMs, res) => {
+    if (!gameId || hub.gameIdOf(uid) !== String(gameId)) return res.status(403).json({ error: "This game session is not active." });
+    recordChessActivity({ uid, gameId, event, durationMs }).then(() => res.set("Cache-Control", "no-store").json({ ok: true })).catch(() => res.status(503).json({ error: "Could not record game activity." }));
+  };
+  router.post("/api/chess/game/:id/activity", requireAuth, requireSiteOrigin, activityLimiter, (req, res) => {
+    const b = req.body || {};
+    captureActivity(req.uid, req.params.id, b.event, b.durationMs, res);
+  });
+  router.post("/api/chess/guest/game/:id/activity", requireSiteOrigin, guestMoveLimiter, requireGuest, (req, res) => {
+    const b = req.body || {};
+    captureActivity(req.guest.uid, req.params.id, b.event, b.durationMs, res);
+  });
   router.post("/api/chess/game/:id/resign", requireAuth, requireSiteOrigin, moveLimiter, (req, res) => {
     act(res, () => hub.resign(req.uid, req.params.id, (req.body || {}).key));
   });
@@ -214,6 +231,25 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
   router.post("/api/chess/game/:id/draw/respond", requireAuth, requireSiteOrigin, moveLimiter, (req, res) => {
     const b = req.body || {};
     act(res, () => hub.respondDraw(req.uid, req.params.id, b.key, !!b.accept));
+  });
+
+  async function requireFairPlayAdmin(req, res, next) {
+    try {
+      const profile = await getUserProfile(req.uid);
+      if (!profile || !isAdminEmail || !isAdminEmail(profile.email)) return res.status(404).json({ error: "Not found." });
+      return next();
+    } catch { return res.status(404).json({ error: "Not found." }); }
+  }
+  router.get("/api/admin/chess-fairplay", requireAuth, requireFairPlayAdmin, async (req, res) => {
+    try { res.set("Cache-Control", "no-store").json({ games: await listChessFairPlayGames() }); }
+    catch { res.status(503).json({ error: "Could not load chess investigations." }); }
+  });
+  router.post("/api/admin/chess-fairplay/:id/reviewed", requireAuth, requireSiteOrigin, requireFairPlayAdmin, async (req, res) => {
+    try {
+      const updated = await markChessFairPlayReviewed(req.params.id, req.uid);
+      if (!updated) return res.status(404).json({ error: "Game review not found." });
+      res.set("Cache-Control", "no-store").json({ ok: true });
+    } catch { res.status(503).json({ error: "Could not update the review." }); }
   });
 
   const botSessions = new Map();   // token -> { uid, startedAt, used }

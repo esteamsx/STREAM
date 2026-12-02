@@ -816,6 +816,9 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
         <div style="font-size:.76rem;color:var(--muted);line-height:1.5;margin-bottom:10px">Once a day the site checks every account against its signed coin record. Coins that did not come from the site are removed and listed here. An account caught twice is restricted automatically.</div>
         <button type="button" class="cn-refund" id="fcScan" style="width:100%;padding:12px;border-radius:12px">Run the check now</button>
         <div id="fcList" style="margin-top:6px"></div>
+        <div class="cn-h" style="margin-top:18px">Chess Anti-Cheat Investigations</div>
+        <div style="font-size:.72rem;color:var(--muted);line-height:1.5;margin-bottom:8px">Server-side game review evidence. Classifications are advisory and require manual review; browser activity alone is never a finding.</div>
+        <div id="chessFairPlayList"><div class="cn-load"><span class="ad-spinner"></span> Loading chess investigations</div></div>
       </div>
     </div>
   </div>
@@ -3964,6 +3967,7 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
 (function(){
   var list = document.getElementById('fcList');
   var scanBtn = document.getElementById('fcScan');
+  var fairPlayList = document.getElementById('chessFairPlayList');
   var banOv = document.getElementById('fcBanOverlay');
   var banFor = null;
   var SPIN = '<span class="ad-spinner"></span>';
@@ -3979,8 +3983,8 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
   }
   function load(){
     list.innerHTML = '<div class="cn-load">' + SPIN + ' Loading</div>';
-    Promise.all([getJSON('/api/admin/fake-coins'), getJSON('/api/admin/chess-reviews').catch(function(){ return { reviews: [] }; })]).then(function(res){
-      var d = res[0], chess = res[1].reviews || [];
+    Promise.all([getJSON('/api/admin/fake-coins'), getJSON('/api/admin/chess-reviews').catch(function(){ return { reviews: [] }; }), getJSON('/api/admin/chess-fairplay').catch(function(){ return { games: [] }; })]).then(function(res){
+      var d = res[0], chess = res[1].reviews || [], fairGames = res[2].games || [];
       var html = d.alerts.map(row).join('');
       if (chess.length) {
         html += '<div class="cn-h">Chess game checks (Hard wins)</div>' + chess.map(function(r){
@@ -3997,8 +4001,31 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
         }).join('');
       }
       list.innerHTML = html || '<div class="ad-hint" style="padding:12px 0">No fake coins found.</div>';
+      if (fairPlayList) {
+        fairPlayList.innerHTML = fairGames.length ? fairGames.map(function(g){
+          var playerRows = Object.keys(g.players || {}).map(function(uid){
+            var p = g.players[uid] || {};
+            var evidence = (p.evidence || []).map(function(x){
+              if (x.type === 'engine_correlation') return 'Engine correlation ' + x.value + '% (' + x.analyzedMoves + ' sampled moves)';
+              if (x.type === 'average_thinking_time') return 'Average move time ' + Math.round(x.valueMs / 1000) + 's';
+              if (x.type === 'page_visibility') return 'Page left/returned ' + x.awayCount + ' times (' + Math.round((x.awayDurationMs || 0) / 1000) + 's away; context only)';
+              if (x.type === 'historical_change') return 'Correlation changed from ' + x.priorMeanCorrelation + '% over ' + x.previousGames + ' prior games';
+              return esc(x.type || 'Evidence');
+            }).join(' · ') || 'No qualifying evidence';
+            return '<div class="cn-p"><div><b>' + esc(uid) + '</b> <span class="fc-badge">' + esc(p.classification || 'Normal') + '</span><small>Score ' + Number(p.score || 0) + '/10 · ' + Number(p.moveCount || 0) + ' moves · ' + Math.round(Number(p.averageThinkingMs || 0) / 1000) + 's average thinking · ' + esc(evidence) + '</small></div></div>';
+          }).join('');
+          var moves = (g.moves || []).map(function(m){ return esc(m.san || m.uci || ''); }).join(' ');
+          return '<div class="fc-row"><div class="fc-top"><div><div class="fc-name">Game ' + esc(g.gameId || g.id) + '</div><div class="fc-time">' + new Date(Number(g.endedAt) || 0).toLocaleString() + ' · ' + esc(g.gameMode || 'chess') + '</div></div><span class="fc-badge' + (g.reviewed ? ' ok' : '') + '">' + (g.reviewed ? 'Reviewed' : 'Needs review') + '</span></div>' + playerRows + '<div class="cn-p"><div><small>Move history: ' + (moves || 'No recorded moves') + '</small></div></div>' + (g.reviewed ? '' : '<div class="fc-acts"><button type="button" data-fair-review="' + esc(g.id || g.gameId) + '">Mark reviewed</button></div>') + '</div>';
+        }).join('') : '<div class="ad-hint" style="padding:12px 0">No completed multiplayer chess games have review records yet.</div>';
+      }
     }).catch(function(err){ list.innerHTML = '<div class="ad-hint">' + esc(err.message) + '</div>'; });
   }
+  if (fairPlayList) fairPlayList.addEventListener('click', function(e){
+    var b = e.target.closest('[data-fair-review]');
+    if (!b) return;
+    b.classList.add('cn-busy');
+    postJSON('/api/admin/chess-fairplay/' + encodeURIComponent(b.getAttribute('data-fair-review')) + '/reviewed', {}).then(function(){ showToast('Chess review marked as reviewed.'); load(); }).catch(function(err){ showToast(err.message); b.classList.remove('cn-busy'); });
+  });
   list.addEventListener('click', function(e){
     var b = e.target.closest('button');
     if (!b) return;
