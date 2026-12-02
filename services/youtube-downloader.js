@@ -65,7 +65,7 @@ function emmyStep({ endpoint, params, kind, url, id, checked, targetQuality }) {
     run: async () => {
       const result = await emmyGet(endpoint, { url, ...params });
       const clipto = endpoint === "clipto" ? cliptoMedia(result, kind, targetQuality) : null;
-      const download = endpoint === "clipto" ? clipto && clipto.url : pickMediaUrl(result, kind, url);
+      const download = clipto ? clipto.url : pickMediaUrl(result, kind, url);
       if (!download) throw Object.assign(new Error("The service did not return a download link."), { status: 502 });
       if (!checked && !(await probeMedia(download))) {
         throw Object.assign(new Error("The service returned a link that is not downloadable."), { status: 502 });
@@ -79,7 +79,7 @@ function emmyStep({ endpoint, params, kind, url, id, checked, targetQuality }) {
         quality: params.format && /^\d+$/.test(params.format)
           ? params.format
           : clipto && kind === "video" ? String(parseInt(clipto.quality || clipto.qualityLabel, 10) || "") || null : null,
-        audioTranscodeUrl: kind === "audio" && endpoint === "clipto" ? download : null,
+        audioTranscodeUrl: kind === "audio" && endpoint === "clipto" && clipto ? download : null,
         fallbackAudioUrl: kind === "video" && endpoint === "clipto" ? clipto.audioUrl : null,
         forceMux: kind === "video" && endpoint === "clipto" && !!clipto.audioUrl,
       };

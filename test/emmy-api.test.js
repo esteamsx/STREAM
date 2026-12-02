@@ -169,6 +169,18 @@ test("Clipto audio is selected as audio and its MP4 variants respect the request
   assert.equal(video.forceMux, true);
 });
 
+test("Clipto response variants retain generic nested media-link extraction", async () => {
+  const yt = await import("../services/youtube-downloader.js");
+  yt.__setDirectFallbackForTests(async () => { throw new Error("direct fallback must not run"); });
+  handlers["savetube"] = () => ({ code: 500, body: { status: false, error: "upstream down" } });
+  handlers["ytshortdown"] = () => ({ code: 500, body: { status: false, error: "upstream down" } });
+  handlers["clipto"] = () => ok({ title: "Clip", audio: { url: "https://dl.test/audio/fallback.mp3" } });
+
+  const audio = await yt.fetchYoutubeMp3("https://youtu.be/dQw4w9WgXcQ");
+  assert.equal(audio.audioUrl, "https://dl.test/audio/fallback.mp3");
+  assert.equal(audio.directAudioUrl, null);
+});
+
 test("MP4 requests the chosen quality and reports it", async () => {
   const yt = await import("../services/youtube-downloader.js");
   yt.__setDirectFallbackForTests(async () => { throw new Error("direct fallback must not run"); });
