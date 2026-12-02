@@ -50,8 +50,10 @@ export async function analyzeAndSaveChessGame(game) {
     const activity = activities.filter((a) => a.uid === uid);
     const engine = await analyzeBotGame({ moves, humanColor: color, timings, serverDurationMs: Math.max(0, record.endedAt - record.createdAt), blurCount: 0, blurMs: 0 }).catch(() => null);
     const correlation = Number.isFinite(engine?.agreement) ? Number(engine.agreement) : null;
+    const engineChoices = engine?.engineChoices || {};
     const losses = engine?.details?.map((x) => Number(x.centipawnLoss)).filter(Number.isFinite) || [];
     let score = correlation == null ? 0 : correlation >= .9 ? 4 : correlation >= .8 ? 3 : correlation >= .7 ? 1 : 0;
+    if (engineChoices.signal) score += 2;
     const positive = timings.filter((n) => n > 0);
     if (positive.length >= 10) {
       const mean = positive.reduce((a, b) => a + b, 0) / positive.length;
@@ -66,10 +68,11 @@ export async function analyzeAndSaveChessGame(game) {
     const finalScore = Math.min(10, score);
     const evidence = [];
     if (correlation != null) evidence.push({ type: "engine_correlation", value: Math.round(correlation * 100), analyzedMoves: engine.analyzed || 0 });
+    if (engineChoices.signal) evidence.push({ type: "leading_engine_candidates", topFourRate: Math.round(engineChoices.topFourRate * 100), within100CpRate: Math.round(engineChoices.within100CpRate * 100), analyzedPositions: engineChoices.positions, comparablePositions: engineChoices.comparablePositions });
     if (losses.length) evidence.push({ type: "centipawn_loss", average: Math.round(losses.reduce((a, b) => a + b, 0) / losses.length), moves: losses.length });
     if (positive.length >= 10) evidence.push({ type: "thinking_time", averageMs: Math.round(positive.reduce((a, b) => a + b, 0) / positive.length), moves: positive.length });
-    record.players[uid] = { color, score: finalScore, classification: classification(finalScore, history.length + 1), previousGames: history.length, engineCorrelation: correlation, engineAnalyzedMoves: Number(engine?.analyzed) || 0, bestMoveFrequency: correlation, centipawnLoss: losses.length ? Math.round(losses.reduce((a, b) => a + b, 0) / losses.length) : null, moveAccuracy: correlation == null ? null : Math.round(correlation * 100), averageThinkingMs: playerMoves.length ? Math.round(timings.reduce((a, b) => a + b, 0) / timings.length) : 0, moveCount: playerMoves.length, awayCount: activity.filter((a) => a.event === "away").length, evidence, engine: engine?.engine || "fallback" };
-    for (const detail of engine?.details || []) if (record.moves[detail.ply]) Object.assign(record.moves[detail.ply], { fen: detail.fen, engineEvaluationCp: detail.evaluationCp, engineBestMove: detail.bestMove, centipawnLoss: detail.centipawnLoss, engineMatch: detail.matchesBest });
+    record.players[uid] = { color, score: finalScore, classification: classification(finalScore, history.length + 1), previousGames: history.length, engineCorrelation: correlation, engineAnalyzedMoves: Number(engine?.analyzed) || 0, engineTopFourRate: Number.isFinite(engineChoices.topFourRate) ? Math.round(engineChoices.topFourRate * 100) : null, engineNearBestRate: Number.isFinite(engineChoices.within100CpRate) ? Math.round(engineChoices.within100CpRate * 100) : null, engineQualityPositions: Number(engineChoices.positions) || 0, bestMoveFrequency: correlation, centipawnLoss: losses.length ? Math.round(losses.reduce((a, b) => a + b, 0) / losses.length) : null, moveAccuracy: correlation == null ? null : Math.round(correlation * 100), averageThinkingMs: playerMoves.length ? Math.round(timings.reduce((a, b) => a + b, 0) / timings.length) : 0, moveCount: playerMoves.length, awayCount: activity.filter((a) => a.event === "away").length, evidence, engine: engine?.engine || "fallback" };
+    for (const detail of engine?.details || []) if (record.moves[detail.ply]) Object.assign(record.moves[detail.ply], { fen: detail.fen, engineEvaluationCp: detail.evaluationCp, engineBestMove: detail.bestMove, engineCandidateRank: detail.candidateRank, engineRegretCp: detail.regretCp, centipawnLoss: detail.centipawnLoss, engineMatch: detail.matchesBest });
   }
   await db.collection(GAMES).doc(String(game.id)).set(record, { merge: true });
   return record;

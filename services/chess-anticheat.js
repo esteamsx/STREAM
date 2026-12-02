@@ -38,6 +38,17 @@ function stats(arr) {
   return { mean, cv: mean ? sd / mean : 0 };
 }
 
+export function summarizeEngineChoices(details) {
+  const sampled = (Array.isArray(details) ? details : []).filter((x) => x && x.engine === "stockfish");
+  const comparable = sampled.filter((x) => x.regretComparable === true);
+  const inTopFour = sampled.filter((x) => Number.isInteger(x.candidateRank) && x.candidateRank >= 1 && x.candidateRank <= 4);
+  const withinPawn = comparable.filter((x) => Number.isFinite(x.regretCp) && x.regretCp <= 100);
+  const topFourRate = sampled.length ? inTopFour.length / sampled.length : null;
+  const within100CpRate = comparable.length ? withinPawn.length / comparable.length : null;
+  const signal = sampled.length >= 12 && comparable.length >= 10 && topFourRate >= 0.875 && within100CpRate >= 0.8;
+  return { positions: sampled.length, comparablePositions: comparable.length, topFourRate, within100CpRate, signal };
+}
+
 export function replayBotGame(uciMoves, humanColor) {
   if (!Array.isArray(uciMoves) || uciMoves.length < 4 || uciMoves.length > 600) return { ok: false, reason: "bad_moves" };
   const g = new Chess();
@@ -76,6 +87,7 @@ export async function analyzeBotGame({ moves, humanColor, timings, serverDuratio
   let agreement = null;
   let analyzed = 0;
   const eng = await runEngine({ moves, humanColor, maxPositions: 16, timeMs: 220 });
+  const engineChoices = summarizeEngineChoices(eng.details);
   if (!eng.error && eng.analyzed >= 8) {
     analyzed = eng.analyzed;
     agreement = eng.matches / eng.analyzed;
@@ -84,12 +96,16 @@ export async function analyzeBotGame({ moves, humanColor, timings, serverDuratio
     else if (agreement >= 0.68) { score += 3; reasons.push(`Matched the engine's top move ${pct}% of the time`); }
     else if (agreement >= 0.55) { score += 1; reasons.push(`Matched the engine's top move ${pct}% of the time`); }
   }
+  if (engineChoices.signal) {
+    score += 2;
+    reasons.push(`Repeatedly chose a Stockfish top-four move in ${Math.round(engineChoices.topFourRate * 100)}% of sampled positions, within 1 pawn of the best in ${Math.round(engineChoices.within100CpRate * 100)}% of comparable positions`);
+  }
 
   const verdict = score >= 4 ? "ai" : score >= 3 ? "suspicious" : "human";
   const losses = Array.isArray(eng.details) ? eng.details.map((x) => Number(x.centipawnLoss)).filter(Number.isFinite) : [];
   const meanCpLoss = losses.length ? Math.round(losses.reduce((a, b) => a + b, 0) / losses.length) : null;
   return {
-    verdict, score, reasons, humanMoves: humanPlyCount, agreement, analyzed,
+    verdict, score, reasons, humanMoves: humanPlyCount, agreement, analyzed, engineChoices,
     avgMs: Math.round(avgFromServer), meanCpLoss, engine: eng.engine || "fallback",
     details: Array.isArray(eng.details) ? eng.details : [],
   };

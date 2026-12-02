@@ -4007,6 +4007,7 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
             var p = g.players[uid] || {};
             var evidence = (p.evidence || []).map(function(x){
               if (x.type === 'engine_correlation') return 'Engine correlation ' + x.value + '% (' + x.analyzedMoves + ' sampled moves)';
+              if (x.type === 'leading_engine_candidates') return 'Stockfish top-four choices ' + x.topFourRate + '%; within 1 pawn of best on ' + x.within100CpRate + '% (' + x.analyzedPositions + ' sampled positions; review signal only)';
               if (x.type === 'average_thinking_time') return 'Average move time ' + Math.round(x.valueMs / 1000) + 's';
               if (x.type === 'page_visibility') return 'Page left/returned ' + x.awayCount + ' times (' + Math.round((x.awayDurationMs || 0) / 1000) + 's away; context only)';
               if (x.type === 'historical_change') return 'Correlation changed from ' + x.priorMeanCorrelation + '% over ' + x.previousGames + ' prior games';
