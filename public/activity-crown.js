@@ -81,7 +81,10 @@ function paintButton(button, data) {
 }
 
 export function shouldShowActivityCrown(data, ownerProfile = false) {
-  return !!(data && data.gold) || !!ownerProfile;
+  if (ownerProfile) return true;
+  if (!data) return false;
+  const threshold = Number(data.threshold) || 15_000;
+  return !!data.gold || Number(data.score) >= threshold;
 }
 
 function loadBadge(button) {

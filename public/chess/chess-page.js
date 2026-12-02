@@ -474,7 +474,7 @@ function openCreateSheet() {
         const btn = e.currentTarget;
         busy(btn, true);
         if (await createLink(mode)) m.close(); else busy(btn, false);
-      } }, ["Create Multiplayer Link"]),
+      } }, ["Create"]),
     ]),
   ]);
 }
@@ -2168,7 +2168,7 @@ function renderGuest() {
   if (!state.guest.choice) {
     kids.push(
       h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]),
-      h("button", { type: "button", class: "cx-btn ghost", id: "cxContinueGoogle", onclick: () => { const target = "/chess/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1"; location.assign("/login?next=" + encodeURIComponent(target)); } }, ["Continue with Google"]),
+      h("a", { class: "cx-google-link", id: "cxContinueGoogle", href: "/login?next=" + encodeURIComponent("/chess/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1") }, ["Continue with Google"]),
     );
   } else {
     kids.push(input, h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"]));

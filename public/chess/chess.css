@@ -43,6 +43,8 @@
 .cx-btn.ghost{background:transparent;color:var(--text);border:1px solid var(--border-strong);margin-top:0}
 .cx-btn.sm{width:auto;padding:9px 14px;font-size:.78rem;margin-top:0;border-radius:10px}
 .cx-btn.danger{background:linear-gradient(90deg,#ff5d73,#ff8a5b);color:#fff}
+.cx-google-link{display:block;width:max-content;max-width:100%;margin:14px auto 0;color:var(--text);font-size:.86rem;text-decoration:underline;text-underline-offset:3px;opacity:.82}
+.cx-google-link:hover,.cx-google-link:focus-visible{opacity:1}
 
 /* online lobby */
 .cx-search{width:100%;background:var(--cx-glass);border:1px solid var(--border-strong);border-radius:12px;padding:12px 14px;font-size:.88rem;outline:none}
