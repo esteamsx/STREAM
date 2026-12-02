@@ -359,7 +359,7 @@ function renderOnlinePanel(card) {
   if (state.outgoing.length) {
     card.appendChild(h("div", { class: "cx-h", text: "Waiting for an answer" }));
     for (const o of state.outgoing) {
-      card.appendChild(h("div", { class: "cx-wait", "data-out": o.id }, [avatar(o.to), h("div", { class: "grow" }, [h("b", { text: o.to.name || o.to.username }), h("div", { class: "cx-sub", text: modeName(o.mode) + " | waiting..." })]),
+      card.appendChild(h("div", { class: "cx-wait", "data-out": o.id }, [avatar(o.to), h("div", { class: "grow" }, [h("b", { text: o.to.name || o.to.username }), h("div", { class: "cx-sub", text: modeName(o.mode) + " | " + ratingLabel(o.friendly) + " | waiting..." })]),
         h("button", { type: "button", class: "cx-btn ghost sm", onclick: () => api("/api/chess/challenge/" + encodeURIComponent(o.id) + "/cancel", {}).catch((e) => toast(e.message)) }, ["Cancel"])]));
     }
   }
@@ -384,6 +384,28 @@ const GAME_MODES = [
   { id: "standard", name: "Standard Play", note: "10 minutes per player (20 minutes total)." },
 ];
 const modeName = (m) => (m === "standard" ? "Standard Play" : "Quick Play");
+const ratingLabel = (friendly) => friendly ? "FRIENDLY · UNRATED" : "RATED";
+
+function matchBadge(friendly, id) {
+  return h("span", { id, class: "cx-match-badge" + (friendly ? " friendly" : ""), text: ratingLabel(friendly) });
+}
+
+function friendlyChoice(current, set) {
+  const row = h("div", { class: "cx-friendly-setting" });
+  row.appendChild(h("span", { class: "cx-friendly-label", text: "Friendly" }));
+  row.appendChild(h("details", { class: "cx-friendly-help" }, [
+    h("summary", { title: "About Friendly games", "aria-label": "About Friendly games" }, [h("span", { text: "?" })]),
+    h("div", { class: "cx-friendly-popover" }, [h("p", { text: "Friendly games do not affect either player's rating. Wins, losses and draws will not increase or decrease either player's rating. Play casually, practise new strategies and enjoy the game without worrying about your rating." })]),
+  ]));
+  const toggle = h("button", { type: "button", class: "cx-switch", role: "switch", "aria-label": "Friendly", onclick: () => { set(!current()); paint(); } }, [h("i")]);
+  const paint = () => {
+    toggle.classList.toggle("on", current());
+    toggle.setAttribute("aria-checked", current() ? "true" : "false");
+  };
+  paint();
+  row.appendChild(toggle);
+  return row;
+}
 
 function modeCards(current, set) {
   const wrap = h("div", { class: "cx-modes", role: "radiogroup", "aria-label": "Game mode" });
@@ -439,7 +461,7 @@ function guestBox() {
       const url = guestLinkUrl(l.token);
       const playing = l.status === "playing";
       box.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
-        h("div", { class: "grow" }, [h("b", { text: "Multiplayer game" }), h("span", { class: "cx-sub", text: modeName(l.mode) + " | " + (playing ? "A player is playing" : "Waiting for a player | " + leftText(l.expiresAt - serverNow())) })]),
+        h("div", { class: "grow" }, [h("b", { text: "Multiplayer game" }), h("span", { class: "cx-sub", text: modeName(l.mode) + " | " + ratingLabel(l.friendly) + " | " + (playing ? "A player is playing" : "Waiting for a player | " + leftText(l.expiresAt - serverNow())) })]),
         h("div", { class: "acts" }, playing ? [] : [
           (() => { const sb = h("button", { type: "button", class: "cx-vbtn sm on", "data-copy": l.token, "aria-label": "Share game link", onclick: () => shareLink(url) }); sb.innerHTML = VI.share; return sb; })(),
           h("button", { type: "button", class: "cx-btn ghost sm", "data-cancel": l.token, onclick: (e) => cancelLink(l, e.currentTarget) }, ["End"]),
@@ -461,6 +483,7 @@ async function loadLinks() {
 
 function openCreateSheet() {
   let mode = "quick";
+  let friendly = false;
   const cards = h("div");
   const paint = () => { cards.textContent = ""; cards.appendChild(modeCards(() => mode, (v) => { mode = v; paint(); })); };
   paint();
@@ -468,20 +491,21 @@ function openCreateSheet() {
     h("h2", { text: "Create Multiplayer Link" }),
     h("p", { text: "Choose how this game is timed." }),
     h("div", { style: "margin-top:12px" }, [cards]),
+    friendlyChoice(() => friendly, (v) => { friendly = v; }),
     h("div", { class: "row" }, [
       h("button", { type: "button", class: "cx-btn ghost", id: "cxCreateCancel", onclick: () => m.close() }, ["Cancel"]),
       h("button", { type: "button", class: "cx-btn", id: "cxCreateGo", onclick: async (e) => {
         const btn = e.currentTarget;
         busy(btn, true);
-        if (await createLink(mode)) m.close(); else busy(btn, false);
+        if (await createLink(mode, friendly)) m.close(); else busy(btn, false);
       } }, ["Create"]),
     ]),
   ]);
 }
 
-async function createLink(mode) {
+async function createLink(mode, friendly = false) {
   try {
-    const d = await api("/api/chess/guest/links", { color: gopt.color, mode });
+    const d = await api("/api/chess/guest/links", { color: gopt.color, mode, friendly });
     state.links = [d.link].concat(state.links || []);
     renderMenu();
     shareLink(guestLinkUrl(d.link.token), true);
@@ -508,7 +532,7 @@ async function cancelLink(l, btn) {
 
 function requestRow(r) {
   const left = Math.max(0, Math.round((r.expiresAt - serverNow()) / 1000));
-  return h("div", { class: "cx-req", "data-req": r.id }, [avatar(r.from), h("div", { class: "cx-pinfo" }, [h("b", { text: r.from.name || r.from.username }), h("span", { text: "wants to play | " + modeName(r.mode) + " | " + left + "s" })]),
+  return h("div", { class: "cx-req", "data-req": r.id }, [avatar(r.from), h("div", { class: "cx-pinfo" }, [h("b", { text: r.from.name || r.from.username }), h("span", { text: "wants to play | " + modeName(r.mode) + " | " + left + "s" }), matchBadge(r.friendly)]),
     h("div", { class: "acts" }, [
       h("button", { type: "button", class: "cx-btn sm", "data-accept": r.id, onclick: () => respondChallenge(r, true) }, ["Accept"]),
       h("button", { type: "button", class: "cx-btn ghost sm", "data-decline": r.id, onclick: () => respondChallenge(r, false) }, ["Decline"]),
@@ -573,6 +597,7 @@ function paintPlayers() {
 function openChallengeSheet(p) {
   let color = state.challengeColor;
   let mode = "quick";
+  let friendly = false;
   const modeBox = h("div", { style: "margin-top:12px" });
   const paintMode = () => { modeBox.textContent = ""; modeBox.appendChild(modeCards(() => mode, (v) => { mode = v; paintMode(); })); };
   paintMode();
@@ -586,6 +611,7 @@ function openChallengeSheet(p) {
     h("h2", { text: "Challenge " + (p.name || p.username) }),
     colorRow,
     modeBox,
+    friendlyChoice(() => friendly, (v) => { friendly = v; }),
     learnMore([
       "They will see your request and can accept or decline.",
       "Quick Play: each player must make each move within 30 seconds, and a game lasts up to 30 minutes. If it is still undecided, the stronger position wins.",
@@ -597,7 +623,7 @@ function openChallengeSheet(p) {
         const btn = e.currentTarget;
         busy(btn, true);
         try {
-          await api("/api/chess/challenge", { toUid: p.uid, color, mode });
+          await api("/api/chess/challenge", { toUid: p.uid, color, mode, friendly });
           state.challengeColor = color; save("ccolor", color);
           m.close();
           toast("Request sent to " + (p.name || p.username) + ".");
@@ -1173,6 +1199,10 @@ function renderGameInfo() {
   const meProfile = g.spectator ? g.meProfile : state.me;
   const meName = g.spectator ? (g.meProfile.name || g.meProfile.username) : state.me ? (state.me.name || state.me.username) + " (you)" : "You";
   saveGame();
+  const infoBox = $("cxStatus").parentElement;
+  const oldMatchBadge = $("cxMatchLabel");
+  if (oldMatchBadge) oldMatchBadge.remove();
+  if (g.mode === "online") infoBox.prepend(matchBadge(g.friendly === true, "cxMatchLabel"));
   top.appendChild(playerBar("opp", oppColor, oppName, g.opponent, "cxOpp"));
   bottom.appendChild(playerBar("me", g.myColor, meName, meProfile || { name: "You" }, "cxMe"));
   if (!g.over) { const mine = g.chess.turnColor() === g.myColor; $("cxMe").classList.toggle("turn", mine); $("cxOpp").classList.toggle("turn", !mine); }
@@ -1516,7 +1546,7 @@ async function rematch() {
   state.tab = "online";
   renderMenu();
   try {
-    await api("/api/chess/challenge", { toUid: opp.uid, color: g.myColor === "w" ? "black" : "white", mode: g.gameMode === "standard" ? "standard" : "quick" });
+    await api("/api/chess/challenge", { toUid: opp.uid, color: g.myColor === "w" ? "black" : "white", mode: g.gameMode === "standard" ? "standard" : "quick", friendly: g.friendly === true });
     toast("Rematch request sent to " + (opp.name || opp.username) + ".");
   } catch (e) { toast(e.message); }
 }
@@ -1530,7 +1560,7 @@ function startOnlineGame(v, { resume }) {
   if (state.game && state.game.drawModal) state.game.drawModal.close();
   const uci = (v.moves || []).length ? v.moves[v.moves.length - 1].uci : null;
   const g = {
-    mode: "online", gameMode: v.gameMode === "standard" ? "standard" : "quick", chess: board, myColor: v.color, flipped: v.color === "b", id: v.id, key: v.key,
+    mode: "online", gameMode: v.gameMode === "standard" ? "standard" : "quick", friendly: v.friendly === true, chess: board, myColor: v.color, flipped: v.color === "b", id: v.id, key: v.key,
     opponent: v.opponent, minutes: v.minutes, endsAt: v.endsAt, paused: !!v.paused, clocks: v.clocks, clockAt: Date.now() + state.offset - 0, pending: null,
     selected: null, targets: new Map(), legal: [], last: uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4) } : null,
     over: v.status === "over", result: v.result, opponentOnline: v.opponentOnline !== false, drawOffer: v.drawOffer, forfeitAt: null,
@@ -2163,6 +2193,7 @@ function renderGuest() {
   const kids = [
     hostLine,
     h("h2", { text: (host.name || host.username || "Someone") + " invited you to play chess" }),
+    matchBadge(info.friendly === true),
     h("p", { class: "cx-hint", style: "margin-top:8px", text: (info.mode === "standard" ? "10 minutes per player (20 minutes total)." : "30 seconds a move, up to 30 minutes total.") + " Choose how you want to join." }),
   ];
   if (!state.guest.choice) {

@@ -272,6 +272,54 @@ test("guest links expire only by their own rules, not because of a restart", asy
   assert.equal(docs.has(key), false);
 });
 
+test("chess: a friendly Standard challenge stays unrated after acceptance and a completed result", async () => {
+  const fake = createFakeFirestore();
+  const w = await boot("chess", fake);
+  w.connectUser("HOST");
+  w.connectUser("ACCOUNT");
+  const sent = await w.call("POST", "/api/chess/challenge", { uid: "HOST", body: { toUid: "ACCOUNT", color: "white", mode: "standard", friendly: true } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const invite = w.last("ACCOUNT", "challenge");
+  assert.equal(invite.mode, "standard");
+  assert.equal(invite.friendly, true, "the invitee is told this is an unrated match before accepting");
+  const accepted = await w.call("POST", "/api/chess/challenge/:id/respond", { uid: "ACCOUNT", params: { id: invite.id }, body: { accept: true } });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  const game = w.hub.myGame("HOST");
+  assert.equal(game.gameMode, "standard");
+  assert.equal(game.friendly, true);
+  assert.equal(w.hub.myGame("ACCOUNT").friendly, true);
+  for (const [uid, from, to] of [["HOST", "e2", "e4"], ["ACCOUNT", "e7", "e5"], ["HOST", "g1", "f3"], ["ACCOUNT", "b8", "c6"], ["HOST", "f1", "b5"], ["ACCOUNT", "a7", "a6"]]) {
+    const seat = w.hub.myGame(uid);
+    w.hub.move(uid, game.id, seat.key, { from, to });
+  }
+  w.hub.resign("ACCOUNT", game.id, w.hub.myGame("ACCOUNT").key);
+  await new Promise((resolve) => setImmediate(resolve));
+  for (const uid of ["HOST", "ACCOUNT"]) {
+    const stats = await w.playerStats.getStats(uid, "chess");
+    assert.deepEqual([stats.played, stats.wins, stats.losses, stats.draws, stats.rating], [0, 0, 0, 0, 5]);
+  }
+  await w.persistence.shutdown();
+});
+
+test("chess: friendly Quick guest links preserve their type through account acceptance", async () => {
+  const fake = createFakeFirestore();
+  const w = await boot("chess", fake);
+  w.connectUser("HOST");
+  w.connectUser("ACCOUNT");
+  const created = await w.call("POST", "/api/chess/guest/links", { uid: "HOST", body: { color: "white", mode: "quick", friendly: true } });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  const token = created.body.link.token;
+  assert.equal(created.body.link.friendly, true);
+  const info = await w.call("GET", "/api/chess/guest/info/:token", { params: { token } });
+  assert.equal(info.body.friendly, true, "the invite page can label the match before joining");
+  assert.equal(info.body.mode, "quick");
+  const joined = await w.call("POST", "/api/chess/guest/account/join/:token", { uid: "ACCOUNT", params: { token }, body: { friendly: false } });
+  assert.equal(joined.status, 200, JSON.stringify(joined.body));
+  assert.equal(w.hub.myGame("ACCOUNT").gameMode, "quick");
+  assert.equal(w.hub.myGame("ACCOUNT").friendly, true, "the invite's type, not an acceptance payload, controls the game");
+  await w.persistence.shutdown();
+});
+
 test("chess: an authenticated invite joins under the account UID and records results to that account", async () => {
   const fake = createFakeFirestore();
   const w = await boot("chess", fake);
@@ -288,6 +336,7 @@ test("chess: an authenticated invite joins under the account UID and records res
   assert.equal(game.color, "b");
   assert.equal(game.opponent.uid, "HOST");
   assert.equal(game.minutes, 10);
+  assert.equal(game.friendly, false);
   assert.ok(game.clocks.w <= 10 * 60 * 1000 && game.clocks.w > 9.9 * 60 * 1000);
   assert.ok(game.clocks.b <= 10 * 60 * 1000 && game.clocks.b > 9.9 * 60 * 1000);
 

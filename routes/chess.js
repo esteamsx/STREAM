@@ -50,7 +50,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     if (l.status === "ended") return l.endedAt && Date.now() - l.endedAt <= LINK_AFTER_END_MS && l.result ? "finished" : "expired";
     return l.status;
   };
-  const linkView = (l) => ({ token: l.token, status: linkStatus(l), color: l.color, mode: l.mode || "quick", expiresAt: l.expiresAt, createdAt: l.createdAt });
+  const linkView = (l) => ({ token: l.token, status: linkStatus(l), color: l.color, mode: l.mode || "quick", friendly: l.friendly === true, expiresAt: l.expiresAt, createdAt: l.createdAt });
   const linkByGame = (gameId) => { for (const l of links.values()) if (l.gameId === gameId) return l; return null; };
   hub.setOnGameOver((game) => {
     const l = linkByGame(game.id);
@@ -196,7 +196,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
 
   router.post("/api/chess/challenge", requireAuth, requireSiteOrigin, challengeLimiter, (req, res) => {
     const b = req.body || {};
-    act(res, () => hub.challenge(req.uid, { toUid: b.toUid, color: b.color, minutes: b.minutes, mode: b.mode }));
+    act(res, () => hub.challenge(req.uid, { toUid: b.toUid, color: b.color, minutes: b.minutes, mode: b.mode, friendly: b.friendly === true }));
   });
   router.post("/api/chess/challenge/:id/respond", requireAuth, requireSiteOrigin, challengeLimiter, (req, res) => {
     act(res, () => hub.respond(req.uid, req.params.id, !!(req.body && req.body.accept)));
@@ -379,13 +379,14 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     const b = req.body || {};
     const color = ["white", "black", "random"].includes(b.color) ? b.color : "random";
     const mode = b.mode === undefined || b.mode === null || b.mode === "" ? "quick" : b.mode;
+    const friendly = b.friendly === true;
     if (mode !== "quick" && mode !== "standard") return res.status(400).json({ error: "Pick a valid game mode.", code: "bad_mode" });
     let open = 0;
     for (const l of links.values()) if (l.hostUid === req.uid && ["open", "playing"].includes(linkStatus(l))) open++;
     if (open >= MAX_OPEN_LINKS) return res.status(400).json({ error: "You already have " + MAX_OPEN_LINKS + " active multiplayer links. End one first." });
     const token = crypto.randomBytes(9).toString("base64url");
     const now = Date.now();
-    const link = { token, hostUid: req.uid, color, mode, createdAt: now, expiresAt: now + LINK_LIFETIME_MS, status: "open", guestUid: null, gameId: null, endedAt: null, result: null };
+    const link = { token, hostUid: req.uid, color, mode, friendly, createdAt: now, expiresAt: now + LINK_LIFETIME_MS, status: "open", guestUid: null, gameId: null, endedAt: null, result: null };
     links.set(token, link);
     res.set("Cache-Control", "no-store").json({ link: linkView(link) });
   });
@@ -412,7 +413,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     if (status === "playing" && link.guestUid === req.uid) return res.set("Cache-Control", "no-store").json({ ok: true, alreadyJoined: true });
     if (status !== "open") return res.status(409).json({ error: "This game link is no longer available.", code: status });
     try {
-      const gameId = hub.startDirect(link.hostUid, req.uid, { color: link.color, mode: link.mode });
+      const gameId = hub.startDirect(link.hostUid, req.uid, { color: link.color, mode: link.mode, friendly: link.friendly === true });
       link.guestUid = req.uid;
       link.gameId = gameId;
       link.status = "playing";
@@ -430,7 +431,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     const status = linkStatus(l);
     const me = readGuest(req);
     const you = !!((me && l.guestUid === me.uid) || (req.uid && l.guestUid === req.uid));
-    const out = { status, expiresAt: l.expiresAt, you, mode: l.mode || "quick" };
+    const out = { status, expiresAt: l.expiresAt, you, mode: l.mode || "quick", friendly: l.friendly === true };
     if (status === "finished") out.result = l.result;
     if (status === "open" || (status === "playing" && you)) {
       try {
@@ -476,7 +477,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     const l = links.get(guest.token);
     if (!l || l.guestUid !== guest.uid || l.status === "ended") return;
     if (hub.gameIdOf(guest.uid)) return;
-    l.gameId = hub.startDirect(l.hostUid, guest.uid, { color: l.color, mode: l.mode });
+    l.gameId = hub.startDirect(l.hostUid, guest.uid, { color: l.color, mode: l.mode, friendly: l.friendly === true });
   }
 
   router.get("/api/chess/guest/stream", guestIpLimiter, requireGuest, (req, res) => {

@@ -282,6 +282,17 @@
 .cx-switch.on{background:linear-gradient(90deg,var(--accent),var(--accent2,#7c5cff));border-color:transparent}
 .cx-switch.on i{transform:translateX(19px)}
 .cx-switch.cx-busy i{opacity:0}
+.cx-friendly-setting{display:flex;align-items:center;gap:7px;position:relative;margin-top:10px;text-align:left}
+.cx-friendly-label{font-size:.8rem;font-weight:700;color:var(--text)}
+.cx-friendly-help{position:relative;z-index:2}
+.cx-friendly-help summary{list-style:none;display:flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(7,13,20,.78);color:#cbd5e1;font-size:.68rem;font-weight:800;cursor:pointer}
+.cx-friendly-help summary::-webkit-details-marker{display:none}
+.cx-friendly-help[open] .cx-friendly-popover{position:absolute;left:0;top:calc(100% + 8px);z-index:120;width:min(280px,calc(100vw - 80px));padding:11px 12px;border:1px solid var(--border-strong);border-radius:12px;background:rgba(11,17,28,.96);box-shadow:0 14px 34px rgba(0,0,0,.4);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);animation:cxToastIn .18s var(--ease)}
+.cx-friendly-popover p{margin:0;color:var(--muted);font-size:.72rem;line-height:1.5}
+.cx-match-badge{display:inline-flex;align-items:center;align-self:flex-start;width:max-content;max-width:100%;margin:0 0 7px;padding:4px 7px;border:1px solid var(--border);border-radius:999px;background:rgba(255,255,255,.045);color:var(--muted);font-size:.59rem;font-weight:800;letter-spacing:.075em;line-height:1.2;white-space:nowrap}
+.cx-match-badge.friendly{border-color:rgba(0,224,255,.24);background:rgba(0,224,255,.08);color:var(--accent)}
+:root[data-theme="light"] .cx-friendly-help summary{background:rgba(20,28,40,.86);color:#fff}
+:root[data-theme="light"] .cx-friendly-help[open] .cx-friendly-popover{background:rgba(255,255,255,.97);box-shadow:0 14px 34px rgba(20,20,28,.16)}
 .cx-stepper{display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-weight:700}
 .cx-step{width:32px;height:32px;border-radius:50%;border:1px solid var(--border-strong);background:var(--cx-glass);color:var(--text);font-size:1.1rem;font-weight:700;cursor:pointer;position:relative;padding:0}
 .cx-pinrow{display:flex;gap:8px;align-items:center;margin:10px 0 2px}

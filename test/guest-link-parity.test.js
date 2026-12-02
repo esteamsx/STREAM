@@ -146,3 +146,26 @@ for (const game of [
     });
   }
 }
+
+test("Chess Friendly is independent of timing mode and visibly marked before and during matches", () => {
+  const source = read("../public/chess/chess-page.js");
+  const route = read("../routes/chess.js");
+  const hub = read("../services/chess-mp.js");
+  const stats = read("../services/player-stats.js");
+  const fairplay = read("../services/chess-fairplay.js");
+  const admin = read("../views/admin.js");
+  assert.match(source, /function friendlyChoice\(current, set\)/);
+  assert.match(source, /Friendly games do not affect either player's rating\. Wins, losses and draws will not increase or decrease either player's rating\./);
+  assert.match(source, /FRIENDLY · UNRATED/);
+  assert.match(source, /friendlyChoice\(\(\) => friendly/);
+  assert.match(source, /mode,\s*friendly\s*\}\);/);
+  assert.match(source, /matchBadge\(r\.friendly\)/);
+  assert.match(source, /infoBox\.prepend\(matchBadge\(g\.friendly === true/);
+  assert.match(route, /friendly: b\.friendly === true/);
+  assert.match(route, /friendly: link\.friendly === true/);
+  assert.match(hub, /friendly: game\.friendly === true/);
+  assert.match(stats, /if \(result\.friendly === true\) return \{ skipped: "friendly" \}/);
+  assert.match(fairplay, /friendly: game\.friendly === true/);
+  assert.match(fairplay, /result\.data\.friendly === true/);
+  assert.match(admin, /g\.friendly \? 'FRIENDLY · UNRATED' : 'RATED'/);
+});

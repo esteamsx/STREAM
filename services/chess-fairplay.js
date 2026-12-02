@@ -37,10 +37,10 @@ export async function analyzeAndSaveChessGame(game) {
   if (!process.env.FIREBASE_SERVICE_ACCOUNT_KEY || !game?.id || game.status !== "over") return null;
   const db = await getDb();
   const moves = (game.moves || []).map((m) => m.uci);
-  if (!moves.length) return null;
+  if (!moves.length && game.friendly !== true) return null;
   const activitySnap = await db.collection(ACTIVITY).where("gameId", "==", String(game.id)).get().catch(() => null);
   const activities = activitySnap ? activitySnap.docs.map((d) => d.data()) : [];
-  const record = { gameId: String(game.id), playerUids: [], players: {}, moves: (game.moves || []).map((m) => ({ uci: m.uci, san: m.san, color: m.color || null, fen: m.fen || null, at: Number(m.at) || null, thinkMs: Number(m.thinkMs) || 0, clockMs: Number(m.clockMs) || 0 })), gameMode: game.gameMode || "quick", result: game.result || null, createdAt: Number(game.createdAt) || Date.now(), endedAt: Number(game.endedAt) || Date.now(), expiresAt: Date.now() + RETENTION_MS, reviewed: false, decision: null };
+  const record = { gameId: String(game.id), playerUids: [], players: {}, moves: (game.moves || []).map((m) => ({ uci: m.uci, san: m.san, color: m.color || null, fen: m.fen || null, at: Number(m.at) || null, thinkMs: Number(m.thinkMs) || 0, clockMs: Number(m.clockMs) || 0 })), gameMode: game.gameMode || "quick", friendly: game.friendly === true, result: game.result || null, createdAt: Number(game.createdAt) || Date.now(), endedAt: Number(game.endedAt) || Date.now(), expiresAt: Date.now() + RETENTION_MS, reviewed: false, decision: null };
   for (const color of ["w", "b"]) {
     const uid = String(game.players?.[color] || "");
     if (!uid || uid.startsWith("guest_")) continue;
@@ -94,7 +94,7 @@ export async function decideChessFairPlay(gameId, action, adminUid, { playerStat
     tx.set(ref, { ...data, reviewed: true, reviewedAt: Date.now(), reviewedBy: String(adminUid || "").slice(0, 128), decision: next }, { merge: true });
     return { ok: true, data: { ...data, decision: next } };
   }).then(async (result) => {
-    if (!result.ok || !playerStats) return result;
+    if (!result.ok || !playerStats || result.data.friendly === true) return result;
     const game = { id: result.data.gameId, players: Object.fromEntries(Object.entries(result.data.players || {}).map(([uid, p]) => [p.color, uid])), result: result.data.result, moves: result.data.moves };
     const original = outcomesFromChess(game);
     const suspect = Object.values(result.data.players || {}).filter((p) => p && p.classification !== "NORMAL").sort((a, b) => Number(b.score || 0) - Number(a.score || 0))[0];

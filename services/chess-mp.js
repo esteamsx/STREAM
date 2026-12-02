@@ -191,6 +191,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       moves: game.moves.map((m) => ({ san: m.san, uci: m.uci })),
       clocks: clocksNow(game), paused: !!game.paused, endsAt: game.endsAt, moveMs: isStandard(game) ? null : MOVE_MS,
       gameMode: modeOf(game),
+      friendly: game.friendly === true,
       minutes: game.minutes,
       opponent: opp ? publicProfile(opp.profile) : game.profiles[oppUid],
       opponentOnline: isOnline(oppUid),
@@ -229,8 +230,8 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
   function challengesOf(uid) {
     const incoming = [], outgoing = [];
     for (const ch of challenges.values()) {
-      if (ch.to === uid) incoming.push({ id: ch.id, from: publicProfile(users.get(ch.from).profile), color: ch.color, minutes: ch.minutes, mode: ch.mode || "quick", expiresAt: ch.expiresAt });
-      if (ch.from === uid) outgoing.push({ id: ch.id, to: publicProfile(users.get(ch.to).profile), color: ch.color, minutes: ch.minutes, mode: ch.mode || "quick", expiresAt: ch.expiresAt });
+      if (ch.to === uid) incoming.push({ id: ch.id, from: publicProfile(users.get(ch.from).profile), color: ch.color, minutes: ch.minutes, mode: ch.mode || "quick", friendly: ch.friendly === true, expiresAt: ch.expiresAt });
+      if (ch.from === uid) outgoing.push({ id: ch.id, to: publicProfile(users.get(ch.to).profile), color: ch.color, minutes: ch.minutes, mode: ch.mode || "quick", friendly: ch.friendly === true, expiresAt: ch.expiresAt });
     }
     return { incoming, outgoing };
   }
@@ -318,7 +319,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     return list.map((p) => ({ ...p, status: presenceOf(p.uid) }));
   }
 
-  function challenge(fromUid, { toUid, color = "random", minutes = 10, mode } = {}) {
+  function challenge(fromUid, { toUid, color = "random", minutes = 10, mode, friendly = false } = {}) {
     if (!isOnline(fromUid)) throw err("not_connected");
     mode = parseMode(mode);
     toUid = String(toUid || "");
@@ -341,12 +342,12 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     if (incoming >= MAX_INCOMING) throw err("too_many_in");
     if ((cooldowns.get(`${fromUid}>${toUid}`) || 0) > now()) throw err("cooldown");
 
-    const ch = { id: randomHex(8), from: fromUid, to: toUid, color, minutes: Number(minutes), mode, createdAt: now(), expiresAt: now() + CHALLENGE_TTL_MS };
+    const ch = { id: randomHex(8), from: fromUid, to: toUid, color, minutes: Number(minutes), mode, friendly: friendly === true, createdAt: now(), expiresAt: now() + CHALLENGE_TTL_MS };
     challenges.set(ch.id, ch);
     from.lastChallengeAt = now();
     const to = users.get(toUid);
-    emit(toUid, "challenge", { id: ch.id, from: publicProfile(from.profile), color, minutes: ch.minutes, mode, expiresAt: ch.expiresAt });
-    emit(fromUid, "challenge_sent", { id: ch.id, to: publicProfile(to.profile), color, minutes: ch.minutes, mode, expiresAt: ch.expiresAt });
+    emit(toUid, "challenge", { id: ch.id, from: publicProfile(from.profile), color, minutes: ch.minutes, mode, friendly: ch.friendly, expiresAt: ch.expiresAt });
+    emit(fromUid, "challenge_sent", { id: ch.id, to: publicProfile(to.profile), color, minutes: ch.minutes, mode, friendly: ch.friendly, expiresAt: ch.expiresAt });
     return { id: ch.id };
   }
 
@@ -371,7 +372,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       throw err("unavailable");
     }
     const fromIsWhite = ch.color === "white" ? true : ch.color === "black" ? false : randomBit() === 0;
-    const game = createGame(ch.from, ch.to, fromIsWhite, ch.minutes, ch.mode);
+    const game = createGame(ch.from, ch.to, fromIsWhite, ch.minutes, ch.mode, ch.friendly);
     challenges.delete(ch.id);
     emit(ch.from, "challenge_update", { id: ch.id, status: "accepted" });
     emit(ch.to, "challenge_update", { id: ch.id, status: "accepted" });
@@ -389,7 +390,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     }
   }
 
-  function createGame(fromUid, toUid, fromIsWhite, minutes, gameMode) {
+  function createGame(fromUid, toUid, fromIsWhite, minutes, gameMode, friendly = false) {
     if (games.size >= MAX_GAMES) throw err("server_full");
     const std = gameMode === "standard";
     const players = fromIsWhite ? { w: fromUid, b: toUid } : { w: toUid, b: fromUid };
@@ -400,6 +401,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       profiles: { [fromUid]: users.get(fromUid).profile, [toUid]: users.get(toUid).profile },
       chess: new Chess(),
       gameMode: std ? "standard" : "quick",
+      friendly: friendly === true,
       minutes: std ? 10 : 30,
       clocks: std ? { w: STANDARD_CLOCK_MS, b: STANDARD_CLOCK_MS } : { w: MOVE_MS, b: MOVE_MS },
       turnStartedAt: now(),
@@ -430,14 +432,14 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     emit(game.players.b, "game_start", gameView(game, game.players.b, true));
   }
 
-  function startDirect(hostUid, guestUid, { color = "random", minutes = 10, mode } = {}) {
+  function startDirect(hostUid, guestUid, { color = "random", minutes = 10, mode, friendly = false } = {}) {
     mode = parseMode(mode);
     if (!isOnline(hostUid)) throw err("host_offline");
     if (!isOnline(guestUid)) throw err("not_connected");
     if (isBusy(hostUid)) throw err("host_busy");
     if (isBusy(guestUid)) throw err("busy");
     const hostIsWhite = color === "white" ? true : color === "black" ? false : randomBit() === 0;
-    const game = createGame(hostUid, guestUid, hostIsWhite, 0, mode);
+    const game = createGame(hostUid, guestUid, hostIsWhite, 0, mode, friendly);
     cancelAllChallengesOf(hostUid, "cancelled");
     startGameFor(game);
     return game.id;
@@ -619,7 +621,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       fen: game.chess.fen(), turn: game.chess.turnColor(),
       moves: game.moves.map((m) => ({ san: m.san, uci: m.uci })),
       clocks: clocksNow(game), paused: !!game.paused, minutes: game.minutes, endsAt: game.endsAt, moveMs: isStandard(game) ? null : MOVE_MS,
-      gameMode: modeOf(game),
+      gameMode: modeOf(game), friendly: game.friendly === true,
       players: { w: profileOf(game, game.players.w), b: profileOf(game, game.players.b) },
       status: game.status, result: game.result, check: game.chess.isCheck(), serverTime: now(),
       room: { count: game.spectators.size, max: game.room.max },

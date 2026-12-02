@@ -23,6 +23,19 @@ test("a finished game updates games, wins, losses and the rating for both player
   assert.ok(a.rating > 5 && b.rating < 5);
 });
 
+test("friendly Chess results are not counted in competitive stats or ratings", async () => {
+  const { stats } = make();
+  await stats.recordResult(duel("rated-before-friendly", "A", "B", "win"));
+  const beforeA = await stats.getStats("A", "chess");
+  const beforeB = await stats.getStats("B", "chess");
+  for (const [i, outcome] of ["win", "loss", "draw"].entries()) {
+    const result = await stats.recordResult(duel("friendly-" + i, "A", "B", outcome, { friendly: true }));
+    assert.equal(result.skipped, "friendly");
+  }
+  assert.deepEqual(await stats.getStats("A", "chess"), beforeA);
+  assert.deepEqual(await stats.getStats("B", "chess"), beforeB);
+});
+
 test("three rated wins against the same equally rated account raise a 5.0 rating to 5.6", async () => {
   const { stats, clock } = make();
   for (let i = 1; i <= 3; i++) {
@@ -194,6 +207,8 @@ test("results are read straight from the finished game objects", () => {
   const chess = outcomesFromChess({ id: "c1", players: { w: "A", b: "B" }, moves: new Array(40).fill({}), result: { winner: "b", reason: "checkmate" } });
   assert.deepEqual(chess.players, [{ uid: "A", outcome: "loss" }, { uid: "B", outcome: "win" }]);
   assert.equal(chess.length, 40);
+  assert.equal(chess.friendly, false);
+  assert.equal(outcomesFromChess({ id: "c2", players: { w: "A", b: "B" }, moves: [], friendly: true, result: { winner: null, reason: "agreement" } }).friendly, true);
   const seats = outcomesFromSeats("whot", { id: "w1", seq: 9, players: [{ uid: "A", seat: 0 }, { uid: "B", seat: 1 }, { uid: "C", seat: 2 }], result: { winner: 1, reason: "empty" } });
   assert.deepEqual(seats.players.map((p) => p.outcome), ["loss", "win", "loss"]);
   const drawn = outcomesFromSeats("ttt", { id: "t1", seq: 9, players: [{ uid: "A", seat: 0 }, { uid: "B", seat: 1 }], result: { winner: null, reason: "draw" } });

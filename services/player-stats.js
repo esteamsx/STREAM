@@ -53,6 +53,7 @@ export function outcomesFromChess(game) {
     gameId: game.id,
     reason: game.result ? game.result.reason : null,
     length: game.moves ? game.moves.length : 0,
+    friendly: game.friendly === true,
     players: [{ uid: game.players.w, outcome: outcome("w") }, { uid: game.players.b, outcome: outcome("b") }],
   };
 }
@@ -128,6 +129,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     const players = (result.players || []).filter((p) => p && p.uid);
     if (players.length < 2) return { skipped: "few_players" };
     if (new Set(players.map((p) => p.uid)).size !== players.length) return { skipped: "same_player" };
+    if (result.friendly === true) return { skipped: "friendly" };
     if (classifyEnding(kind, result.reason, result.length) === "aborted") return { skipped: "aborted" };
     const t = now();
     return db.runTransaction(async (tx) => {
