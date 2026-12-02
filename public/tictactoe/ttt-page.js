@@ -6,10 +6,11 @@ import { attachPlayerCard, claimGuestIfRequested } from "/player-card.js";
 import { requestStreakGift } from "/game-streak-gift.js";
 
 const BASE = "/api/tictactoe";
-const STREAM = "/api/chess/stream";
 const GUEST_MATCH = /^\/tictactoe\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : "";
-const GAME_API = () => GUEST_TOKEN ? BASE + "/guest" : BASE;
+const ACCOUNT_INVITE = !!(GUEST_TOKEN && new URLSearchParams(location.search).get("account") === "1");
+const STREAM = GUEST_TOKEN && !ACCOUNT_INVITE ? BASE + "/guest/stream?invite=" + encodeURIComponent(GUEST_TOKEN) : "/api/chess/stream";
+const GAME_API = () => GUEST_TOKEN && !ACCOUNT_INVITE ? BASE + "/guest" : BASE;
 const SAVE_KEY = "tx_savedgame";
 const MARK_HEX = { X: "#00E0FF", O: "#FF3B5C" };
 const BOT_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#04141a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M32 10v7"/><circle cx="32" cy="8" r="2.4"/><rect x="12" y="17" width="40" height="32" rx="9"/><circle cx="24" cy="31" r="3.4"/><circle cx="40" cy="31" r="3.4"/><path d="M24 41h16"/><path d="M6 31v8M58 31v8"/></svg>');
@@ -57,7 +58,7 @@ const state = {
   tab: "computer",
   me: null, conn: "connecting", resuming: false,
   players: [], incoming: [], outgoing: [], table: null, search: "", offset: 0, loadingPlayers: false,
-  game: null, watchCode: "", watchNeedsPin: false, links: [], guest: { info: null, name: "", joined: false }, guestWait: "",
+  game: null, watchCode: "", watchNeedsPin: false, links: [], guest: { info: null, name: "", joined: false, choice: null, joiningAccount: false, accountJoinStarted: false }, guestWait: "",
 };
 const serverNow = () => Date.now() + state.offset;
 
@@ -1100,7 +1101,7 @@ function connect() {
   es = new EventSource(GUEST_TOKEN ? BASE + "/guest/stream?invite=" + encodeURIComponent(GUEST_TOKEN) : STREAM);
   const on = (name, fn) => es.addEventListener(name, (e) => { let d = null; try { d = JSON.parse(e.data); } catch { return; } fn(d); });
   on("ping", () => {});
-  on("hello", (d) => { retries = 0; state.me = d.me || state.me; state.resuming = false; applyTheme(); setConn("online"); if (state.game) { paintPlayers(); if (state.game.mode === "online") startVoiceFor(state.game); } });
+  on("hello", (d) => { retries = 0; state.me = d.me || state.me; state.resuming = false; applyTheme(); setConn("online"); if (state.game) { paintPlayers(); if (state.game.mode === "online") startVoiceFor(state.game); } if (GUEST_TOKEN && ACCOUNT_INVITE && !state.guest.accountJoinStarted) joinAccountInvite(); });
   on("ttt_hello", (d) => {
     state.offset = (d.serverTime || Date.now()) - Date.now();
     state.incoming = d.incoming || [];
@@ -1273,13 +1274,15 @@ function renderGuest() {
     return;
   }
   const input = h("input", { class: "cx-field", id: "cxGuestName", type: "text", maxlength: "20", placeholder: "Your name", autocomplete: "off", value: keepName || "" });
-  card([
-    hostLine,
-    h("h2", { text: (host.name || host.username || "Someone") + " invited you to play Tic-Tac-Toe" }),
-    h("p", { class: "cx-hint", style: "margin-top:8px", text: "No account needed. Pick a name and join." }),
-    input,
-    h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"]),
-  ]);
+  if (ACCOUNT_INVITE && state.guest.joiningAccount) { card([hostLine, h("h2", { text: "Joining as your account" }), h("p", { class: "cx-hint", text: "Connecting to your Tic-Tac-Toe account…" })]); return; }
+  const choose = (choice) => { state.guest.choice = choice; renderGuest(); };
+  const kids = [hostLine, h("h2", { text: (host.name || host.username || "Someone") + " invited you to play Tic-Tac-Toe" }), h("p", { class: "cx-hint", style: "margin-top:8px", text: "Choose how you want to join." })];
+  if (!state.guest.choice) kids.push(
+    h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]),
+    h("a", { class: "cx-google-link", id: "cxContinueGoogle", href: "/login?next=" + encodeURIComponent("/tictactoe/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1") }, ["Continue with Google"]),
+  );
+  else kids.push(input, h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"]));
+  card(kids);
 }
 async function joinGuest(btn, input) {
   const name = input.value.trim();
@@ -1295,8 +1298,23 @@ async function joinGuest(btn, input) {
     if (["ended", "playing", "expired"].includes(e.code)) refreshGuestInfo();
   }
 }
+async function joinAccountInvite() {
+  state.guest.accountJoinStarted = true;
+  try {
+    await api("/api/tictactoe/guest/account/join/" + encodeURIComponent(GUEST_TOKEN), {});
+    state.guest.joined = true;
+    state.guest.joiningAccount = false;
+    renderGuest();
+  } catch (e) {
+    state.guest.joiningAccount = false;
+    state.guest.accountJoinStarted = false;
+    toast(e.message);
+    if (["ended", "playing", "expired"].includes(e.code)) refreshGuestInfo();
+    else renderGuest();
+  }
+}
 async function initGuest() {
-  if (await claimGuestIfRequested({ base: GAME_API(), query: "?invite=" + encodeURIComponent(GUEST_TOKEN) })) return;
+  if (!ACCOUNT_INVITE && await claimGuestIfRequested({ base: GAME_API(), query: "?invite=" + encodeURIComponent(GUEST_TOKEN) })) return;
   $("cxMenu").hidden = true;
   const back = $("cxBack");
   if (back) back.setAttribute("href", "/tictactoe");
@@ -1304,11 +1322,9 @@ async function initGuest() {
   if (cog) cog.style.display = "none";
   renderGuest();
   await refreshGuestInfo();
-  if (state.guest.info && state.guest.info.you && state.guest.info.status === "playing") {
-    state.guest.joined = true;
-    retries = 0;
-    connect();
-  }
+  if (ACCOUNT_INVITE && state.guest.info.status === "open") { state.guest.joiningAccount = true; state.guest.joined = true; retries = 0; connect(); }
+  else if (ACCOUNT_INVITE && state.guest.info.status === "playing" && state.guest.info.you) { state.guest.joined = true; retries = 0; connect(); }
+  else if (!ACCOUNT_INVITE && state.guest.info && state.guest.info.you && state.guest.info.status === "playing") { state.guest.joined = true; retries = 0; connect(); }
   renderGuest();
 }
 

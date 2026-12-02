@@ -110,6 +110,11 @@ for (const game of [
     assert.ok(source.includes(game.heading));
     assert.match(source, /id: "cxGuestName"[\s\S]*placeholder: "Your name"/);
     assert.match(source, new RegExp(`id: "${game.joinId}"[\\s\\S]*\\["Join game"\\]`));
+    assert.match(source, /id: "cxPlayAsGuest"[\s\S]*\["Play as Guest"\]/);
+    assert.match(source, /id: "cxContinueGoogle"[\s\S]*Continue with Google/);
+    assert.ok(source.includes(`/${game.slug}/guest/` + `?account=1`) || source.includes(`/${game.slug}/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1`));
+    assert.ok(source.includes(`/api/${game.slug}/guest/account/join/`));
+    assert.match(read(`../routes/${game.slug}.js`), new RegExp(`/api/${game.slug}/guest/account/join/:token`));
     if (game.photoAssertion) assert.match(source, game.photoAssertion);
     else {
       assert.match(source, /function photoSrc\(url\)/);

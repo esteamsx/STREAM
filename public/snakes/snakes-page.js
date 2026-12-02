@@ -7,8 +7,9 @@ import { requestStreakGift } from "/game-streak-gift.js";
 
 const GUEST_MATCH = /^\/snakes\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : null;
-const BASE = GUEST_TOKEN ? "/api/snakes/guest" : "/api/snakes";
-const STREAM = GUEST_TOKEN ? "/api/snakes/guest/stream" : "/api/chess/stream";
+const ACCOUNT_INVITE = !!(GUEST_TOKEN && new URLSearchParams(location.search).get("account") === "1");
+const BASE = GUEST_TOKEN && !ACCOUNT_INVITE ? "/api/snakes/guest" : "/api/snakes";
+const STREAM = GUEST_TOKEN && !ACCOUNT_INVITE ? "/api/snakes/guest/stream" : "/api/chess/stream";
 const SAVE_KEY = "sx_savedgame";
 const SEAT_HEX = { red: "#FF3B5C", green: "#12C48B", yellow: "#FFC93C", blue: "#3B82FF" };
 const SNAKE_COLORS = ["#FF3B5C", "#12C48B", "#B070FF", "#FFC93C", "#3B82FF"];
@@ -56,7 +57,7 @@ const state = {
   me: null, conn: "connecting", resuming: false,
   players: [], incoming: [], outgoing: [], table: null, search: "", offset: 0, loadingPlayers: false,
   game: null, links: null, watchCode: "", watchNeedsPin: false,
-  guest: GUEST_TOKEN ? { token: GUEST_TOKEN, info: null, name: store("guestname", ""), joined: false } : null,
+  guest: GUEST_TOKEN ? { token: GUEST_TOKEN, info: null, name: store("guestname", ""), joined: false, choice: null, joiningAccount: false, accountJoinStarted: false } : null,
   guestWait: null,
 };
 const serverNow = () => Date.now() + state.offset;
@@ -1054,7 +1055,7 @@ function connect() {
   const on = (name, fn) => es.addEventListener(name, (e) => { let d = null; try { d = JSON.parse(e.data); } catch { return; } fn(d); });
   on("ping", () => {});
   on("snakes_guest_wait", (d) => { state.guestWait = d.message || "Waiting for the host."; renderGuest(); });
-  on("hello", (d) => { retries = 0; state.me = d.me || state.me; state.resuming = false; applyTheme(); setConn("online"); if (state.game) { paintPlayers(); if (state.game.mode === "online") startVoiceFor(state.game); } if (!GUEST_TOKEN && state.tab === "online") { loadPlayers(); loadLinks(); } });
+  on("hello", (d) => { retries = 0; state.me = d.me || state.me; state.resuming = false; applyTheme(); setConn("online"); if (state.game) { paintPlayers(); if (state.game.mode === "online") startVoiceFor(state.game); } if (!GUEST_TOKEN && state.tab === "online") { loadPlayers(); loadLinks(); } if (GUEST_TOKEN && ACCOUNT_INVITE && !state.guest.accountJoinStarted) joinAccountInvite(); });
   on("snakes_hello", (d) => {
     state.offset = (d.serverTime || Date.now()) - Date.now();
     state.incoming = d.incoming || [];
@@ -1452,8 +1453,15 @@ function renderGuest() {
     return;
   }
   const input = h("input", { class: "cx-field", id: "cxGuestName", type: "text", maxlength: "20", placeholder: "Your name", autocomplete: "off", value: keepName || "" });
-  card([hostLine, h("h2", { text: (host.name || host.username || "Someone") + " invited you to play Snakes and Ladders" }), h("p", { class: "cx-hint", style: "margin-top:8px", text: "No account needed. Pick a name and join." }), input,
-    h("button", { type: "button", class: "cx-btn", id: "sxGuestJoin", onclick: (e) => joinSnakesGuest(e.currentTarget, input) }, ["Join game"])]);
+  if (ACCOUNT_INVITE && state.guest.joiningAccount) { card([hostLine, h("h2", { text: "Joining as your account" }), h("p", { class: "cx-hint", text: "Connecting to your Snakes and Ladders account…" })]); return; }
+  const choose = (choice) => { state.guest.choice = choice; renderGuest(); };
+  const kids = [hostLine, h("h2", { text: (host.name || host.username || "Someone") + " invited you to play Snakes and Ladders" }), h("p", { class: "cx-hint", style: "margin-top:8px", text: "Choose how you want to join." })];
+  if (!state.guest.choice) kids.push(
+    h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]),
+    h("a", { class: "cx-google-link", id: "cxContinueGoogle", href: "/login?next=" + encodeURIComponent("/snakes/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1") }, ["Continue with Google"]),
+  );
+  else kids.push(input, h("button", { type: "button", class: "cx-btn", id: "sxGuestJoin", onclick: (e) => joinSnakesGuest(e.currentTarget, input) }, ["Join game"]));
+  card(kids);
 }
 async function joinSnakesGuest(btn, input) {
   const name = input.value.trim();
@@ -1469,14 +1477,31 @@ async function joinSnakesGuest(btn, input) {
     if (["ended", "playing", "expired"].includes(e.code)) refreshGuestInfo();
   }
 }
+async function joinAccountInvite() {
+  state.guest.accountJoinStarted = true;
+  try {
+    await api("/api/snakes/guest/account/join/" + encodeURIComponent(GUEST_TOKEN), {});
+    state.guest.joined = true;
+    state.guest.joiningAccount = false;
+    renderGuest();
+  } catch (e) {
+    state.guest.joiningAccount = false;
+    state.guest.accountJoinStarted = false;
+    toast(e.message);
+    if (["ended", "playing", "expired"].includes(e.code)) refreshGuestInfo();
+    else renderGuest();
+  }
+}
 async function initGuest() {
-  if (await claimGuestIfRequested({ base: BASE })) return;
+  if (!ACCOUNT_INVITE && await claimGuestIfRequested({ base: BASE })) return;
   $("cxMenu").hidden = true;
   const back = $("cxBack"); if (back) back.setAttribute("href", "/snakes");
   const cog = $("cxCog"); if (cog) cog.style.display = "none";
   renderGuest();
   await refreshGuestInfo();
-  if (state.guest.info.you && state.guest.info.status === "playing") { state.guest.joined = true; retries = 0; connect(); }
+  if (ACCOUNT_INVITE && state.guest.info.status === "open") { state.guest.joiningAccount = true; state.guest.joined = true; retries = 0; connect(); }
+  else if (ACCOUNT_INVITE && state.guest.info.status === "playing" && state.guest.info.you) { state.guest.joined = true; retries = 0; connect(); }
+  else if (!ACCOUNT_INVITE && state.guest.info && state.guest.info.you && state.guest.info.status === "playing") { state.guest.joined = true; retries = 0; connect(); }
 }
 
 /* ------------------------------------------------------------------ start up */

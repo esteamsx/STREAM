@@ -306,6 +306,28 @@ test("chess: an authenticated invite joins under the account UID and records res
   await w.persistence.shutdown();
 });
 
+for (const kind of ["whot", "snakes", "ttt"]) {
+  test(kind + ": an authenticated invitation joins the account and cannot be claimed twice", async () => {
+    const fake = createFakeFirestore();
+    const w = await boot(kind, fake);
+    w.connectUser("HOST");
+    w.connectUser("ACCOUNT");
+    const cfg = w.cfg;
+    const created = await w.call("POST", guestRoute(cfg, "/links"), { uid: "HOST", body: {} });
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+    const token = (created.body.link || created.body).token;
+    const joined = await w.call("POST", guestRoute(cfg, "/account/join/:token"), { uid: "ACCOUNT", params: { token } });
+    assert.equal(joined.status, 200, JSON.stringify(joined.body));
+    assert.ok(w.events.get("ACCOUNT").some(([event]) => event === cfg.startEvent), "authenticated invitee is seated in the game");
+    const info = await w.call("GET", guestRoute(cfg, "/info/:token"), { uid: "ACCOUNT", params: { token } });
+    assert.equal(info.body.status, "playing");
+    assert.equal(info.body.you, true, "the account invitee is recognized by the invitation page");
+    const repeated = await w.call("POST", guestRoute(cfg, "/account/join/:token"), { uid: "ACCOUNT", params: { token } });
+    assert.equal(repeated.status, 200);
+    assert.equal(repeated.body.alreadyJoined, true);
+    await w.persistence.shutdown();
+  });
+}
 test("chess: account invite join rejects the host and only allows the invited seat", async () => {
   const fake = createFakeFirestore();
   const w = await boot("chess", fake);

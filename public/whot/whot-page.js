@@ -10,8 +10,9 @@ import { requestStreakGift } from "/game-streak-gift.js";
 
 const GUEST_MATCH = /^\/whot\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : "";
-const BASE = GUEST_TOKEN ? "/api/whot/guest" : "/api/whot";
-const STREAM = GUEST_TOKEN ? "/api/whot/guest/stream" : "/api/chess/stream";
+const ACCOUNT_INVITE = !!(GUEST_TOKEN && new URLSearchParams(location.search).get("account") === "1");
+const BASE = GUEST_TOKEN && !ACCOUNT_INVITE ? "/api/whot/guest" : "/api/whot";
+const STREAM = GUEST_TOKEN && !ACCOUNT_INVITE ? "/api/whot/guest/stream" : "/api/chess/stream";
 const SAVE_KEY = "wx_savedgame";
 const SEAT_HEX = { red: "#FF3B5C", green: "#12C48B", yellow: "#FFC93C", blue: "#3B82FF" };
 const SHAPE_COLOR = { circle: "#FF3B5C", triangle: "#12C48B", cross: "#3B82FF", square: "#E8A100", star: "#9B5CFF" };
@@ -1173,7 +1174,7 @@ function connect() {
   es = new EventSource(STREAM);
   const on = (name, fn) => es.addEventListener(name, (e) => { let d = null; try { d = JSON.parse(e.data); } catch { return; } fn(d); });
   on("ping", () => {});
-  on("hello", (d) => { retries = 0; state.me = d.me || state.me; state.resuming = false; applyTheme(); setConn("online"); if (state.game) { paintPlayers(); if (state.game.mode === "online") startVoiceFor(state.game); } });
+  on("hello", (d) => { retries = 0; state.me = d.me || state.me; state.resuming = false; applyTheme(); setConn("online"); if (state.game) { paintPlayers(); if (state.game.mode === "online") startVoiceFor(state.game); } if (GUEST_TOKEN && ACCOUNT_INVITE && !state.guest.accountJoinStarted) joinAccountInvite(); });
   on("whot_guest_wait", (d) => { state.guestWait = d.message; renderGuest(); });
   on("whot_hello", (d) => {
     state.offset = (d.serverTime || Date.now()) - Date.now();
@@ -1453,7 +1454,15 @@ function renderGuest() {
     return;
   }
   const input = h("input", { class: "cx-field", id: "cxGuestName", type: "text", maxlength: "20", placeholder: "Your name", autocomplete: "off", value: keepName || "" });
-  card([hostLine, h("h2", { text: (host.name || host.username || "Someone") + " invited you to play Whot" }), h("p", { class: "cx-hint", style: "margin-top:8px", text: "No account needed. Pick a name and join." }), input, h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"])]);
+  if (ACCOUNT_INVITE && state.guest.joiningAccount) { card([hostLine, h("h2", { text: "Joining as your account" }), h("p", { class: "cx-hint", text: "Connecting to your Whot account…" })]); return; }
+  const choose = (choice) => { state.guest.choice = choice; renderGuest(); };
+  const kids = [hostLine, h("h2", { text: (host.name || host.username || "Someone") + " invited you to play Whot" }), h("p", { class: "cx-hint", style: "margin-top:8px", text: "Choose how you want to join." })];
+  if (!state.guest.choice) kids.push(
+    h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]),
+    h("a", { class: "cx-google-link", id: "cxContinueGoogle", href: "/login?next=" + encodeURIComponent("/whot/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1") }, ["Continue with Google"]),
+  );
+  else kids.push(input, h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"]));
+  card(kids);
 }
 async function joinGuest(btn, input) {
   const name = input.value.trim();
@@ -1465,15 +1474,32 @@ async function joinGuest(btn, input) {
     renderGuest(); retries = 0; connect();
   } catch (e) { busy(btn, false); toast(e.message); if (e.code === "ended" || e.code === "playing" || e.code === "expired") refreshGuestInfo(); }
 }
+async function joinAccountInvite() {
+  state.guest.accountJoinStarted = true;
+  try {
+    await api("/api/whot/guest/account/join/" + encodeURIComponent(GUEST_TOKEN), {});
+    state.guest.joined = true;
+    state.guest.joiningAccount = false;
+    renderGuest();
+  } catch (e) {
+    state.guest.joiningAccount = false;
+    state.guest.accountJoinStarted = false;
+    toast(e.message);
+    if (["ended", "playing", "expired"].includes(e.code)) refreshGuestInfo();
+    else renderGuest();
+  }
+}
 async function initGuest() {
-  if (await claimGuestIfRequested({ base: BASE })) return;
+  if (!ACCOUNT_INVITE && await claimGuestIfRequested({ base: BASE })) return;
   $("cxMenu").hidden = true;
   $("cxGuest").hidden = false;
   const back = $("cxBack"); if (back) back.setAttribute("href", "/whot");
   const cog = $("cxCog"); if (cog) cog.style.display = "none";
   renderGuest();
   await refreshGuestInfo();
-  if (state.guest.info.you && state.guest.info.status === "playing") { state.guest.joined = true; retries = 0; connect(); }
+  if (ACCOUNT_INVITE && state.guest.info.status === "open") { state.guest.joiningAccount = true; state.guest.joined = true; retries = 0; connect(); }
+  else if (ACCOUNT_INVITE && state.guest.info.status === "playing" && state.guest.info.you) { state.guest.joined = true; retries = 0; connect(); }
+  else if (!ACCOUNT_INVITE && state.guest.info && state.guest.info.you && state.guest.info.status === "playing") { state.guest.joined = true; retries = 0; connect(); }
   renderGuest();
 }
 function renderOnlinePanel(card) {

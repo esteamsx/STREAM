@@ -218,13 +218,33 @@ export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, Sim
     res.send(Buffer.from(m[2], "base64"));
   }
 
+  router.post("/api/ludo/guest/account/join/:token", requireAuth, requireSiteOrigin, challengeLimiter, (req, res) => {
+    const link = links.get(String(req.params.token || ""));
+    if (!link) return res.status(404).json({ error: "This game link is no longer available.", code: "ended" });
+    if (link.hostUid === req.uid) return res.status(400).json({ error: "You cannot join your own game link.", code: "is_host" });
+    const status = linkStatus(link);
+    if (status === "playing" && link.guestUid === req.uid) return res.set("Cache-Control", "no-store").json({ ok: true, alreadyJoined: true });
+    if (status !== "open") return res.status(409).json({ error: "This game link is no longer available.", code: status });
+    if (!hub.isOnline(link.hostUid)) return res.status(409).json({ error: "The host is not online right now. Try again in a moment.", code: "host_offline" });
+    if (hub.isBusy(link.hostUid) || hub.isBusy(req.uid)) return res.status(409).json({ error: "One of the players is already in a game.", code: "busy" });
+    try {
+      const gameId = hub.startDirect(link.hostUid, req.uid, { color: link.color });
+      link.guestUid = req.uid;
+      link.gameId = gameId;
+      link.status = "playing";
+      return res.set("Cache-Control", "no-store").json({ ok: true, gameId });
+    } catch (e) {
+      const conflict = e && ["host_offline", "host_busy", "busy", "not_connected"].includes(e.code);
+      return res.status(conflict ? 409 : 400).json({ error: e.message || "Could not join this game link.", code: e.code || "join_failed" });
+    }
+  });
   router.get("/api/ludo/guest/info/:token", guestIpLimiter, async (req, res) => {
     res.set("Cache-Control", "no-store");
     const l = links.get(String(req.params.token || ""));
     if (!l) return res.json({ status: "ended" });
     const status = linkStatus(l);
     const me = readGuest(req);
-    const you = !!(me && l.guestUid === me.uid);
+    const you = !!((me && l.guestUid === me.uid) || (req.uid && l.guestUid === req.uid));
     const out = { status, expiresAt: l.expiresAt, you };
     if (status === "finished") out.result = l.result;
     if (status === "open" || (status === "playing" && you)) {
