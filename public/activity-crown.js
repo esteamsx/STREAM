@@ -37,6 +37,7 @@ const CSS = `
 .ac-game-rating{margin:7px 0 4px;font:700 1.8rem var(--font-display,'Space Grotesk',Inter,sans-serif);font-variant-numeric:tabular-nums}
 .ac-game-rating small{font:500 .82rem var(--font-body,Inter,sans-serif);color:var(--muted,rgba(255,255,255,.55))}
 .ac-game-record{font-size:.72rem;color:var(--muted,rgba(255,255,255,.56))}
+.ac-game-win-rate{margin-top:5px;font-size:.68rem;color:var(--muted,rgba(255,255,255,.48))}
 .ac-note{min-height:18px;margin-top:16px;font-size:.77rem;color:var(--muted,rgba(255,255,255,.56))}
 @media(prefers-reduced-motion:reduce){.ac-overlay,.ac-card,.ac-trigger{transition:none}}
 `;
@@ -188,7 +189,11 @@ function renderOverlay(overlay, data, error = "") {
   ratingNode.appendChild(document.createTextNode(Number.isFinite(rating) ? rating.toFixed(1) : "5.0"));
   ratingNode.appendChild(el("small", "", " / 10"));
   game.appendChild(ratingNode);
-  game.appendChild(el("div", "ac-game-record", `${Number(stats.played) || 0} games · ${Number(stats.wins) || 0} wins · ${Number(stats.draws) || 0} draws · ${Number(stats.losses) || 0} losses`));
+  const played = Math.max(0, Number(stats.played) || 0);
+  const wins = Math.max(0, Number(stats.wins) || 0);
+  const winRate = played > 0 ? (wins / played) * 100 : 0;
+  game.appendChild(el("div", "ac-game-record", `${played} games · ${wins} wins · ${Math.max(0, Number(stats.draws) || 0)} draws · ${Math.max(0, Number(stats.losses) || 0)} losses`));
+  game.appendChild(el("div", "ac-game-win-rate", `${winRate.toFixed(1)}% win rate`));
   content.appendChild(game);
   content.appendChild(el("div", "ac-note", error || (data && data.viewerIsOwner && !data.gold ? "Only you can see this." : "")));
   card.appendChild(content);

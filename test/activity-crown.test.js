@@ -63,6 +63,12 @@ test("feed badges use a lightweight crown request and defer game stats until ove
   assert.match(serverSource, /if \(req\.query\.badge === "1"\) return next\(\);\s*return requireAuth\(req, res, next\);/);
 });
 
+test("crown game details show a subdued calculated win rate", () => {
+  assert.match(crownSource, /const winRate = played > 0 \? \(wins \/ played\) \* 100 : 0;/);
+  assert.match(crownSource, /ac-game-win-rate/);
+  assert.match(crownSource, /\$\{winRate\.toFixed\(1\)\}% win rate/);
+});
+
 test("chess multiplayer link sheet keeps its title and uses a short Create button", () => {
   assert.match(chessPageSource, /h\("h2", \{ text: "Create Multiplayer Link" \}\)/);
   assert.match(chessPageSource, /id: "cxCreateGo"[\s\S]*?\}, \["Create"\]\)/);
