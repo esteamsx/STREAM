@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createChessHub } from "../services/chess-mp.js";
+import { createChessHub, GAME_MAX_MS, MOVE_MS, STANDARD_CLOCK_MS, STANDARD_TOTAL_MS } from "../services/chess-mp.js";
 import { createWhotHub } from "../services/whot-mp.js";
 import { createSnakesHub } from "../services/snakes-mp.js";
 import { createTttHub } from "../services/ttt-mp.js";
@@ -29,6 +29,45 @@ function world(db, clock) {
   const last = (uid, name) => [...(events[uid] || [])].reverse().find((x) => x[0] === name)?.[1];
   return { now, chess, whot, snakes, ttt, persist, connect, events, last };
 }
+
+test("chess: quick and standard controls are consistent and Quick timeout is server-authoritative", () => {
+  const quickFake = createFakeFirestore();
+  const quickClock = { t: 1_800_000_000_000 };
+  const quick = world(quickFake.db, quickClock);
+  quick.connect("A"); quick.connect("B");
+  const quickChallenge = quick.chess.challenge("A", { toUid: "B", color: "white", mode: "quick" });
+  quick.chess.respond("B", quickChallenge.id, true);
+  const qw = quick.chess.myGame("A"), qb = quick.chess.myGame("B");
+  assert.equal(qw.minutes, 30);
+  assert.equal(qw.endsAt, quickClock.t + GAME_MAX_MS);
+  assert.equal(GAME_MAX_MS, 30 * 60 * 1000);
+  assert.equal(MOVE_MS, 30 * 1000);
+  assert.deepEqual(qw.clocks, qb.clocks);
+  assert.equal(qw.clocks.w, MOVE_MS);
+  assert.equal(qw.clocks.b, MOVE_MS);
+  quick.chess.ack("A", qw.id, qw.key, 0);
+  quickClock.t += MOVE_MS + 1;
+  quick.chess.sweep();
+  assert.equal(quick.last("A", "game_over").reason, "move_timeout");
+
+  const standardFake = createFakeFirestore();
+  const standardClock = { t: 1_800_000_000_000 };
+  const standard = world(standardFake.db, standardClock);
+  standard.connect("A"); standard.connect("B");
+  const standardChallenge = standard.chess.challenge("A", { toUid: "B", color: "white", mode: "standard" });
+  standard.chess.respond("B", standardChallenge.id, true);
+  const sw = standard.chess.myGame("A"), sb = standard.chess.myGame("B");
+  assert.equal(STANDARD_TOTAL_MS, 10 * 60 * 1000);
+  assert.equal(sw.minutes, 10);
+  assert.equal(sw.minutes, sb.minutes);
+  assert.equal(STANDARD_CLOCK_MS, 5 * 60 * 1000);
+  assert.deepEqual(sw.clocks, sb.clocks);
+  assert.equal(sw.clocks.w, STANDARD_CLOCK_MS);
+  assert.equal(sw.clocks.b, STANDARD_CLOCK_MS);
+  standardClock.t += STANDARD_CLOCK_MS + 1;
+  standard.chess.sweep();
+  assert.equal(standard.last("B", "game_over").reason, "timeout");
+});
 
 async function restart(fake, clock, gapMs = 90_000) {
   clock.t += gapMs;
@@ -88,7 +127,7 @@ test("chess: the downtime is not charged to the player on move", async () => {
   b.connect("A"); b.connect("B");
   const hello = b.last("B", "hello").game;
   assert.equal(hello.status, "active");
-  assert.ok(hello.clocks.b > 14.5 * 60_000, "black clock was " + hello.clocks.b);
+  assert.ok(hello.clocks.b > 4.5 * 60_000, "black clock was " + hello.clocks.b);
   assert.equal(hello.gameMode, "standard");
   clock.t += 3_000;
   assert.ok(b.chess.myGame("B").clocks.b < hello.clocks.b);

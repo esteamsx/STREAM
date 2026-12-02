@@ -12,8 +12,8 @@ const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : null;
 const ACCOUNT_INVITE = !!(GUEST_TOKEN && new URLSearchParams(location.search).get("account") === "1");
 const BASE = GUEST_TOKEN && !ACCOUNT_INVITE ? "/api/chess/guest" : "/api/chess";
 const SAVE_KEY = "cx_savedgame";
-const CHESS_MOVE_MS = 90 * 1000;
-const CHESS_GAME_MAX_MS = 50 * 60 * 1000;
+const CHESS_MOVE_MS = 30 * 1000;
+const CHESS_GAME_MAX_MS = 30 * 60 * 1000;
 const BOT_IMG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#04141a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M32 10v7"/><circle cx="32" cy="8" r="2.4" fill="#04141a"/><rect x="12" y="17" width="40" height="30" rx="10"/><circle cx="24" cy="31" r="4.2" fill="#04141a"/><circle cx="40" cy="31" r="4.2" fill="#04141a"/><path d="M25 40h14"/><path d="M12 29H7M57 29h-5M24 47v6M40 47v6"/></svg>');
 const TIME_LABELS = { 10: "10 minutes", 30: "30 minutes", 60: "1 hour", 180: "3 hours", 1440: "24 hours" };
 
@@ -358,8 +358,8 @@ function renderOnlinePanel(card) {
 }
 
 const GAME_MODES = [
-  { id: "quick", name: "Quick Play", note: "90 seconds a move. A game lasts up to 50 minutes." },
-  { id: "standard", name: "Standard Play", note: "15 minutes on each player's clock. No move or game limit." },
+  { id: "quick", name: "Quick Play", note: "30 seconds a move. A game lasts up to 30 minutes." },
+  { id: "standard", name: "Standard Play", note: "5 minutes per player (10 minutes total)." },
 ];
 const modeName = (m) => (m === "standard" ? "Standard Play" : "Quick Play");
 
@@ -408,7 +408,7 @@ function guestBox() {
   box.appendChild(h("button", { type: "button", class: "cx-btn", id: "cxMakeLink", onclick: () => openCreateSheet() }, ["Create Multiplayer Link"]));
   box.appendChild(learnMore([
     "Create a multiplayer link so someone can join as a guest or sign in with Google.",
-    "Pick Quick Play (90 seconds a move) or Standard Play (15 minutes on each player's clock) when you create the link.",
+    "Pick Quick Play (30 seconds a move, up to 30 minutes total) or Standard Play (5 minutes per player, 10 minutes total) when you create the link.",
     "A link nobody plays on stops working after 24 hours, and it stops working when the game ends.",
   ]));
   if (state.links && state.links.length) {
@@ -566,8 +566,8 @@ function openChallengeSheet(p) {
     modeBox,
     learnMore([
       "They will see your request and can accept or decline.",
-      "Quick Play: each player must make each move within 90 seconds, and a game lasts up to 50 minutes. If it is still undecided, the stronger position wins.",
-      "Standard Play: each player has 15 minutes on their own clock, which runs only on their turn.",
+      "Quick Play: each player must make each move within 30 seconds, and a game lasts up to 30 minutes. If it is still undecided, the stronger position wins.",
+      "Standard Play: each player has 5 minutes on their own clock (10 minutes total), which runs only on their turn.",
     ]),
     h("div", { class: "row" }, [
       h("button", { type: "button", class: "cx-btn ghost", onclick: () => m.close() }, ["Cancel"]),
@@ -664,7 +664,7 @@ function startBotGame() {
     selected: null, targets: new Map(), legal: [], last: null, over: false, result: null, thinking: false, botToken: 0,
     opponent: botOpponent(level),
     rewardToken: null, humanLog: [], blur: { count: 0, ms: 0, at: 0 }, undone: false,
-    minutes: 50, endsAt: startedAt + CHESS_GAME_MAX_MS, turnStart: startedAt,
+    minutes: 30, endsAt: startedAt + CHESS_GAME_MAX_MS, turnStart: startedAt,
     clocks: { w: CHESS_MOVE_MS, b: CHESS_MOVE_MS },
   });
   const g = state.game;
@@ -755,7 +755,7 @@ function restoreBotGame() {
       opponent: botOpponent(d.level),
       rewardToken: typeof d.rt === "string" ? d.rt : null, humanLog: Array.isArray(d.hl) ? d.hl.slice(-400) : [],
       blur: { count: Number(d.bl && d.bl.count) || 0, ms: Number(d.bl && d.bl.ms) || 0, at: 0 }, undone: !!d.un,
-      minutes: 50, endsAt: Number(d.ea) || Date.now() + CHESS_GAME_MAX_MS,
+      minutes: 30, endsAt: Number(d.ea) || Date.now() + CHESS_GAME_MAX_MS,
       turnStart: Number(d.ts) || Date.now(), clocks: { w: CHESS_MOVE_MS, b: CHESS_MOVE_MS },
     });
     toast("Welcome back to your game.");
@@ -1221,7 +1221,7 @@ function renderGameInfo() {
 function resultText(g) {
   const r = g.result || {};
   if (g.spectator) {
-    const why = { checkmate: "checkmate", resign: "resignation", timeout: "time", move_timeout: "a move taking over 90 seconds", adjudicated: "the better position when time ended", abandoned: "a player leaving", stalemate: "stalemate", agreement: "agreement", insufficient: "not enough pieces", repetition: "repetition", fifty: "the 50-move rule", timeout_insufficient: "time running out against too few pieces to win" }[r.reason] || r.reason;
+    const why = { checkmate: "checkmate", resign: "resignation", timeout: "time", move_timeout: "a move taking over 30 seconds", adjudicated: "the better position when time ended", abandoned: "a player leaving", stalemate: "stalemate", agreement: "agreement", insufficient: "not enough pieces", repetition: "repetition", fifty: "the 50-move rule", timeout_insufficient: "time running out against too few pieces to win" }[r.reason] || r.reason;
     return r.winner == null ? "Draw by " + why : (r.winner === "w" ? "White" : "Black") + " won by " + why;
   }
   const you = g.myColor;
@@ -1230,7 +1230,7 @@ function resultText(g) {
     return "Draw by " + why;
   }
   const won = r.winner === you;
-  const why = { checkmate: "checkmate", resign: won ? "your opponent resigned" : "you resigned", timeout: "time", move_timeout: won ? "your opponent took longer than 90 seconds to move" : "taking longer than 90 seconds to move", adjudicated: won ? "a clearly better position when the game time ended" : "your opponent having a clearly better position when the game time ended", abandoned: won ? "your opponent left" : "you left" }[r.reason] || r.reason;
+  const why = { checkmate: "checkmate", resign: won ? "your opponent resigned" : "you resigned", timeout: "time", move_timeout: won ? "your opponent took longer than 30 seconds to move" : "taking longer than 30 seconds to move", adjudicated: won ? "a clearly better position when the game time ended" : "your opponent having a clearly better position when the game time ended", abandoned: won ? "your opponent left" : "you left" }[r.reason] || r.reason;
   return (won ? "You won by " : "You lost by ") + why;
 }
 
@@ -1332,7 +1332,7 @@ function closeGameTimer() {
 
 function paintDial(g, left) {
   if (!gtDial) return;
-  const total = Math.max(1, (g.minutes || 50) * 60000);
+  const total = Math.max(1, (g.minutes || 30) * 60000);
   const frac = Math.max(0, Math.min(1, left / total));
   const secs = Math.ceil(left / 1000);
   gtDial.prog.style.strokeDashoffset = String(DIAL_C * (1 - frac));
@@ -1357,11 +1357,11 @@ function openGameTimer() {
     + '<g class="ticks">' + ticks.join("") + "</g>"
     + '<line class="hand" x1="100" y1="100" x2="100" y2="48"/><circle class="hub" cx="100" cy="100" r="4.5"/></svg>'
     + '<div class="cx-dialtxt"><b></b><span></span></div>';
-  const mins = g.minutes || 50;
+  const mins = g.minutes || 30;
   const learn = h("details", { class: "cx-learn mini" }, [
     h("summary", { text: "Learn more" }),
     h("div", {}, [
-      h("p", { text: "Each player must make each move within 90 seconds. If you run out of time, your opponent wins." }),
+      h("p", { text: "Each player must make each move within 30 seconds. If you run out of time, your opponent wins." }),
       h("p", { text: "Every game lasts up to " + mins + " minutes. If it is still going when the time is up, the player with the stronger position wins, or it is a draw if both sides are equal." }),
       h("p", { text: "If a player is away or reconnecting, their move clock waits for them." }),
     ]),
@@ -2140,7 +2140,7 @@ function renderGuest() {
   const kids = [
     hostLine,
     h("h2", { text: (host.name || host.username || "Someone") + " invited you to play chess" }),
-    h("p", { class: "cx-hint", style: "margin-top:8px", text: (info.mode === "standard" ? "15 minutes on each player's clock." : "90 seconds a move.") + " Choose how you want to join." }),
+    h("p", { class: "cx-hint", style: "margin-top:8px", text: (info.mode === "standard" ? "5 minutes per player (10 minutes total)." : "30 seconds a move, up to 30 minutes total.") + " Choose how you want to join." }),
   ];
   if (!state.guest.choice) {
     kids.push(
