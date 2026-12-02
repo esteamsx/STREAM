@@ -4015,7 +4015,9 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
             return '<div class="cn-p"><div><b>' + esc(uid) + '</b> <span class="fc-badge">' + esc(p.classification || 'Normal') + '</span><small>Score ' + Number(p.score || 0) + '/10 · ' + Number(p.moveCount || 0) + ' moves · ' + Math.round(Number(p.averageThinkingMs || 0) / 1000) + 's average thinking · ' + esc(evidence) + '</small></div></div>';
           }).join('');
           var moves = (g.moves || []).map(function(m){ return esc(m.san || m.uci || ''); }).join(' ');
-          return '<div class="fc-row"><div class="fc-top"><div><div class="fc-name">Game ' + esc(g.gameId || g.id) + '</div><div class="fc-time">' + new Date(Number(g.endedAt) || 0).toLocaleString() + ' · ' + esc(g.gameMode || 'chess') + '</div></div><span class="fc-badge' + (g.reviewed ? ' ok' : '') + '">' + (g.reviewed ? 'Reviewed' : 'Needs review') + '</span></div>' + playerRows + '<div class="cn-p"><div><small>Move history: ' + (moves || 'No recorded moves') + '</small></div></div>' + (g.reviewed ? '' : '<div class="fc-acts"><button type="button" data-fair-review="' + esc(g.id || g.gameId) + '">Mark reviewed</button></div>') + '</div>';
+          var gid = esc(g.id || g.gameId);
+          var action = g.decision === 'confirmed' ? '<button type="button" data-fair-action="reverse" data-fair-review="' + gid + '">Reverse decision</button>' : (g.decision === 'cleared' ? '' : '<button type="button" data-fair-action="confirm" data-fair-review="' + gid + '">Confirm cheating</button><button type="button" data-fair-action="clear" data-fair-review="' + gid + '">Clear case</button>');
+          return '<div class="fc-row"><div class="fc-top"><div><div class="fc-name">Game ' + esc(g.gameId || g.id) + '</div><div class="fc-time">' + new Date(Number(g.endedAt) || 0).toLocaleString() + ' · ' + esc(g.gameMode || 'chess') + '</div></div><span class="fc-badge' + (g.reviewed ? ' ok' : '') + '">' + esc(g.decision || (g.reviewed ? 'Reviewed' : 'Needs review')) + '</span></div>' + playerRows + '<div class="cn-p"><div><small>Move history: ' + (moves || 'No recorded moves') + '</small></div></div>' + (action ? '<div class="fc-acts">' + action + '</div>' : '') + '</div>';
         }).join('') : '<div class="ad-hint" style="padding:12px 0">No completed multiplayer chess games have review records yet.</div>';
       }
     }).catch(function(err){ list.innerHTML = '<div class="ad-hint">' + esc(err.message) + '</div>'; });
@@ -4024,7 +4026,8 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
     var b = e.target.closest('[data-fair-review]');
     if (!b) return;
     b.classList.add('cn-busy');
-    postJSON('/api/admin/chess-fairplay/' + encodeURIComponent(b.getAttribute('data-fair-review')) + '/reviewed', {}).then(function(){ showToast('Chess review marked as reviewed.'); load(); }).catch(function(err){ showToast(err.message); b.classList.remove('cn-busy'); });
+    var action = b.getAttribute('data-fair-action') || 'reviewed';
+    postJSON('/api/admin/chess-fairplay/' + encodeURIComponent(b.getAttribute('data-fair-review')) + '/' + action, {}).then(function(){ showToast('Fair-play decision updated.'); load(); }).catch(function(err){ showToast(err.message); b.classList.remove('cn-busy'); });
   });
   list.addEventListener('click', function(e){
     var b = e.target.closest('button');

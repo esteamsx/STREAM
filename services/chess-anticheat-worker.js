@@ -1,33 +1,49 @@
-import { parentPort } from "worker_threads";
+import { parentPort } from "node:worker_threads";
 import { Chess } from "../public/chess/chess-engine.js";
 import { chooseMove } from "../public/chess/chess-bot.js";
+import { analyzeFenWithStockfish } from "./chess-stockfish.js";
 
-parentPort.on("message", ({ id, moves, humanColor, maxPositions, timeMs }) => {
+function sameSide(humanColor, ply) { return (humanColor === "w") === (ply % 2 === 0); }
+
+parentPort.on("message", async ({ id, moves, humanColor, maxPositions = 24, timeMs = 260 }) => {
   try {
-    const humanPlies = [];
-    for (let i = 0; i < moves.length; i++) {
-      const isWhitePly = i % 2 === 0;
-      if ((humanColor === "w") === isWhitePly) humanPlies.push(i);
-    }
+    const humanPlies = moves.map((_, i) => i).filter((i) => sameSide(humanColor, i));
     const candidates = humanPlies.slice(6);
-    const step = Math.max(1, Math.ceil(candidates.length / maxPositions));
+    const step = Math.max(1, Math.ceil(candidates.length / Math.max(1, maxPositions)));
     const picked = candidates.filter((_, k) => k % step === 0).slice(0, maxPositions);
-    let analyzed = 0;
-    let matches = 0;
+    const details = [];
     for (const ply of picked) {
       const g = new Chess();
-      let ok = true;
+      let valid = true;
       for (let j = 0; j < ply; j++) {
         const u = moves[j];
-        if (!g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] })) { ok = false; break; }
+        if (!g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] })) { valid = false; break; }
       }
-      if (!ok || g.legalMoves().length <= 1) continue;
-      const best = chooseMove(g, "hard", { timeMs, rng: () => 0 });
-      if (!best) continue;
-      analyzed++;
-      if (best.uci === moves[ply]) matches++;
+      if (!valid || g.legalMoves().length <= 1) continue;
+      const fen = g.fen();
+      const played = moves[ply];
+      const sf = await analyzeFenWithStockfish(fen, { timeMs });
+      let bestMove = sf?.bestMove || null;
+      let evaluation = sf?.score ?? null;
+      let engine = sf?.engine || "fallback";
+      if (!bestMove) {
+        const best = chooseMove(g, "hard", { timeMs, rng: () => 0 });
+        if (!best) continue;
+        bestMove = best.uci;
+        evaluation = best.score;
+      }
+      const matches = bestMove === played;
+      let cpLoss = null;
+      const before = g.fen();
+      const actual = g.move({ from: played.slice(0, 2), to: played.slice(2, 4), promotion: played[4] });
+      if (actual) {
+        const playedEval = chooseMove(new Chess(g.fen()), "medium", { timeMs: Math.min(100, timeMs), rng: () => 0 })?.score;
+        if (Number.isFinite(evaluation) && Number.isFinite(playedEval)) cpLoss = Math.max(0, Math.round(Math.abs(evaluation - playedEval)));
+      }
+      details.push({ ply, fen: before, playedMove: played, bestMove, evaluationCp: Number.isFinite(evaluation) ? Math.round(evaluation) : null, centipawnLoss: cpLoss, matchesBest: matches, engine });
     }
-    parentPort.postMessage({ id, analyzed, matches });
+    const analyzed = details.length;
+    parentPort.postMessage({ id, analyzed, matches: details.filter((x) => x.matchesBest).length, details, engine: details.some((x) => x.engine === "stockfish") ? "stockfish" : "fallback" });
   } catch (err) {
     parentPort.postMessage({ id, error: String((err && err.message) || err) });
   }

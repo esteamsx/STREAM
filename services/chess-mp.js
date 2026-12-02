@@ -491,7 +491,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       game.moveDeadline = now() + MOVE_MS;
       game.acked = false;
     }
-    game.moves.push({ san: played.san, uci: played.uci, color, at: movedAt, thinkMs, clockMs });
+    game.moves.push({ san: played.san, uci: played.uci, color, fen: game.chess.fen(), at: movedAt, thinkMs, clockMs });
     const hadOffer = game.drawOffer;
     game.drawOffer = null;
     const payload = {

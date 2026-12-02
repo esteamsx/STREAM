@@ -887,7 +887,7 @@ app.use(/^\/api\/(chess|ludo|whot|snakes|tictactoe)\//, (req, res, next) => {
   Promise.race([mpReadyPromise, new Promise((resolve) => setTimeout(resolve, 8000))]).then(() => next(), () => next());
 });
 const chessRouter = express.Router();
-const chessHub = registerChessRoutes(chessRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, isVerificationActive, isAdminEmail, creditChessBotWin, recordChessReview, recordWeeklyActivityPulse });
+const chessHub = registerChessRoutes(chessRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, isVerificationActive, isAdminEmail, creditChessBotWin, recordChessReview, recordWeeklyActivityPulse, addNotification, playerStats });
 app.use(chessRouter);
 const ludoRouter = express.Router();
 registerLudoRoutes(ludoRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, creditCompetitiveGameWin, chessHub });

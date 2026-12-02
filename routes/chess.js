@@ -5,11 +5,11 @@ import { replayBotGame, analyzeBotGame } from "../services/chess-anticheat.js";
 import { hashSecret, attachMultiplayerExtras } from "../services/mp-guest-support.js";
 import { mpRuntime } from "../services/mp-runtime.js";
 import { outcomesFromChess } from "../services/player-stats.js";
-import { analyzeAndSaveChessGame, listChessFairPlayGames, markChessFairPlayReviewed, recordChessActivity } from "../services/chess-fairplay.js";
+import { analyzeAndSaveChessGame, listChessFairPlayGames, decideChessFairPlay, recordChessActivity } from "../services/chess-fairplay.js";
 
 const MAX_TABS = 10;
 
-export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, isVerificationActive, isAdminEmail, creditChessBotWin, recordChessReview, recordWeeklyActivityPulse, persistence = mpRuntime.persistence, playerStats = mpRuntime.playerStats, hub = createChessHub({ adjudicate: adjudicatePosition }) }) {
+export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, isVerificationActive, isAdminEmail, creditChessBotWin, recordChessReview, recordWeeklyActivityPulse, addNotification, persistence = mpRuntime.persistence, playerStats = mpRuntime.playerStats, hub = createChessHub({ adjudicate: adjudicatePosition }) }) {
   const readLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.uid).middleware();
   const challengeLimiter = new SimpleRateLimiter(20, 60 * 1000, (req) => req.uid).middleware();
   const moveLimiter = new SimpleRateLimiter(40, 10 * 1000, (req) => req.uid).middleware();
@@ -244,11 +244,11 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     try { res.set("Cache-Control", "no-store").json({ games: await listChessFairPlayGames() }); }
     catch { res.status(503).json({ error: "Could not load chess investigations." }); }
   });
-  router.post("/api/admin/chess-fairplay/:id/reviewed", requireAuth, requireSiteOrigin, requireFairPlayAdmin, async (req, res) => {
+  router.post("/api/admin/chess-fairplay/:id/:action", requireAuth, requireSiteOrigin, requireFairPlayAdmin, async (req, res) => {
     try {
-      const updated = await markChessFairPlayReviewed(req.params.id, req.uid);
-      if (!updated) return res.status(404).json({ error: "Game review not found." });
-      res.set("Cache-Control", "no-store").json({ ok: true });
+      const updated = await decideChessFairPlay(req.params.id, req.params.action, req.uid, { playerStats, addNotification });
+      if (!updated.ok) return res.status(updated.code === "not_found" ? 404 : 400).json({ error: updated.code });
+      res.set("Cache-Control", "no-store").json(updated);
     } catch { res.status(503).json({ error: "Could not update the review." }); }
   });
 

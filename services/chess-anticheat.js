@@ -32,6 +32,7 @@ function runEngine(job) {
 
 function stats(arr) {
   const n = arr.length;
+  if (!n) return { mean: 0, cv: 0 };
   const mean = arr.reduce((a, b) => a + b, 0) / n;
   const sd = Math.sqrt(arr.reduce((a, b) => a + (b - mean) ** 2, 0) / n);
   return { mean, cv: mean ? sd / mean : 0 };
@@ -85,5 +86,11 @@ export async function analyzeBotGame({ moves, humanColor, timings, serverDuratio
   }
 
   const verdict = score >= 4 ? "ai" : score >= 3 ? "suspicious" : "human";
-  return { verdict, score, reasons, humanMoves: humanPlyCount, agreement, analyzed, avgMs: Math.round(avgFromServer) };
+  const losses = Array.isArray(eng.details) ? eng.details.map((x) => Number(x.centipawnLoss)).filter(Number.isFinite) : [];
+  const meanCpLoss = losses.length ? Math.round(losses.reduce((a, b) => a + b, 0) / losses.length) : null;
+  return {
+    verdict, score, reasons, humanMoves: humanPlyCount, agreement, analyzed,
+    avgMs: Math.round(avgFromServer), meanCpLoss, engine: eng.engine || "fallback",
+    details: Array.isArray(eng.details) ? eng.details : [],
+  };
 }

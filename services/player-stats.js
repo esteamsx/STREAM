@@ -193,6 +193,37 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     });
   }
 
+  async function replaceResult(result, replacement, operationId) {
+    if (!db) return { skipped: "no_db" };
+    const players = (result.players || []).filter((p) => p && p.uid && !isGuestUid(p.uid));
+    const nextPlayers = (replacement.players || []).filter((p) => p && p.uid && !isGuestUid(p.uid));
+    if (players.length < 2 || nextPlayers.length < 2 || players.length !== nextPlayers.length) return { skipped: "few_players" };
+    const marker = `fairplay:${String(operationId || result.gameId)}`;
+    return db.runTransaction(async (tx) => {
+      const refs = players.map((p) => refOf(p.uid));
+      const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+      if (snaps.some((s) => !s.exists)) return { skipped: "missing_stats" };
+      const entries = snaps.map((s, i) => ({ ref: refs[i], doc: s.data() || {}, game: cleanGame((s.data() || {}).games?.chess) }));
+      if (entries.some((e) => e.game.recent.includes(marker))) return { skipped: "duplicate" };
+      const byUid = new Map(nextPlayers.map((p) => [String(p.uid), p.outcome]));
+      for (let i = 0; i < entries.length; i++) {
+        const old = players[i].outcome, next = byUid.get(String(players[i].uid));
+        if (!["win", "loss", "draw"].includes(next)) return { skipped: "bad_outcome" };
+        if (old !== next) {
+          if (old === "win") entries[i].game.wins = Math.max(0, entries[i].game.wins - 1);
+          if (old === "loss") entries[i].game.losses = Math.max(0, entries[i].game.losses - 1);
+          if (old === "draw") entries[i].game.draws = Math.max(0, entries[i].game.draws - 1);
+          if (next === "win") entries[i].game.wins += 1;
+          if (next === "loss") entries[i].game.losses += 1;
+          if (next === "draw") entries[i].game.draws += 1;
+        }
+        entries[i].game.recent = entries[i].game.recent.concat([marker]).slice(-RECENT_KEEP);
+        tx.set(entries[i].ref, { ...entries[i].doc, games: { ...entries[i].doc.games, chess: entries[i].game }, updatedAt: now() });
+      }
+      return { replaced: true, operationId: marker };
+    });
+  }
+
   async function getStats(uid, kind) {
     const empty = cleanGame(null);
     const view = { played: 0, wins: 0, losses: 0, draws: 0, rating: displayRating(RATING_START), rated: false };
@@ -282,5 +313,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     });
   }
 
-  return { recordResult, getStats, getExactRating, getOverallStats, mergeGuest };
+  const api = { recordResult, getStats, getExactRating, getOverallStats, mergeGuest };
+  Object.defineProperty(api, "replaceResult", { value: replaceResult, enumerable: false });
+  return api;
 }
