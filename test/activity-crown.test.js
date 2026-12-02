@@ -54,4 +54,5 @@ test("feed badges use a lightweight crown request and defer game stats until ove
   assert.match(crownSource, /\?badge=1/);
   assert.match(crownSource, /fetchCrown\(uid, true, true\)/);
   assert.match(serverSource, /req\.query\.badge === "1" \? undefined : await playerStats\.getOverallStats\(target\)/);
+  assert.match(serverSource, /if \(req\.query\.badge === "1"\) return next\(\);\s*return requireAuth\(req, res, next\);/);
 });

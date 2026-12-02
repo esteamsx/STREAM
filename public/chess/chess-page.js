@@ -199,10 +199,13 @@ function connect() {
     if (state.game && state.game.mode === "bot") renderGameInfo();   // paint your picture on the bar
     if (d.game) {
       if (d.game.status === "active") startOnlineGame(d.game, { resume: true });
-    } else if (state.game && state.game.mode === "online" && !state.game.over) {
+    } else if (state.game && state.game.mode === "online" && !state.game.spectator && !state.game.over) {
       finishOnline(null, "abandoned_both", true);
     }
-    if (!GUEST_TOKEN && d.spectate && !(state.game && state.game.id === d.spectate.id)) startSpectate(d.spectate);
+    if (!GUEST_TOKEN && d.spectate) {
+      if (state.game && state.game.spectator && state.game.id === d.spectate.id) syncSpectatorView(d.spectate, state.game.roomCode);
+      else startSpectate(d.spectate);
+    }
     if (GUEST_TOKEN) { if (ACCOUNT_INVITE) { if (!state.game && !state.guest.accountJoinStarted) joinAccountInvite(); } else if (!state.game) refreshGuestInfo(); return; }
     renderLobby();
     loadPlayers();
@@ -1538,12 +1541,15 @@ async function resyncGame(loud) {
     const localPlies = cur.chess.uciHistory().length;
     if (v.status === "over") { if (!cur.over) onServerGameOver({ gameId: v.id, winner: v.result && v.result.winner, reason: v.result && v.result.reason, clocks: v.clocks, fen: v.fen }); return; }
     if ((v.moves || []).length !== localPlies) {
-      for (const move of (v.moves || []).slice(localPlies)) {
-        const info = cur.chess.move({ from: move.uci.slice(0, 2), to: move.uci.slice(2, 4), promotion: move.uci[4] });
-        if (info) playMoveSound(info);
-      }
       state.lastEvent = Date.now();
-      if (cur.spectator) startSpectate(v, cur.roomCode); else startOnlineGame(v, { resume: true });
+      if (cur.spectator) syncSpectatorView(v, cur.roomCode);
+      else {
+        for (const move of (v.moves || []).slice(localPlies)) {
+          const info = cur.chess.move({ from: move.uci.slice(0, 2), to: move.uci.slice(2, 4), promotion: move.uci[4] });
+          if (info) playMoveSound(info);
+        }
+        startOnlineGame(v, { resume: true });
+      }
       toast(loud ? "Board updated." : "Your opponent had already played. Board updated.");
     } else if (loud) toast("You are up to date.");
   } catch (e) {
@@ -1879,6 +1885,47 @@ function startSpectate(v, code) {
   toast("You are watching this game.");
   startVoiceFor(g);
   paintVoice();
+}
+
+function syncSpectatorView(v, code) {
+  const g = state.game;
+  if (!g || !g.spectator || g.id !== v.id) return startSpectate(v, code);
+  const moves = v.moves || [];
+  const localPlies = g.chess.uciHistory().length;
+  const added = moves.slice(localPlies);
+  let animationInfo = null;
+  if (added.length === 1) {
+    const move = added[0];
+    animationInfo = g.chess.move({ from: move.uci.slice(0, 2), to: move.uci.slice(2, 4), promotion: move.uci[4] });
+    if (animationInfo) playMoveSound(animationInfo);
+    else g.chess = new Chess(v.fen);
+  } else if (added.length > 1 || moves.length < localPlies) {
+    const updated = new Chess();
+    let valid = true;
+    for (let index = 0; index < moves.length; index++) {
+      const move = moves[index];
+      const info = updated.move({ from: move.uci.slice(0, 2), to: move.uci.slice(2, 4), promotion: move.uci[4] });
+      if (!info) { valid = false; break; }
+      if (index >= localPlies) playMoveSound(info);
+    }
+    g.chess = valid ? updated : new Chess(v.fen);
+  }
+  const last = moves.length ? moves[moves.length - 1].uci : null;
+  g.last = last ? { from: last.slice(0, 2), to: last.slice(2, 4) } : null;
+  g.clocks = v.clocks;
+  g.clockAt = v.serverTime || serverNow();
+  g.paused = !!v.paused;
+  g.endsAt = v.endsAt;
+  g.opponent = v.players.b;
+  g.meProfile = v.players.w;
+  g.room = v.room || g.room;
+  g.over = v.status === "over";
+  g.result = v.result;
+  if (v.serverTime) state.offset = v.serverTime - Date.now();
+  if (added.length || moves.length < localPlies) {
+    paintBoard(added.length === 1 ? animationInfo : null);
+    renderGameInfo();
+  } else tickClocks();
 }
 
 async function watchRoom(code, pin, btn) {

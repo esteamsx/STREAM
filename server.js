@@ -848,7 +848,12 @@ app.get("/api/profile/game-stats", requireAuth, async (req, res) => {
     res.status(500).json({ error: "Could not load your game stats." });
   }
 });
-app.get("/api/profile/crown/:uid", requireAuth, async (req, res) => {
+app.get("/api/profile/crown/:uid", (req, res, next) => {
+  // Badge requests expose only the public milestone and a score of zero below it.
+  // Full rating details remain behind authentication.
+  if (req.query.badge === "1") return next();
+  return requireAuth(req, res, next);
+}, async (req, res) => {
   const target = String(req.params.uid || "").slice(0, 128);
   if (!target || target.startsWith("guest_")) return res.status(404).set("Cache-Control", "no-store").json({ error: "Profile not found." });
   try {
