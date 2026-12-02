@@ -288,8 +288,8 @@ test("chess: an authenticated invite joins under the account UID and records res
   assert.equal(game.color, "b");
   assert.equal(game.opponent.uid, "HOST");
   assert.equal(game.minutes, 10);
-  assert.ok(game.clocks.w <= 5 * 60 * 1000 && game.clocks.w > 4.9 * 60 * 1000);
-  assert.ok(game.clocks.b <= 5 * 60 * 1000 && game.clocks.b > 4.9 * 60 * 1000);
+  assert.ok(game.clocks.w <= 10 * 60 * 1000 && game.clocks.w > 9.9 * 60 * 1000);
+  assert.ok(game.clocks.b <= 10 * 60 * 1000 && game.clocks.b > 9.9 * 60 * 1000);
 
   for (const [uid, from, to] of [["HOST", "e2", "e4"], ["ACCOUNT", "e7", "e5"], ["HOST", "g1", "f3"], ["ACCOUNT", "b8", "c6"], ["HOST", "f1", "b5"], ["ACCOUNT", "a7", "a6"]]) {
     const seat = w.hub.myGame(uid);
