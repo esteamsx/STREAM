@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createChessHub, GAME_MAX_MS, MOVE_MS, STANDARD_CLOCK_MS, STANDARD_TOTAL_MS } from "../services/chess-mp.js";
+import { createChessHub, GAME_MAX_MS, MOVE_MS, STANDARD_CLOCK_MS, STANDARD_TOTAL_MS, materialAdvantagePoints } from "../services/chess-mp.js";
 import { createWhotHub } from "../services/whot-mp.js";
 import { createSnakesHub } from "../services/snakes-mp.js";
 import { createTttHub } from "../services/ttt-mp.js";
@@ -67,6 +67,78 @@ test("chess: quick and standard controls are consistent and Quick timeout is ser
   standardClock.t += STANDARD_CLOCK_MS + 1;
   standard.chess.sweep();
   assert.equal(standard.last("B", "game_over").reason, "timeout");
+});
+
+test("timeout protection counts exact standard material points for either color", () => {
+  const whiteKnightUp = "7k/8/8/8/8/8/8/KN6 w - - 0 1";
+  const blackKnightUp = "kn6/8/8/8/8/8/8/7K w - - 0 1";
+  const whiteTwoPawnsUp = "7k/8/8/8/8/8/PP6/K7 w - - 0 1";
+  const equalKings = "7k/8/8/8/8/8/8/K7 w - - 0 1";
+  const whiteBehindRook = "7k/8/8/8/8/8/8/Kr6 w - - 0 1";
+  assert.equal(materialAdvantagePoints(whiteKnightUp, "w"), 3);
+  assert.equal(materialAdvantagePoints(whiteKnightUp, "b"), -3);
+  assert.equal(materialAdvantagePoints(blackKnightUp, "b"), 3);
+  assert.equal(materialAdvantagePoints(blackKnightUp, "w"), -3);
+  assert.equal(materialAdvantagePoints(whiteTwoPawnsUp, "w"), 2);
+  assert.equal(materialAdvantagePoints(equalKings, "w"), 0);
+  assert.equal(materialAdvantagePoints(whiteBehindRook, "w"), -5);
+});
+
+test("timeout protection draws are synchronized for either flagging color in Quick and Standard games", () => {
+  const sequences = [
+    { mode: "quick", flagColor: "w", moves: [["A", "g2", "g4"], ["B", "g8", "h6"], ["A", "g4", "g5"], ["B", "f7", "f6"], ["A", "g5", "h6"], ["B", "d7", "d6"]] },
+    { mode: "standard", flagColor: "w", moves: [["A", "g2", "g4"], ["B", "g8", "h6"], ["A", "g4", "g5"], ["B", "f7", "f6"], ["A", "g5", "h6"], ["B", "d7", "d6"]] },
+    { mode: "quick", flagColor: "b", moves: [["A", "g1", "f3"], ["B", "a7", "a6"], ["A", "f3", "h4"], ["B", "g7", "g5"], ["A", "h2", "h3"], ["B", "g5", "h4"], ["A", "a2", "a3"]] },
+    { mode: "standard", flagColor: "b", moves: [["A", "g1", "f3"], ["B", "a7", "a6"], ["A", "f3", "h4"], ["B", "g7", "g5"], ["A", "h2", "h3"], ["B", "g5", "h4"], ["A", "a2", "a3"]] },
+  ];
+  for (const scenario of sequences) {
+    const fake = createFakeFirestore();
+    const clock = { t: 1_800_000_000_000 };
+    const w = world(fake.db, clock);
+    w.connect("A"); w.connect("B");
+    const challenge = w.chess.challenge("A", { toUid: "B", color: "white", mode: scenario.mode });
+    w.chess.respond("B", challenge.id, true);
+    const initial = w.chess.myGame("A");
+    for (const [uid, from, to] of scenario.moves) {
+      const seat = w.chess.myGame(uid);
+      w.chess.move(uid, initial.id, seat.key, { from, to });
+    }
+    const flagUid = scenario.flagColor === "w" ? "A" : "B";
+    const current = w.chess.myGame(flagUid);
+    assert.equal(materialAdvantagePoints(current.fen, scenario.flagColor), 3);
+    if (scenario.mode === "quick") w.chess.ack(flagUid, initial.id, current.key, scenario.moves.length);
+    clock.t += scenario.mode === "quick" ? MOVE_MS + 1 : STANDARD_CLOCK_MS + 1;
+    w.chess.sweep();
+    const whiteResult = w.last("A", "game_over");
+    const blackResult = w.last("B", "game_over");
+    assert.ok(whiteResult, `${scenario.mode} ${scenario.flagColor}: White received game_over`);
+    assert.deepEqual(whiteResult, blackResult, `${scenario.mode} ${scenario.flagColor}: both players receive the same final result`);
+    assert.equal(whiteResult.winner, null);
+    assert.equal(whiteResult.reason, "timeout_material_draw");
+  }
+});
+
+test("a player with only a two-point material lead still loses on timeout", () => {
+  const fake = createFakeFirestore();
+  const clock = { t: 1_800_000_000_000 };
+  const w = world(fake.db, clock);
+  w.connect("A"); w.connect("B");
+  const challenge = w.chess.challenge("A", { toUid: "B", color: "white", mode: "quick" });
+  w.chess.respond("B", challenge.id, true);
+  const initial = w.chess.myGame("A");
+  for (const [uid, from, to] of [["A", "e2", "e4"], ["B", "d7", "d5"], ["A", "e4", "d5"], ["B", "e7", "e6"], ["A", "d2", "d4"], ["B", "e6", "e5"], ["A", "d4", "e5"], ["B", "g8", "f6"], ["A", "g1", "f3"], ["B", "a7", "a6"]]) {
+    const seat = w.chess.myGame(uid);
+    w.chess.move(uid, initial.id, seat.key, { from, to });
+  }
+  const current = w.chess.myGame("A");
+  assert.equal(materialAdvantagePoints(current.fen, "w"), 2);
+  w.chess.ack("A", initial.id, current.key, 10);
+  clock.t += MOVE_MS + 1;
+  w.chess.sweep();
+  const result = w.last("A", "game_over");
+  assert.equal(result.winner, "b");
+  assert.equal(result.reason, "move_timeout");
+  assert.deepEqual(result, w.last("B", "game_over"));
 });
 
 async function restart(fake, clock, gapMs = 90_000) {

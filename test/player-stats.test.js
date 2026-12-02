@@ -53,6 +53,23 @@ test("draws count as draws for both players", async () => {
   assert.equal(a.rating, 5);
 });
 
+test("material advantage timeout protection is counted and rated as a draw exactly once", async () => {
+  const { stats } = make();
+  const result = outcomesFromChess({
+    id: "timeout-material-draw",
+    players: { w: "A", b: "B" },
+    moves: [],
+    result: { winner: null, reason: "timeout_material_draw" },
+  });
+  assert.deepEqual(result.players.map((p) => p.outcome), ["draw", "draw"]);
+  assert.equal((await stats.recordResult(result)).rated, true);
+  assert.equal((await stats.recordResult(result)).skipped, "duplicate");
+  for (const uid of ["A", "B"]) {
+    const player = await stats.getStats(uid, "chess");
+    assert.deepEqual([player.played, player.wins, player.losses, player.draws, player.rating], [1, 0, 0, 1, 5]);
+  }
+});
+
 test("draw ratings move toward the opponent when player ratings differ", async () => {
   const { stats, clock } = make();
   await stats.recordResult(duel("g1", "A", "B", "win"));

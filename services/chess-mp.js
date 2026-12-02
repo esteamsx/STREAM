@@ -8,6 +8,20 @@ export const GAME_MAX_MS = 30 * 60 * 1000;
 export const STANDARD_CLOCK_MS = 10 * 60 * 1000;
 export const STANDARD_TOTAL_MS = STANDARD_CLOCK_MS * 2;
 export const GAME_MODES = ["quick", "standard"];
+export function materialAdvantagePoints(fen, color) {
+  const values = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+  const placement = String(fen || "").trim().split(/\s+/)[0] || "";
+  let white = 0, black = 0;
+  for (const piece of placement) {
+    const value = values[piece.toLowerCase()];
+    if (!value) continue;
+    if (piece === piece.toUpperCase()) white += value;
+    else black += value;
+  }
+  if (color === "w") return white - black;
+  if (color === "b") return black - white;
+  return 0;
+}
 const RESUME_MIN_MS = 30 * 1000;         // a player who comes back (a refresh, a reconnect) always gets at least this long to move
 const ACK_MAX_MS = 45 * 1000;           // a player whose phone has not yet confirmed the last move gets up to this much extra
 const ADJUDICATE_CP = 120;              // about a pawn and a bit: the side ahead by this much (or more) is likely to win
@@ -518,6 +532,10 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
 
   function flag(game, loserColor) {
     const winnerColor = loserColor === "w" ? "b" : "w";
+    if (materialAdvantagePoints(game.chess.fen(), loserColor) >= 3) {
+      finish(game, null, "timeout_material_draw");
+      return;
+    }
     if (!game.chess.hasMatingMaterial(winnerColor === "w" ? 0 : 1)) finish(game, null, "timeout_insufficient");
     else finish(game, winnerColor, isStandard(game) ? "timeout" : "move_timeout");
   }
