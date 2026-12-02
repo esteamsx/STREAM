@@ -42,12 +42,30 @@ function normalizeInput(input) {
   return { id, url: `https://www.youtube.com/watch?v=${id}` };
 }
 
-function emmyStep({ endpoint, params, kind, url, id, checked }) {
+function cliptoMedia(result, kind, quality) {
+  const medias = result && Array.isArray(result.medias) ? result.medias : [];
+  const candidates = medias.filter((item) => item && typeof item.url === "string" && /^https?:\/\//i.test(item.url));
+  const audios = candidates.filter((item) => item.type === "audio" || item.is_audio === true);
+  if (kind === "audio") {
+    return audios.sort((a, b) => (parseInt(b.quality || b.qualityLabel, 10) || 0) - (parseInt(a.quality || a.qualityLabel, 10) || 0))[0] || null;
+  }
+  const videos = candidates.filter((item) => item.type === "video" && /^\.?mp4$/i.test(String(item.ext || item.extension || "")));
+  if (!videos.length) return null;
+  const selected = videos.sort((a, b) => {
+    const qa = parseInt(a.quality || a.qualityLabel, 10) || 0;
+    const qb = parseInt(b.quality || b.qualityLabel, 10) || 0;
+    return Math.abs(qa - Number(quality || 720)) - Math.abs(qb - Number(quality || 720));
+  })[0];
+  return { ...selected, audioUrl: audios.sort((a, b) => (parseInt(b.quality || b.qualityLabel, 10) || 0) - (parseInt(a.quality || a.qualityLabel, 10) || 0))[0]?.url || null };
+}
+
+function emmyStep({ endpoint, params, kind, url, id, checked, targetQuality }) {
   return {
     name: `${endpoint}${params.format ? `:${params.format}` : ""}`,
     run: async () => {
       const result = await emmyGet(endpoint, { url, ...params });
-      const download = pickMediaUrl(result, kind, url);
+      const clipto = endpoint === "clipto" ? cliptoMedia(result, kind, targetQuality) : null;
+      const download = endpoint === "clipto" ? clipto && clipto.url : pickMediaUrl(result, kind, url);
       if (!download) throw Object.assign(new Error("The service did not return a download link."), { status: 502 });
       if (!checked && !(await probeMedia(download))) {
         throw Object.assign(new Error("The service returned a link that is not downloadable."), { status: 502 });
@@ -58,7 +76,12 @@ function emmyStep({ endpoint, params, kind, url, id, checked }) {
         thumbnail: thumbnailRaw || `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`,
         duration: parseDuration(deepFind(result, DURATION_KEYS)),
         download,
-        quality: params.format && /^\d+$/.test(params.format) ? params.format : null,
+        quality: params.format && /^\d+$/.test(params.format)
+          ? params.format
+          : clipto && kind === "video" ? String(parseInt(clipto.quality || clipto.qualityLabel, 10) || "") || null : null,
+        audioTranscodeUrl: kind === "audio" && endpoint === "clipto" ? download : null,
+        fallbackAudioUrl: kind === "video" && endpoint === "clipto" ? clipto.audioUrl : null,
+        forceMux: kind === "video" && endpoint === "clipto" && !!clipto.audioUrl,
       };
     },
   };
@@ -76,7 +99,7 @@ function videoSteps(url, id, quality) {
   return [
     emmyStep({ endpoint: "savetube", params: { format: quality }, kind: "video", url, id, checked: true }),
     emmyStep({ endpoint: "ytshortdown", params: { format: quality }, kind: "video", url, id, checked: true }),
-    emmyStep({ endpoint: "clipto", params: {}, kind: "video", url, id, checked: false }),
+    emmyStep({ endpoint: "clipto", params: {}, kind: "video", url, id, checked: false, targetQuality: quality }),
     emmyStep({ endpoint: "ssvid", params: {}, kind: "video", url, id, checked: false }),
     emmyStep({ endpoint: "ytdl-rapidapi", params: {}, kind: "video", url, id, checked: false }),
   ];
@@ -99,6 +122,7 @@ async function runDirectYoutubeFallback(videoUrl, format) {
     thumbnail: details.thumbnails?.at(-1)?.url || null,
     duration: Number(details.lengthSeconds) || 0,
     download: chosen.url,
+    audioTranscodeUrl: isAudio ? chosen.url : null,
   };
 }
 
@@ -127,7 +151,7 @@ export async function fetchYoutubeMp3(videoUrl) {
     thumbnail: result.thumbnail || null,
     duration: result.duration,
     audioUrl: result.download,
-    directAudioUrl: null,
+    directAudioUrl: result.audioTranscodeUrl || null,
   };
 }
 
@@ -141,7 +165,8 @@ export async function fetchYoutubeMp4(videoUrl, quality) {
     duration: result.duration,
     quality: result.quality || wanted,
     videoUrl: result.download,
-    fallbackVideoUrl: null,
-    fallbackAudioUrl: null,
+    fallbackVideoUrl: result.forceMux ? result.download : null,
+    fallbackAudioUrl: result.fallbackAudioUrl || null,
+    forceMux: !!result.forceMux,
   };
 }

@@ -322,6 +322,7 @@ router.get("/api/v1/dev/mp3", requireDevApiKey, mp3Limiter, async (req, res) => 
       filename,
       watermark: !req.devApiNoAds,
       audioFallbackUrl: song.audioFallbackUrl || null,
+      forceAudioTranscode: !!song.audioFallbackUrl,
     }, DL_TTL_MS);
     res.json({
       title: song.title,
@@ -349,6 +350,7 @@ router.get("/api/v1/dev/mp4", requireDevApiKey, mp4Limiter, async (req, res) => 
       watermark: !req.devApiNoAds,
       fallbackVideoUrl: song.fallbackVideoUrl || null,
       fallbackAudioUrl: song.fallbackAudioUrl || null,
+      forceMux: !!song.forceMux,
     }, DL_TTL_MS);
     res.json({
       title: song.title,

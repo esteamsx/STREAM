@@ -103,6 +103,31 @@ test("parseDuration and parseCount handle common provider formats", async () => 
   assert.equal(parseCount("n/a"), null);
 });
 
+test("MP3 and MP4 query downloads use the documented YouTube search provider", async () => {
+  handlers["y2mate-search"] = (query) => ok({ results: [{
+    videoId: "dQw4w9WgXcQ", title: "Search result", thumb_webp: "https://img.test/search.webp", query: query.query,
+  }] });
+  handlers["savetube"] = (query) => ok({
+    title: "Downloaded title",
+    download: query.format === "mp3" ? "https://dl.test/audio/search.mp3" : "https://dl.test/video/search.mp4",
+  });
+  const { fetchMp3ByQuery, fetchMp4ByQuery } = await import("../services/song.js");
+
+  const mp3 = await fetchMp3ByQuery("Never Gonna Give You Up");
+  assert.equal(mp3.audioUrl, "https://dl.test/audio/search.mp3");
+  assert.equal(calls[0].name, "y2mate-search");
+  assert.equal(calls[0].query.query, "Never Gonna Give You Up");
+  assert.equal(calls[1].name, "savetube");
+  assert.equal(calls[1].query.url, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+
+  calls = [];
+  const mp4 = await fetchMp4ByQuery("Never Gonna Give You Up");
+  assert.equal(mp4.videoUrl, "https://dl.test/video/search.mp4");
+  assert.equal(calls[0].name, "y2mate-search");
+  assert.equal(calls[1].name, "savetube");
+  assert.equal(calls[1].query.url, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+});
+
 test("MP3 falls through to the next Emmy provider and keeps the adapter contract", async () => {
   const yt = await import("../services/youtube-downloader.js");
   yt.__setDirectFallbackForTests(async () => { throw new Error("direct fallback must not run"); });
@@ -118,6 +143,30 @@ test("MP3 falls through to the next Emmy provider and keeps the adapter contract
   assert.equal(out.duration, 210);
   assert.equal(out.audioUrl, "https://dl.test/audio/abc?token=1");
   assert.equal(out.directAudioUrl, null);
+});
+
+test("Clipto audio is selected as audio and its MP4 variants respect the requested quality", async () => {
+  const yt = await import("../services/youtube-downloader.js");
+  yt.__setDirectFallbackForTests(async () => { throw new Error("direct fallback must not run"); });
+  handlers["savetube"] = () => ({ code: 500, body: { status: false, error: "upstream down" } });
+  handlers["ytshortdown"] = () => ({ code: 500, body: { status: false, error: "upstream down" } });
+  handlers["clipto"] = () => ok({ title: "Clip", medias: [
+    { type: "video", ext: "mp4", quality: "360p", url: "https://dl.test/video/360.mp4" },
+    { type: "video", ext: "mp4", quality: "720p", url: "https://dl.test/video/720.mp4" },
+    { type: "audio", ext: "m4a", quality: "130kbps", url: "https://dl.test/audio/130.m4a" },
+  ] });
+
+  const audio = await yt.fetchYoutubeMp3("https://youtu.be/dQw4w9WgXcQ");
+  assert.equal(audio.audioUrl, "https://dl.test/audio/130.m4a");
+  assert.equal(audio.directAudioUrl, "https://dl.test/audio/130.m4a");
+
+  calls = [];
+  const video = await yt.fetchYoutubeMp4("https://youtu.be/dQw4w9WgXcQ", "720");
+  assert.equal(video.videoUrl, "https://dl.test/video/720.mp4");
+  assert.equal(video.quality, "720");
+  assert.equal(video.fallbackVideoUrl, "https://dl.test/video/720.mp4");
+  assert.equal(video.fallbackAudioUrl, "https://dl.test/audio/130.m4a");
+  assert.equal(video.forceMux, true);
 });
 
 test("MP4 requests the chosen quality and reports it", async () => {
@@ -315,6 +364,20 @@ test("ytdl returns branded links and honours format", async () => {
   assert.equal(mp4.body.quality, "1080");
   assert.equal(signed[1].mime, "video/mp4");
   assert.equal(signed[1].watermark, false);
+
+  handlers["savetube"] = () => ({ code: 500, body: { status: false, error: "upstream down" } });
+  handlers["ytshortdown"] = () => ({ code: 500, body: { status: false, error: "upstream down" } });
+  handlers["clipto"] = () => ok({ title: "Clip", medias: [
+    { type: "video", ext: "mp4", quality: "720p", url: "https://dl.test/video/720.mp4" },
+    { type: "audio", ext: "m4a", quality: "130kbps", url: "https://dl.test/audio/130.m4a" },
+  ] });
+  await call("ytdl", { url: "https://youtu.be/dQw4w9WgXcQ", format: "mp3" });
+  assert.equal(signed[2].forceAudioTranscode, true);
+  assert.equal(signed[2].audioFallbackUrl, "https://dl.test/audio/130.m4a");
+  await call("ytdl", { url: "https://youtu.be/dQw4w9WgXcQ", format: "720" });
+  assert.equal(signed[3].forceMux, true);
+  assert.equal(signed[3].fallbackVideoUrl, "https://dl.test/video/720.mp4");
+  assert.equal(signed[3].fallbackAudioUrl, "https://dl.test/audio/130.m4a");
 
   assert.equal((await call("ytdl", { url: "https://youtu.be/dQw4w9WgXcQ", format: "wav" })).statusCode, 400);
   assert.equal((await call("ytdl", {})).statusCode, 400);

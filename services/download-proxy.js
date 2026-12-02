@@ -105,6 +105,29 @@ async function fetchWithRetry(url, headers, attempts) {
 
 export async function streamProxiedFile(payload, req, res) {
   try {
+    if (payload.forceAudioTranscode && payload.audioFallbackUrl && payload.mime === "audio/mpeg") {
+      let out = await transcodeRemoteAudioToMp3(payload.audioFallbackUrl);
+      if (payload.watermark) out = await watermarkAudioBuffer(out, payload.watermarkText || "ES TEAMS TV");
+      res.status(200);
+      res.set("Content-Type", "audio/mpeg");
+      res.set("Content-Length", String(out.length));
+      res.set("Accept-Ranges", "none");
+      res.set("Cache-Control", "no-store");
+      if (payload.filename) res.set("Content-Disposition", `attachment; filename="${payload.filename.replace(/[^\w.\-]/g, "_")}"`);
+      return res.end(out);
+    }
+
+    if (payload.forceMux && payload.fallbackVideoUrl && payload.fallbackAudioUrl) {
+      const out = await muxRemoteAvToBuffer(payload.fallbackVideoUrl, payload.fallbackAudioUrl);
+      res.status(200);
+      res.set("Content-Type", "video/mp4");
+      res.set("Content-Length", String(out.length));
+      res.set("Accept-Ranges", "none");
+      res.set("Cache-Control", "no-store");
+      if (payload.filename) res.set("Content-Disposition", `attachment; filename="${payload.filename.replace(/[^\w.\-]/g, "_")}"`);
+      return res.end(out);
+    }
+
     const headers = {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
     };

@@ -48,8 +48,8 @@ export function registerEmmyDevRoutes(router, deps) {
 
   const limiter = (max) => new SimpleRateLimiter(max, 60 * 1000, (req) => req.apiKeyId || req.ip).middleware();
 
-  function brandedUrl(req, { url, mime, filename }) {
-    const token = signDownloadToken({ url, mime, filename, watermark: !req.devApiNoAds }, dlTtlMs);
+  function brandedUrl(req, { url, mime, filename, audioFallbackUrl, forceAudioTranscode, fallbackVideoUrl, fallbackAudioUrl, forceMux }) {
+    const token = signDownloadToken({ url, mime, filename, watermark: !req.devApiNoAds, audioFallbackUrl, forceAudioTranscode, fallbackVideoUrl, fallbackAudioUrl, forceMux }, dlTtlMs);
     return `${publicBase}/api/v1/dev/dl/${token}`;
   }
 
@@ -79,7 +79,13 @@ export function registerEmmyDevRoutes(router, deps) {
         thumbnail: song.thumbnail,
         duration: song.duration,
         format: "mp3",
-        download_url: brandedUrl(req, { url: song.audioUrl, mime: "audio/mpeg", filename: `${sanitizeFilename(song.title)}.mp3` }),
+        download_url: brandedUrl(req, {
+          url: song.audioUrl,
+          mime: "audio/mpeg",
+          filename: `${sanitizeFilename(song.title)}.mp3`,
+          audioFallbackUrl: song.directAudioUrl || null,
+          forceAudioTranscode: !!song.directAudioUrl,
+        }),
         expires_at: expiresAt(),
       });
     }
@@ -91,7 +97,14 @@ export function registerEmmyDevRoutes(router, deps) {
       duration: video.duration,
       format: "mp4",
       quality: video.quality,
-      download_url: brandedUrl(req, { url: video.videoUrl, mime: "video/mp4", filename: `${sanitizeFilename(video.title)}.mp4` }),
+      download_url: brandedUrl(req, {
+        url: video.videoUrl,
+        mime: "video/mp4",
+        filename: `${sanitizeFilename(video.title)}.mp4`,
+        fallbackVideoUrl: video.fallbackVideoUrl,
+        fallbackAudioUrl: video.fallbackAudioUrl,
+        forceMux: video.forceMux,
+      }),
       expires_at: expiresAt(),
     });
   });
