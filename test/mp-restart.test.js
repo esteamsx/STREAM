@@ -88,7 +88,7 @@ test("chess: the downtime is not charged to the player on move", async () => {
   b.connect("A"); b.connect("B");
   const hello = b.last("B", "hello").game;
   assert.equal(hello.status, "active");
-  assert.ok(hello.clocks.b > 29.5 * 60_000, "black clock was " + hello.clocks.b);
+  assert.ok(hello.clocks.b > 14.5 * 60_000, "black clock was " + hello.clocks.b);
   assert.equal(hello.gameMode, "standard");
   clock.t += 3_000;
   assert.ok(b.chess.myGame("B").clocks.b < hello.clocks.b);

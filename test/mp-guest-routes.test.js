@@ -271,3 +271,54 @@ test("guest links expire only by their own rules, not because of a restart", asy
   assert.notEqual(gone.body.status, "open", "a record past its own expiry is removed on boot");
   assert.equal(docs.has(key), false);
 });
+
+test("chess: an authenticated invite joins under the account UID and records results to that account", async () => {
+  const fake = createFakeFirestore();
+  const w = await boot("chess", fake);
+  w.connectUser("HOST");
+  w.connectUser("ACCOUNT");
+  const created = await w.call("POST", "/api/chess/guest/links", { uid: "HOST", body: { color: "white", mode: "standard" } });
+  assert.equal(created.status, 200);
+  const token = created.body.link.token;
+
+  const joined = await w.call("POST", "/api/chess/guest/account/join/:token", { uid: "ACCOUNT", params: { token } });
+  assert.equal(joined.status, 200, JSON.stringify(joined.body));
+  const game = w.hub.myGame("ACCOUNT");
+  assert.ok(game, "account is seated in the invitation game");
+  assert.equal(game.color, "b");
+  assert.equal(game.opponent.uid, "HOST");
+  assert.equal(game.minutes, 15);
+  assert.ok(game.clocks.w <= 15 * 60 * 1000 && game.clocks.w > 14.9 * 60 * 1000);
+  assert.ok(game.clocks.b <= 15 * 60 * 1000 && game.clocks.b > 14.9 * 60 * 1000);
+
+  for (const [uid, from, to] of [["HOST", "e2", "e4"], ["ACCOUNT", "e7", "e5"], ["HOST", "g1", "f3"], ["ACCOUNT", "b8", "c6"], ["HOST", "f1", "b5"], ["ACCOUNT", "a7", "a6"]]) {
+    const seat = w.hub.myGame(uid);
+    w.hub.move(uid, game.id, seat.key, { from, to });
+  }
+  w.hub.resign("ACCOUNT", game.id, game.key);
+  await new Promise((resolve) => setImmediate(resolve));
+  const accountStats = await w.playerStats.getStats("ACCOUNT", "chess");
+  const hostStats = await w.playerStats.getStats("HOST", "chess");
+  assert.equal(accountStats.played, 1);
+  assert.equal(accountStats.losses, 1);
+  assert.equal(hostStats.played, 1);
+  assert.equal(hostStats.wins, 1);
+  await w.persistence.shutdown();
+});
+
+test("chess: account invite join rejects the host and only allows the invited seat", async () => {
+  const fake = createFakeFirestore();
+  const w = await boot("chess", fake);
+  w.connectUser("HOST");
+  w.connectUser("ACCOUNT");
+  w.connectUser("OTHER");
+  const created = await w.call("POST", "/api/chess/guest/links", { uid: "HOST", body: { color: "random" } });
+  const token = created.body.link.token;
+  const self = await w.call("POST", "/api/chess/guest/account/join/:token", { uid: "HOST", params: { token } });
+  assert.equal(self.status, 400);
+  const joined = await w.call("POST", "/api/chess/guest/account/join/:token", { uid: "ACCOUNT", params: { token } });
+  assert.equal(joined.status, 200);
+  const other = await w.call("POST", "/api/chess/guest/account/join/:token", { uid: "OTHER", params: { token } });
+  assert.equal(other.status, 409);
+  await w.persistence.shutdown();
+});

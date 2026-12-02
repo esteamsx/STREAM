@@ -9,7 +9,8 @@ import { requestStreakGift } from "/game-streak-gift.js";
 
 const GUEST_MATCH = /^\/chess\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : null;
-const BASE = GUEST_TOKEN ? "/api/chess/guest" : "/api/chess";
+const ACCOUNT_INVITE = !!(GUEST_TOKEN && new URLSearchParams(location.search).get("account") === "1");
+const BASE = GUEST_TOKEN && !ACCOUNT_INVITE ? "/api/chess/guest" : "/api/chess";
 const SAVE_KEY = "cx_savedgame";
 const CHESS_MOVE_MS = 90 * 1000;
 const CHESS_GAME_MAX_MS = 50 * 60 * 1000;
@@ -81,7 +82,7 @@ const state = {
   offset: 0,
   game: null,
   links: null,
-  guest: GUEST_TOKEN ? { token: GUEST_TOKEN, info: null, name: store("guestname", "") } : null,
+  guest: GUEST_TOKEN ? { token: GUEST_TOKEN, info: null, name: store("guestname", ""), choice: null, joiningAccount: false } : null,
   loadingPlayers: false,
 };
 
@@ -201,7 +202,7 @@ function connect() {
       finishOnline(null, "abandoned_both", true);
     }
     if (!GUEST_TOKEN && d.spectate && !(state.game && state.game.id === d.spectate.id)) startSpectate(d.spectate);
-    if (GUEST_TOKEN) { if (!state.game) refreshGuestInfo(); return; }
+    if (GUEST_TOKEN) { if (ACCOUNT_INVITE) { if (!state.game && !state.guest.accountJoinStarted) joinAccountInvite(); } else if (!state.game) refreshGuestInfo(); return; }
     renderLobby();
     loadPlayers();
     loadLinks();
@@ -354,7 +355,7 @@ function renderOnlinePanel(card) {
 
 const GAME_MODES = [
   { id: "quick", name: "Quick Play", note: "90 seconds a move. A game lasts up to 50 minutes." },
-  { id: "standard", name: "Standard Play", note: "30 minutes on each player's clock. No move or game limit." },
+  { id: "standard", name: "Standard Play", note: "15 minutes on each player's clock. No move or game limit." },
 ];
 const modeName = (m) => (m === "standard" ? "Standard Play" : "Quick Play");
 
@@ -400,10 +401,10 @@ function guestBox() {
     }, [text]))));
   };
   chips("You play as", [["random", "Random"], ["white", "White"], ["black", "Black"]], () => gopt.color, (v) => { gopt.color = v; save("gcolor", v); });
-  box.appendChild(h("button", { type: "button", class: "cx-btn", id: "cxMakeLink", onclick: () => openCreateSheet() }, ["Create game link"]));
+  box.appendChild(h("button", { type: "button", class: "cx-btn", id: "cxMakeLink", onclick: () => openCreateSheet() }, ["Create Multiplayer Link"]));
   box.appendChild(learnMore([
-    "Make a link for someone who does not have an account. They can play you straight away.",
-    "Pick Quick Play (90 seconds a move) or Standard Play (30 minutes on each player's clock) when you create the link.",
+    "Create a multiplayer link so someone can join as a guest or sign in with Google.",
+    "Pick Quick Play (90 seconds a move) or Standard Play (15 minutes on each player's clock) when you create the link.",
     "A link nobody plays on stops working after 24 hours, and it stops working when the game ends.",
   ]));
   if (state.links && state.links.length) {
@@ -412,7 +413,7 @@ function guestBox() {
       const url = guestLinkUrl(l.token);
       const playing = l.status === "playing";
       box.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
-        h("div", { class: "grow" }, [h("b", { text: "Guest game" }), h("span", { class: "cx-sub", text: modeName(l.mode) + " | " + (playing ? "A guest is playing" : "Waiting for a guest | " + leftText(l.expiresAt - serverNow())) })]),
+        h("div", { class: "grow" }, [h("b", { text: "Multiplayer game" }), h("span", { class: "cx-sub", text: modeName(l.mode) + " | " + (playing ? "A player is playing" : "Waiting for a player | " + leftText(l.expiresAt - serverNow())) })]),
         h("div", { class: "acts" }, playing ? [] : [
           (() => { const sb = h("button", { type: "button", class: "cx-vbtn sm on", "data-copy": l.token, "aria-label": "Share game link", onclick: () => shareLink(url) }); sb.innerHTML = VI.share; return sb; })(),
           h("button", { type: "button", class: "cx-btn ghost sm", "data-cancel": l.token, onclick: (e) => cancelLink(l, e.currentTarget) }, ["End"]),
@@ -438,7 +439,7 @@ function openCreateSheet() {
   const paint = () => { cards.textContent = ""; cards.appendChild(modeCards(() => mode, (v) => { mode = v; paint(); })); };
   paint();
   const m = modal([
-    h("h2", { text: "Create game" }),
+    h("h2", { text: "Create Multiplayer Link" }),
     h("p", { text: "Choose how this game is timed." }),
     h("div", { style: "margin-top:12px" }, [cards]),
     h("div", { class: "row" }, [
@@ -447,7 +448,7 @@ function openCreateSheet() {
         const btn = e.currentTarget;
         busy(btn, true);
         if (await createLink(mode)) m.close(); else busy(btn, false);
-      } }, ["Create link"]),
+      } }, ["Create Multiplayer Link"]),
     ]),
   ]);
 }
@@ -562,7 +563,7 @@ function openChallengeSheet(p) {
     learnMore([
       "They will see your request and can accept or decline.",
       "Quick Play: each player must make each move within 90 seconds, and a game lasts up to 50 minutes. If it is still undecided, the stronger position wins.",
-      "Standard Play: each player has 30 minutes on their own clock, which runs only on their turn.",
+      "Standard Play: each player has 15 minutes on their own clock, which runs only on their turn.",
     ]),
     h("div", { class: "row" }, [
       h("button", { type: "button", class: "cx-btn ghost", onclick: () => m.close() }, ["Cancel"]),
@@ -1991,6 +1992,10 @@ function renderGuest() {
   if (info.status === "playing" && !info.you) { ended("This link is already in use", "Someone is already playing on this link. Create your own game to play."); return; }
   const host = info.host || {};
   const hostLine = h("div", { class: "cx-hostline" }, [avatar({ name: host.name || host.username, photo: host.photo })]);
+  if (ACCOUNT_INVITE && state.guest.joiningAccount) {
+    card([hostLine, h("h2", { text: "Joining as your account" }), h("p", { class: "cx-hint", text: "Connecting to your Chess account…" })]);
+    return;
+  }
   if (state.guest.joined) {
     const waiting = state.conn === "unavailable"
       ? [h("p", { class: "cx-hint", text: "Could not connect. Check your internet and try again." }), h("button", { type: "button", class: "cx-btn", id: "cxGuestReconnect", onclick: () => { retries = 0; connect(); } }, ["Reconnect"])]
@@ -2001,13 +2006,21 @@ function renderGuest() {
     return;
   }
   const input = h("input", { class: "cx-field", id: "cxGuestName", type: "text", maxlength: "20", placeholder: "Your name", autocomplete: "off", value: keepName || "" });
-  card([
+  const choose = (choice) => { state.guest.choice = choice; renderGuest(); };
+  const kids = [
     hostLine,
     h("h2", { text: (host.name || host.username || "Someone") + " invited you to play chess" }),
-    h("p", { class: "cx-hint", style: "margin-top:8px", text: (info.mode === "standard" ? "30 minutes on each player's clock." : "90 seconds a move.") + " No account needed. Pick a name and join." }),
-    input,
-    h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"]),
-  ]);
+    h("p", { class: "cx-hint", style: "margin-top:8px", text: (info.mode === "standard" ? "15 minutes on each player's clock." : "90 seconds a move.") + " Choose how you want to join." }),
+  ];
+  if (!state.guest.choice) {
+    kids.push(
+      h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]),
+      h("button", { type: "button", class: "cx-btn ghost", id: "cxContinueGoogle", onclick: () => { const target = "/chess/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1"; location.assign("/login?next=" + encodeURIComponent(target)); } }, ["Continue with Google"]),
+    );
+  } else {
+    kids.push(input, h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"]));
+  }
+  card(kids);
 }
 
 async function joinGuest(btn, input) {
@@ -2031,15 +2044,33 @@ async function joinGuest(btn, input) {
   }
 }
 
+async function joinAccountInvite() {
+  state.guest.accountJoinStarted = true;
+  try {
+    await api("/api/chess/guest/account/join/" + encodeURIComponent(GUEST_TOKEN), {});
+    state.guest.joined = true;
+    state.guest.joiningAccount = false;
+    renderGuest();
+  } catch (e) {
+    state.guest.joiningAccount = false;
+    state.guest.accountJoinStarted = false;
+    toast(e.message);
+    if (e.code === "ended" || e.code === "playing" || e.code === "expired") refreshGuestInfo();
+    else renderGuest();
+  }
+}
+
 async function initGuest() {
-  if (await claimGuestIfRequested({ base: BASE })) return;
+  if (!ACCOUNT_INVITE && await claimGuestIfRequested({ base: BASE })) return;
   $("cxMenu").hidden = true;
   const back = $("cxBack");
   if (back) back.setAttribute("href", "/chess");
   renderGuest();
   try { state.guest.info = await api("/api/chess/guest/info/" + encodeURIComponent(GUEST_TOKEN)); }
   catch (e) { state.guest.info = { status: "error", error: e.message }; }
-  if (state.guest.info.you && state.guest.info.status === "playing") { state.guest.joined = true; retries = 0; connect(); }
+  if (ACCOUNT_INVITE) {
+    if (state.guest.info.status === "open" || (state.guest.info.status === "playing" && state.guest.info.you)) { state.guest.joined = true; state.guest.joiningAccount = state.guest.info.status === "open"; connect(); }
+  } else if (state.guest.info.you && state.guest.info.status === "playing") { state.guest.joined = true; retries = 0; connect(); }
   renderGuest();
 }
 

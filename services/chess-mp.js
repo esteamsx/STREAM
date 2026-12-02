@@ -5,7 +5,7 @@ import { Chess } from "../public/chess/chess-engine.js";
 export const TIME_OPTIONS = [3, 5, 10, 15, 30];     // kept only so older callers keep working
 export const MOVE_MS = 90 * 1000;
 export const GAME_MAX_MS = 50 * 60 * 1000;
-export const STANDARD_CLOCK_MS = 30 * 60 * 1000;
+export const STANDARD_CLOCK_MS = 15 * 60 * 1000;
 export const GAME_MODES = ["quick", "standard"];
 const RESUME_MIN_MS = 30 * 1000;         // a player who comes back (a refresh, a reconnect) always gets at least this long to move
 const ACK_MAX_MS = 45 * 1000;           // a player whose phone has not yet confirmed the last move gets up to this much extra
@@ -399,7 +399,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       profiles: { [fromUid]: users.get(fromUid).profile, [toUid]: users.get(toUid).profile },
       chess: new Chess(),
       gameMode: std ? "standard" : "quick",
-      minutes: std ? 30 : 50,
+      minutes: std ? 15 : 50,
       clocks: std ? { w: STANDARD_CLOCK_MS, b: STANDARD_CLOCK_MS } : { w: MOVE_MS, b: MOVE_MS },
       turnStartedAt: now(),
       moveDeadline: now() + (std ? STANDARD_CLOCK_MS : MOVE_MS),

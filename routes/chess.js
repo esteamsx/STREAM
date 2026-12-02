@@ -346,7 +346,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     if (mode !== "quick" && mode !== "standard") return res.status(400).json({ error: "Pick a valid game mode.", code: "bad_mode" });
     let open = 0;
     for (const l of links.values()) if (l.hostUid === req.uid && ["open", "playing"].includes(linkStatus(l))) open++;
-    if (open >= MAX_OPEN_LINKS) return res.status(400).json({ error: "You already have " + MAX_OPEN_LINKS + " active guest links. Cancel one first." });
+    if (open >= MAX_OPEN_LINKS) return res.status(400).json({ error: "You already have " + MAX_OPEN_LINKS + " active multiplayer links. End one first." });
     const token = crypto.randomBytes(9).toString("base64url");
     const now = Date.now();
     const link = { token, hostUid: req.uid, color, mode, createdAt: now, expiresAt: now + LINK_LIFETIME_MS, status: "open", guestUid: null, gameId: null, endedAt: null, result: null };
@@ -368,13 +368,32 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     res.set("Cache-Control", "no-store").json({ ok: true });
   });
 
+  router.post("/api/chess/guest/account/join/:token", requireAuth, requireSiteOrigin, challengeLimiter, (req, res) => {
+    const link = links.get(String(req.params.token || ""));
+    if (!link) return res.status(404).json({ error: "This game link is no longer available.", code: "ended" });
+    if (link.hostUid === req.uid) return res.status(400).json({ error: "You cannot join your own game link.", code: "is_host" });
+    const status = linkStatus(link);
+    if (status === "playing" && link.guestUid === req.uid) return res.set("Cache-Control", "no-store").json({ ok: true, alreadyJoined: true });
+    if (status !== "open") return res.status(409).json({ error: "This game link is no longer available.", code: status });
+    try {
+      const gameId = hub.startDirect(link.hostUid, req.uid, { color: link.color, mode: link.mode });
+      link.guestUid = req.uid;
+      link.gameId = gameId;
+      link.status = "playing";
+      return res.set("Cache-Control", "no-store").json({ ok: true, gameId });
+    } catch (e) {
+      const conflict = e && ["host_offline", "host_busy", "busy", "not_connected"].includes(e.code);
+      return res.status(conflict ? 409 : 400).json({ error: e.message || "Could not join this game link.", code: e.code || "join_failed" });
+    }
+  });
+
   router.get("/api/chess/guest/info/:token", guestIpLimiter, async (req, res) => {
     res.set("Cache-Control", "no-store");
     const l = links.get(String(req.params.token || ""));
     if (!l) return res.json({ status: "ended" });
     const status = linkStatus(l);
     const me = readGuest(req);
-    const you = !!(me && l.guestUid === me.uid);
+    const you = !!((me && l.guestUid === me.uid) || (req.uid && l.guestUid === req.uid));
     const out = { status, expiresAt: l.expiresAt, you, mode: l.mode || "quick" };
     if (status === "finished") out.result = l.result;
     if (status === "open" || (status === "playing" && you)) {
