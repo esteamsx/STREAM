@@ -57,10 +57,10 @@ test("chess: quick and standard controls are consistent and Quick timeout is ser
   const standardChallenge = standard.chess.challenge("A", { toUid: "B", color: "white", mode: "standard" });
   standard.chess.respond("B", standardChallenge.id, true);
   const sw = standard.chess.myGame("A"), sb = standard.chess.myGame("B");
-  assert.equal(STANDARD_TOTAL_MS, 10 * 60 * 1000);
+  assert.equal(STANDARD_TOTAL_MS, 20 * 60 * 1000);
   assert.equal(sw.minutes, 10);
   assert.equal(sw.minutes, sb.minutes);
-  assert.equal(STANDARD_CLOCK_MS, 5 * 60 * 1000);
+  assert.equal(STANDARD_CLOCK_MS, 10 * 60 * 1000);
   assert.deepEqual(sw.clocks, sb.clocks);
   assert.equal(sw.clocks.w, STANDARD_CLOCK_MS);
   assert.equal(sw.clocks.b, STANDARD_CLOCK_MS);
@@ -168,6 +168,10 @@ test("chess: a finished game is not restored as active and expires on its own ru
   a.chess.respond("B", id, true);
   const ga = a.chess.myGame("A");
   a.chess.resign("A", ga.id, ga.key);
+  assert.equal(a.last("A", "game_over").winner, "b");
+  assert.equal(a.last("A", "game_over").reason, "resign");
+  assert.equal(a.last("B", "game_over").winner, "b");
+  assert.equal(a.last("B", "game_over").reason, "resign");
   await a.persist.flush();
   const b = await restart(fake, clock, 60_000);
   b.connect("A");

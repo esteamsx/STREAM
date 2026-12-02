@@ -381,7 +381,7 @@ function renderOnlinePanel(card) {
 
 const GAME_MODES = [
   { id: "quick", name: "Quick Play", note: "30 seconds a move. A game lasts up to 30 minutes." },
-  { id: "standard", name: "Standard Play", note: "5 minutes per player (10 minutes total)." },
+  { id: "standard", name: "Standard Play", note: "10 minutes per player (20 minutes total)." },
 ];
 const modeName = (m) => (m === "standard" ? "Standard Play" : "Quick Play");
 
@@ -430,7 +430,7 @@ function guestBox() {
   box.appendChild(h("button", { type: "button", class: "cx-btn", id: "cxMakeLink", onclick: () => openCreateSheet() }, ["Create Multiplayer Link"]));
   box.appendChild(learnMore([
     "Create a multiplayer link so someone can join as a guest or sign in with Google.",
-    "Pick Quick Play (30 seconds a move, up to 30 minutes total) or Standard Play (5 minutes per player, 10 minutes total) when you create the link.",
+    "Pick Quick Play (30 seconds a move, up to 30 minutes total) or Standard Play (10 minutes per player, 20 minutes total) when you create the link.",
     "A link nobody plays on stops working after 24 hours, and it stops working when the game ends.",
   ]));
   if (state.links && state.links.length) {
@@ -589,7 +589,7 @@ function openChallengeSheet(p) {
     learnMore([
       "They will see your request and can accept or decline.",
       "Quick Play: each player must make each move within 30 seconds, and a game lasts up to 30 minutes. If it is still undecided, the stronger position wins.",
-      "Standard Play: each player has 5 minutes on their own clock (10 minutes total), which runs only on their turn.",
+      "Standard Play: each player has 10 minutes on their own clock (20 minutes total), which runs only on their turn.",
     ]),
     h("div", { class: "row" }, [
       h("button", { type: "button", class: "cx-btn ghost", onclick: () => m.close() }, ["Cancel"]),
@@ -2163,7 +2163,7 @@ function renderGuest() {
   const kids = [
     hostLine,
     h("h2", { text: (host.name || host.username || "Someone") + " invited you to play chess" }),
-    h("p", { class: "cx-hint", style: "margin-top:8px", text: (info.mode === "standard" ? "5 minutes per player (10 minutes total)." : "30 seconds a move, up to 30 minutes total.") + " Choose how you want to join." }),
+    h("p", { class: "cx-hint", style: "margin-top:8px", text: (info.mode === "standard" ? "10 minutes per player (20 minutes total)." : "30 seconds a move, up to 30 minutes total.") + " Choose how you want to join." }),
   ];
   if (!state.guest.choice) {
     kids.push(
