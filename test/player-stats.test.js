@@ -36,13 +36,13 @@ test("friendly Chess results are not counted in competitive stats or ratings", a
   assert.deepEqual(await stats.getStats("B", "chess"), beforeB);
 });
 
-test("three rated wins against the same equally rated account raise a 5.0 rating to 5.6", async () => {
+test("three rated wins against the same equally rated account raise a 5.0 rating to 5.8", async () => {
   const { stats, clock } = make();
   for (let i = 1; i <= 3; i++) {
     clock.t += 60_000;
     assert.equal((await stats.recordResult(duel("win-" + i, "A", "B", "win"))).rated, true);
   }
-  assert.equal((await stats.getStats("A", "chess")).rating, 5.6);
+  assert.equal((await stats.getStats("A", "chess")).rating, 5.8);
 });
 
 test("draws count as draws for both players", async () => {
@@ -81,27 +81,21 @@ test("draw ratings move toward the opponent when player ratings differ", async (
   assert.equal(result.rated, true);
   const aAfter = await stats.getStats("A", "chess");
   const bAfter = await stats.getStats("B", "chess");
-  assert.ok(aAfter.rating < aBefore.rating);
-  assert.ok(bAfter.rating > bBefore.rating);
+  assert.ok(await stats.getExactRating("A", "chess") < aBefore.rating);
+  assert.ok(await stats.getExactRating("B", "chess") > bBefore.rating);
 });
 
-test("a second consecutive rated draw lowers rating less than a loss", async () => {
+test("equal-rated draws remain neutral instead of receiving a non-Elo streak penalty", async () => {
   const { stats, clock } = make();
   await stats.recordResult(duel("draw-1", "A", "B", "draw", { reason: "stalemate" }));
   const afterFirst = await stats.getStats("A", "chess");
   assert.equal(afterFirst.rating, 5);
   clock.t += 60_000;
   await stats.recordResult(duel("draw-2", "A", "B", "draw", { reason: "stalemate" }));
-  const afterSecond = await stats.getStats("A", "chess");
-  assert.equal(afterSecond.rating, 4.9);
+  assert.equal((await stats.getStats("A", "chess")).rating, 5);
   clock.t += 60_000;
   await stats.recordResult(duel("draw-3", "A", "B", "draw", { reason: "stalemate" }));
-  const afterThird = await stats.getStats("A", "chess");
-  assert.ok(afterThird.rating < afterSecond.rating);
-
-  const other = make();
-  await other.stats.recordResult(duel("loss-1", "C", "D", "loss"));
-  assert.ok(afterSecond.rating > (await other.stats.getStats("C", "chess")).rating);
+  assert.equal((await stats.getStats("A", "chess")).rating, 5);
 });
 
 test("the same game can never be counted twice", async () => {
@@ -119,24 +113,25 @@ test("exact ratings preserve two-decimal threshold values while display stats re
   assert.equal((await stats.getStats("A", "chess")).rating, 8.5);
 });
 
-test("account-versus-guest games count and rate the account but leave the guest unranked", async () => {
-  const { stats } = make();
+test("anonymous guest games count in history but are unrated without a durable guest identity", async () => {
+  const { stats, fake } = make();
   const res = await stats.recordResult(duel("g1", "HOST", "guest_abc", "win"));
-  assert.equal(res.rated, true);
+  assert.equal(res.rated, false);
   const host = await stats.getStats("HOST", "chess");
   assert.equal(host.played, 1);
   assert.equal(host.wins, 1);
-  assert.ok(host.rating > 5);
+  assert.equal(host.rating, 5);
   assert.equal((await stats.getStats("guest_abc", "chess")).rating, 5);
+  assert.equal(fake.raw("playerStats", "guest_abc").games.chess.guestRating, 5);
 });
 
-test("three wins against the same guest raise a new account rating from 5.0 to 5.6", async () => {
+test("repeated results against an anonymous guest cannot move the registered player's rating", async () => {
   const { stats, clock } = make();
   for (let i = 1; i <= 3; i++) {
     clock.t += 60_000;
-    assert.equal((await stats.recordResult(duel("guest-win-" + i, "HOST", "guest_abc", "win"))).rated, true);
+    assert.equal((await stats.recordResult(duel("guest-win-" + i, "HOST", "guest_abc", "win"))).rated, false);
   }
-  assert.equal((await stats.getStats("HOST", "chess")).rating, 5.6);
+  assert.equal((await stats.getStats("HOST", "chess")).rating, 5);
   assert.equal((await stats.getStats("guest_abc", "chess")).rating, 5);
 });
 
@@ -146,10 +141,10 @@ test("legacy all-win records exclusively against guests are recovered once", asy
     played: 3, wins: 3, losses: 0, draws: 0, rating: 5, ratedGames: 0,
     pairs: { guest_abc: [1, 2, 3] }, recent: ["old-1", "old-2", "old-3"],
   } } });
-  assert.equal((await stats.getStats("HOST", "chess")).rating, 5.6);
+  assert.equal((await stats.getStats("HOST", "chess")).rating, 5.8);
   const recovered = fake.raw("playerStats", "HOST").games.chess;
   assert.equal(recovered.ratedGames, 3);
-  assert.equal((await stats.getStats("HOST", "chess")).rating, 5.6);
+  assert.equal((await stats.getStats("HOST", "chess")).rating, 5.8);
 });
 
 test("games abandoned almost at once are not counted, but real short wins are", async () => {

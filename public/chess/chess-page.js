@@ -1287,7 +1287,7 @@ function renderGameInfo() {
 
 function resultText(g) {
   const r = g.result || {};
-  if (r.reason === "timeout_material_draw") return "The player who ran out of time had a material advantage of at least 3 points.";
+  if (r.reason === "timeout_material_draw") return "Game ends in Draw.";
   if (g.spectator) {
     const why = { checkmate: "checkmate", resign: "resignation", timeout: "time", move_timeout: "a move taking over 30 seconds", adjudicated: "the better position when time ended", abandoned: "a player leaving", stalemate: "stalemate", agreement: "agreement", insufficient: "not enough pieces", repetition: "repetition", fifty: "the 50-move rule", timeout_insufficient: "time running out against too few pieces to win" }[r.reason] || r.reason;
     return r.winner == null ? "Draw by " + why : (r.winner === "w" ? "White" : "Black") + " won by " + why;
@@ -1508,11 +1508,16 @@ function showResult() {
   if (!g) return;
   const r = g.result || {};
   if (r.winner == null) sound.draw(); else sound.win();     // whoever wins, the winner tune plays
-  const title = r.reason === "timeout_material_draw" ? "DRAW — Material Advantage Protection" : r.winner == null ? "Draw" : g.spectator ? (r.winner === "w" ? "White wins" : "Black wins") : r.winner === g.myColor ? "You won!" : "You lost";
+  const materialProtectionDraw = r.reason === "timeout_material_draw";
+  const title = materialProtectionDraw ? "DRAW" : r.winner == null ? "Draw" : g.spectator ? (r.winner === "w" ? "White wins" : "Black wins") : r.winner === g.myColor ? "You won!" : "You lost";
   const canRematch = g.mode === "online" && !g.spectator && !GUEST_TOKEN && !(g.opponent && g.opponent.guest);
   const rewardLine = h("p", { id: "cxReward", class: "cx-reward", hidden: true });
   const m = modal([
     h("h2", { id: "cxResultTitle", text: title }),
+    materialProtectionDraw ? h("details", { class: "cx-learn mini cx-result-learn" }, [
+      h("summary", { text: "Learn More" }),
+      h("div", {}, [h("p", { text: "The player who ran out of time had a material advantage of at least 3 points." })]),
+    ]) : null,
     h("p", { id: "cxResultText", text: resultText(g) }),
     rewardLine,
     h("div", { class: "row" }, [

@@ -6,9 +6,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const RATED_PAIR_LIMIT = 5;
 const COUNTED_PAIR_LIMIT = 12;
 const RECENT_KEEP = 12;
-const DRAW_STREAK_START = 2;
-const DRAW_PENALTY_STEP = 0.1;
-const DRAW_PENALTY_MAX = 0.25;
 const GAME_KEYS = ["chess", "whot", "snakes", "ttt", "ludo"];
 
 const ABORT_REASONS = {
@@ -21,7 +18,7 @@ const ABORT_REASONS = {
 
 export const isGuestUid = (uid) => String(uid || "").startsWith("guest_");
 
-const emptyGame = () => ({ played: 0, wins: 0, losses: 0, draws: 0, rating: RATING_START, ratedGames: 0, guestRating: RATING_START, drawStreak: 0, pairs: {}, recent: [] });
+const emptyGame = () => ({ played: 0, wins: 0, losses: 0, draws: 0, rating: RATING_START, ratedGames: 0, guestRating: RATING_START, drawStreak: 0, guestRatingState: "", pairs: {}, recent: [] });
 
 function cleanGame(g) {
   const e = emptyGame();
@@ -30,6 +27,7 @@ function cleanGame(g) {
   e.rating = Number.isFinite(Number(g.rating)) ? roundRating(Number(g.rating)) : RATING_START;
   e.guestRating = Number.isFinite(Number(g.guestRating)) ? roundRating(Number(g.guestRating)) : RATING_START;
   e.drawStreak = Math.max(0, Math.floor(Number(g.drawStreak) || 0));
+  e.guestRatingState = g.guestRatingState === "unrated_identity" ? g.guestRatingState : "";
   e.pairs = g.pairs && typeof g.pairs === "object" ? g.pairs : {};
   e.recent = Array.isArray(g.recent) ? g.recent.slice(-RECENT_KEEP) : [];
   return e;
@@ -106,7 +104,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       // Before guest games were rated, their outcome counters and opponent IDs
       // were retained, but not per-result outcomes. Recover only the unambiguous
       // all-win case, with a small enough opponent history to have been rated.
-      if (g.ratedGames || !g.played || g.played > RATED_PAIR_LIMIT || g.wins !== g.played || g.losses || g.draws ||
+      if (g.ratedGames || g.guestRatingState || !g.played || g.played > RATED_PAIR_LIMIT || g.wins !== g.played || g.losses || g.draws ||
           pairCount !== g.played || !pairEntries.length || pairEntries.some(([opponent]) => !isGuestUid(opponent))) return null;
       let rating = RATING_START;
       let ratedGames = 0;
@@ -157,10 +155,10 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       });
       if (entries.some((e) => e.g.recent.includes(result.gameId))) return { skipped: "duplicate" };
       let counted = true;
-      // A guest can still be the opponent for an account's rated result. Keep
-      // guest records unranked, but rate each registered account against the
-      // guest's starting rating so solo multiplayer games affect the account.
-      let rated = entries.some((e) => !isGuestUid(e.uid));
+      // Guest UIDs are minted per multiplayer link, so they are not a durable
+      // player identity across separate games. Keep anonymous guest matches
+      // counted for history, but unrated to prevent rating resets/farming.
+      let rated = entries.every((e) => !isGuestUid(e.uid));
       for (const a of entries) {
         for (const b of entries) {
           if (a === b) continue;
@@ -180,16 +178,14 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         if (rating) {
           if (isGuestUid(e.uid)) {
             e.g.guestRating = rating.get(e.uid).after;
+            e.g.ratedGames += 1;
           } else {
-            e.g.drawStreak = e.outcome === "draw" ? e.g.drawStreak + 1 : 0;
-            const drawPenalty = e.outcome === "draw" && e.g.drawStreak >= DRAW_STREAK_START
-              ? Math.min(DRAW_PENALTY_MAX, DRAW_PENALTY_STEP * (e.g.drawStreak - DRAW_STREAK_START + 1))
-              : 0;
-            e.g.rating = roundRating(rating.get(e.uid).after - drawPenalty);
+            e.g.rating = roundRating(rating.get(e.uid).after);
             e.g.ratedGames += 1;
             recordedRatings[e.uid] = e.g.rating;
           }
         }
+        if (!rating && entries.some((player) => isGuestUid(player.uid)) && !isGuestUid(e.uid)) e.g.guestRatingState = "unrated_identity";
         const pairs = {};
         for (const o of entries) {
           if (o === e) continue;

@@ -1,7 +1,10 @@
 export const RATING_MIN = 0;
 export const RATING_MAX = 10;
 export const RATING_START = 5;
-export const RATING_SCALE = 2;
+// One site-rating point represents about 100 Elo points. The classic 400-point
+// logistic divisor therefore becomes 4 on this 0–10 scale (a 2-point gap gives
+// the higher player roughly 0.76 expected score, matching FIDE's table).
+export const RATING_SCALE = 4;
 
 export const clampRating = (r) => Math.min(RATING_MAX, Math.max(RATING_MIN, Number.isFinite(r) ? r : RATING_START));
 export const roundRating = (r) => Math.round(clampRating(r) * 100) / 100;
@@ -13,6 +16,9 @@ export function expectedScore(rating, opponent) {
 
 export function kFactor(ratedGames) {
   const n = Number(ratedGames) || 0;
+  // Calibrated for a 0–10 rating scale: 0.60/0.35/0.20 corresponds roughly
+  // to FIDE K=60/35/20 when one site point is about 100 Elo points. New players
+  // move faster; established ratings settle as more results accumulate.
   if (n < 10) return 0.6;
   if (n < 30) return 0.35;
   return 0.2;
@@ -21,7 +27,8 @@ export function kFactor(ratedGames) {
 const SCORE = { win: 1, draw: 0.5, loss: 0 };
 
 export function pairDelta(me, opp, score) {
-  return kFactor(me.ratedGames) * (score - expectedScore(me.rating, opp.rating));
+  const k = (kFactor(me.ratedGames) + kFactor(opp.ratedGames)) / 2;
+  return k * (score - expectedScore(me.rating, opp.rating));
 }
 
 export function rateMatch(players) {

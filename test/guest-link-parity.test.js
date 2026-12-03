@@ -172,7 +172,10 @@ test("Chess Friendly is independent of timing mode and visibly marked before and
 
 test("Chess material-protection timeout draws have the requested result title and explanation", () => {
   const source = read("../public/chess/chess-page.js");
-  assert.match(source, /DRAW — Material Advantage Protection/);
+  assert.match(source, /materialProtectionDraw \? "DRAW"/);
+  assert.match(source, /materialProtectionDraw \? h\("details"/);
+  assert.match(source, /h\("summary", \{ text: "Learn More" \}\)/);
   assert.match(source, /The player who ran out of time had a material advantage of at least 3 points\./);
+  assert.match(source, /r\.reason === "timeout_material_draw"\) return "Game ends in Draw\."/);
   assert.match(source, /r\.reason === "timeout_material_draw"/);
 });

@@ -55,6 +55,19 @@ test("expected scores of two players add up to one", () => {
   for (const [x, y] of [[5, 5], [2, 8], [9.5, 0.5]]) assert.ok(Math.abs(expectedScore(x, y) + expectedScore(y, x) - 1) < 1e-9);
 });
 
+test("the 0–10 curve maps a two-point gap to the FIDE 200-point expectation", () => {
+  assert.ok(Math.abs(expectedScore(7, 5) - 0.76) < 0.01);
+  assert.ok(Math.abs(expectedScore(5, 7) - 0.24) < 0.01);
+});
+
+test("unequal player K factors still transfer the same total rating in a head-to-head game", () => {
+  const result = rateMatch([P("new", 5, 0, "win"), P("established", 5, 40, "loss")]);
+  const changeA = result.get("new").after - result.get("new").before;
+  const changeB = result.get("established").after - result.get("established").before;
+  assert.ok(Math.abs(changeA + changeB) <= 0.01);
+  assert.ok(changeA > 0 && changeB < 0);
+});
+
 test("a long run of random matches keeps ratings fair: stronger players end up higher", () => {
   const skill = { s: 0.8, m: 0.5, w: 0.2 };
   const rating = { s: { r: 5, n: 0 }, m: { r: 5, n: 0 }, w: { r: 5, n: 0 } };
