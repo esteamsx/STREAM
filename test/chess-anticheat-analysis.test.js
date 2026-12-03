@@ -89,9 +89,22 @@ test("moves outside the leading four or more than one pawn down weaken the revie
 test("ranked-move evidence is retained in fair-play records and shown as review evidence", async () => {
   const fairplay = await readFile(new URL("../services/chess-fairplay.js", import.meta.url), "utf8");
   const admin = await readFile(new URL("../views/admin.js", import.meta.url), "utf8");
+  const routes = await readFile(new URL("../routes/chess.js", import.meta.url), "utf8");
   assert.match(fairplay, /engineCandidateRank: detail\.candidateRank/);
   assert.match(fairplay, /type: "leading_engine_candidates"/);
-  assert.match(fairplay, /if \(engineChoices\.signal\) score \+= 2/);
+  assert.match(fairplay, /investigationClassification/);
+  assert.match(fairplay, /confidenceIndicator: confidence\.score/);
+  assert.match(fairplay, /chessFairPlayAudit/);
+  assert.match(fairplay, /action,\s*previousDecision:/);
+  assert.match(fairplay, /tx\.set\(auditRef/);
+  assert.match(fairplay, /data\.decision === "confirmed"\) return \{ ok: true, noop: true/);
+  assert.match(fairplay, /reviewBands\.has/);
   assert.match(admin, /Stockfish top-four choices/);
   assert.match(admin, /review signal only/);
+  assert.match(admin, /chess-fairplay-scroll/);
+  assert.match(admin, /Inspect move-by-move Stockfish evidence/);
+  assert.match(admin, /confidence indicator/);
+  assert.match(admin, /querySelector\('details\.chess-fairplay-evidence'\)\.open/);
+  assert.match(routes, /router\.get\("\/api\/admin\/chess-fairplay", requireAuth, requireFairPlayAdmin/);
+  assert.match(routes, /router\.post\("\/api\/admin\/chess-fairplay\/:id\/:action", requireAuth, requireSiteOrigin, requireFairPlayAdmin/);
 });

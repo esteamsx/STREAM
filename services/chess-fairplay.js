@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
-import { analyzeBotGame } from "./chess-anticheat.js";
+import { analyzeBotGame, classifyEngineCorrelation, cheatingConfidenceIndicator } from "./chess-anticheat.js";
 import { outcomesFromChess } from "./player-stats.js";
 
 let dbPromise;
 const getDb = async () => (await (dbPromise ||= import("../config/firebase.js"))).db;
 const GAMES = "chessFairPlayGames";
 const ACTIVITY = "chessFairPlayActivity";
+const AUDIT = "chessFairPlayAudit";
 const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const MAX_EVENTS_PER_GAME = 80;
 const activityWindows = new Map();
@@ -23,11 +24,6 @@ export async function recordChessActivity({ uid, gameId, event, durationMs = 0 }
   return { recorded: true };
 }
 
-function classification(score, games) {
-  if (score >= 8 && games >= 3) return "HIGH_SUSPICION";
-  if (score >= 4 || games >= 3) return "SUSPICIOUS";
-  return "NORMAL";
-}
 function outcomeWithWinner(game, uid, winner) {
   if (winner == null) return "draw";
   return winner === (game.players.w === uid ? "w" : "b") ? "win" : "loss";
@@ -51,28 +47,60 @@ export async function analyzeAndSaveChessGame(game) {
     const engine = await analyzeBotGame({ moves, humanColor: color, timings, serverDurationMs: Math.max(0, record.endedAt - record.createdAt), blurCount: 0, blurMs: 0 }).catch(() => null);
     const correlation = Number.isFinite(engine?.agreement) ? Number(engine.agreement) : null;
     const engineChoices = engine?.engineChoices || {};
-    const losses = engine?.details?.map((x) => Number(x.centipawnLoss)).filter(Number.isFinite) || [];
-    let score = correlation == null ? 0 : correlation >= .9 ? 4 : correlation >= .8 ? 3 : correlation >= .7 ? 1 : 0;
-    if (engineChoices.signal) score += 2;
-    const positive = timings.filter((n) => n > 0);
-    if (positive.length >= 10) {
-      const mean = positive.reduce((a, b) => a + b, 0) / positive.length;
-      const cv = mean ? Math.sqrt(positive.reduce((a, b) => a + (b - mean) ** 2, 0) / positive.length) / mean : 1;
-      if (cv < .18) score += 1;
-      if (mean < 1800 && correlation >= .8) score += 2;
-    }
-    const prior = await db.collection(GAMES).where("playerUids", "array-contains", uid).orderBy("endedAt", "desc").limit(20).get().catch(() => null);
-    const history = prior ? prior.docs.map((d) => d.data().players?.[uid]).filter(Boolean) : [];
-    const historyCorrelation = history.map((x) => Number(x.engineCorrelation)).filter(Number.isFinite);
-    if (historyCorrelation.length >= 5 && correlation != null && correlation - historyCorrelation.reduce((a, b) => a + b, 0) / historyCorrelation.length >= .25) score += 2;
-    const finalScore = Math.min(10, score);
+    const losses = engine?.details?.map((x) => x.centipawnLoss).filter((x) => x != null && Number.isFinite(Number(x))).map(Number) || [];
+    const positive = timings.filter((n) => Number.isFinite(n) && n > 0 && n < 600000);
+    const detailed = (engine?.details || []).filter((x) => x.meaningful && x.engine === "stockfish");
+    const simpleTimed = detailed.filter((x) => Number(x.positionDifficulty) <= 35 && Number(x.thinkMs) > 0);
+    const difficultTimed = detailed.filter((x) => Number(x.positionDifficulty) >= 55 && Number(x.thinkMs) > 0);
+    const fastDifficultRate = difficultTimed.length ? difficultTimed.filter((x) => x.thinkMs < 1500).length / difficultTimed.length : null;
+    const averageFor = (items) => items.length ? Math.round(items.reduce((sum, x) => sum + Number(x.thinkMs), 0) / items.length) : null;
+    const historySnap = await db.collection(GAMES).where("playerUids", "array-contains", uid).orderBy("endedAt", "desc").limit(20).get().catch(() => null);
+    const history = historySnap ? historySnap.docs.map((d) => ({ id: d.id, game: d.data(), player: d.data().players?.[uid] }))
+      .filter((x) => x.id !== String(game.id) && x.game.friendly !== true && x.player && x.player.engineCorrelation != null && Number.isFinite(Number(x.player.engineCorrelation))) : [];
+    const historyCorrelation = history.map((x) => Number(x.player.engineCorrelation));
+    const historyTiming = history.map((x) => Number(x.player.fastDifficultRate)).filter(Number.isFinite);
+    const repeatedHistory = historyCorrelation.length >= 3 && historyCorrelation.filter((x) => x >= .75).length >= 3;
+    const priorMeanCorrelation = historyCorrelation.length ? historyCorrelation.reduce((a, b) => a + b, 0) / historyCorrelation.length : null;
+    const historySamples = history.reduce((n, x) => n + (Number(x.player.meaningfulSampledMoves) || 0), 0);
+    const meaningfulMoves = Number(engineChoices.meaningfulPositions) || 0;
+    const correlationPercent = correlation == null ? null : Math.round(correlation * 100);
+    const investigationClassification = classifyEngineCorrelation(correlationPercent);
+    const confidence = cheatingConfidenceIndicator({ correlation, meaningfulMoves: meaningfulMoves + historySamples,
+      meanCpLoss: losses.length ? losses.reduce((a, b) => a + b, 0) / losses.length : null,
+      difficultQuickRate: fastDifficultRate,
+      repeatedHistory: repeatedHistory || (historyTiming.length >= 3 && historyTiming.slice(0, 3).every((x) => x >= .6)),
+      supportingPatterns: engineChoices.signal ? 1 : 0 });
+    const meanCpLoss = losses.length ? Math.round(losses.reduce((a, b) => a + b, 0) / losses.length) : null;
     const evidence = [];
-    if (correlation != null) evidence.push({ type: "engine_correlation", value: Math.round(correlation * 100), analyzedMoves: engine.analyzed || 0 });
+    if (correlation != null) evidence.push({ type: "engine_correlation", value: correlationPercent, analyzedMoves: meaningfulMoves, exactMatches: engineChoices.exactBestMatches || 0, alternativeApprovedMoves: engineChoices.alternativeApprovedMoves || 0, classification: investigationClassification, insufficientEvidence: meaningfulMoves < 20 });
     if (engineChoices.signal) evidence.push({ type: "leading_engine_candidates", topFourRate: Math.round(engineChoices.topFourRate * 100), within100CpRate: Math.round(engineChoices.within100CpRate * 100), analyzedPositions: engineChoices.positions, comparablePositions: engineChoices.comparablePositions });
-    if (losses.length) evidence.push({ type: "centipawn_loss", average: Math.round(losses.reduce((a, b) => a + b, 0) / losses.length), moves: losses.length });
-    if (positive.length >= 10) evidence.push({ type: "thinking_time", averageMs: Math.round(positive.reduce((a, b) => a + b, 0) / positive.length), moves: positive.length });
-    record.players[uid] = { color, score: finalScore, classification: classification(finalScore, history.length + 1), previousGames: history.length, engineCorrelation: correlation, engineAnalyzedMoves: Number(engine?.analyzed) || 0, engineTopFourRate: Number.isFinite(engineChoices.topFourRate) ? Math.round(engineChoices.topFourRate * 100) : null, engineNearBestRate: Number.isFinite(engineChoices.within100CpRate) ? Math.round(engineChoices.within100CpRate * 100) : null, engineQualityPositions: Number(engineChoices.positions) || 0, bestMoveFrequency: correlation, centipawnLoss: losses.length ? Math.round(losses.reduce((a, b) => a + b, 0) / losses.length) : null, moveAccuracy: correlation == null ? null : Math.round(correlation * 100), averageThinkingMs: playerMoves.length ? Math.round(timings.reduce((a, b) => a + b, 0) / timings.length) : 0, moveCount: playerMoves.length, awayCount: activity.filter((a) => a.event === "away").length, evidence, engine: engine?.engine || "fallback" };
-    for (const detail of engine?.details || []) if (record.moves[detail.ply]) Object.assign(record.moves[detail.ply], { fen: detail.fen, engineEvaluationCp: detail.evaluationCp, engineBestMove: detail.bestMove, engineCandidateRank: detail.candidateRank, engineRegretCp: detail.regretCp, centipawnLoss: detail.centipawnLoss, engineMatch: detail.matchesBest });
+    if (meanCpLoss != null) evidence.push({ type: "centipawn_loss", average: meanCpLoss, moves: losses.length, source: "Stockfish pre/post-move evaluations; unavailable for mate or missing scores" });
+    if (positive.length) evidence.push({ type: "thinking_time", averageMs: Math.round(positive.reduce((a, b) => a + b, 0) / positive.length), moves: positive.length,
+      simpleMoves: simpleTimed.length, simpleAverageMs: averageFor(simpleTimed), difficultMoves: difficultTimed.length,
+      difficultAverageMs: averageFor(difficultTimed), difficultFastRate: fastDifficultRate == null ? null : Math.round(fastDifficultRate * 100),
+      historicalFastRates: historyTiming.length, supportingEvidenceOnly: true });
+    if (historyCorrelation.length) evidence.push({ type: "historical_correlation", games: historyCorrelation.length, priorMeanPercent: Math.round(priorMeanCorrelation * 100), currentChangePercentagePoints: correlationPercent == null ? null : Math.round(correlation * 100 - priorMeanCorrelation * 100), repeatedlyElevated: repeatedHistory, performanceChangeIsContextOnly: true });
+    record.players[uid] = { color, investigationClassification, confidenceIndicator: confidence.score, confidenceLabel: confidence.label,
+      insufficientEvidence: meaningfulMoves < 20, meaningfulSampledMoves: meaningfulMoves, excludedForcedMoves: Number(engine?.excludedForced) || 0,
+      excludedRecaptures: Number(engine?.excludedRecaptures) || 0, score: confidence.score, classification: investigationClassification,
+      previousGames: history.length, historicalRatedGames: history.length, historicalCorrelationMean: priorMeanCorrelation,
+      repeatedHighCorrelation: repeatedHistory, fastDifficultRate, simpleMoveCount: simpleTimed.length,
+      simpleAverageThinkingMs: averageFor(simpleTimed), difficultMoveCount: difficultTimed.length,
+      difficultAverageThinkingMs: averageFor(difficultTimed), engineCorrelation: correlation, engineAnalyzedMoves: meaningfulMoves,
+      exactBestMatches: engineChoices.exactBestMatches || 0, alternativeApprovedMoves: engineChoices.alternativeApprovedMoves || 0,
+      engineTopFourRate: Number.isFinite(engineChoices.topFourRate) ? Math.round(engineChoices.topFourRate * 100) : null,
+      engineNearBestRate: Number.isFinite(engineChoices.within100CpRate) ? Math.round(engineChoices.within100CpRate * 100) : null,
+      engineQualityPositions: Number(engineChoices.comparablePositions) || 0, bestMoveFrequency: correlation,
+      centipawnLoss: meanCpLoss, centipawnLossMoves: losses.length,
+      averageThinkingMs: positive.length ? Math.round(positive.reduce((a, b) => a + b, 0) / positive.length) : 0,
+      moveCount: playerMoves.length, awayCount: activity.filter((a) => a.event === "away").length, evidence, engine: engine?.engine || "fallback" };
+    for (const detail of engine?.details || []) if (record.moves[detail.ply]) Object.assign(record.moves[detail.ply], { fen: detail.fen,
+      engineEvaluationCp: detail.evaluationCp, engineBestMove: detail.bestMove, engineCandidateRank: detail.candidateRank,
+      engineAlternatives: detail.alternatives, engineRegretCp: detail.regretCp, centipawnLoss: detail.centipawnLoss,
+      centipawnLossSource: detail.centipawnLossSource, engineMatch: detail.matchesBest, meaningful: detail.meaningful,
+      forced: detail.forced, recapture: detail.recapture, exclusionReason: detail.exclusionReason,
+      positionDifficulty: detail.positionDifficulty, thinkMs: detail.thinkMs, timingSource: detail.timingSource,
+      engine: detail.engine });
   }
   await db.collection(GAMES).doc(String(game.id)).set(record, { merge: true });
   return record;
@@ -86,6 +114,7 @@ export async function listChessFairPlayGames({ limit = 40 } = {}) {
 export async function decideChessFairPlay(gameId, action, adminUid, { playerStats, addNotification } = {}) {
   const db = await getDb();
   const ref = db.collection(GAMES).doc(String(gameId || "").slice(0, 100));
+  const auditRef = db.collection(AUDIT).doc();
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return { ok: false, code: "not_found" };
@@ -93,14 +122,19 @@ export async function decideChessFairPlay(gameId, action, adminUid, { playerStat
     if (action === "reviewed") action = "clear";
     if (!["confirm", "clear", "reverse"].includes(action)) return { ok: false, code: "bad_action" };
     if (action === "reverse" && data.decision !== "confirmed") return { ok: false, code: "not_confirmed" };
+    if (action === "confirm" && data.decision === "confirmed") return { ok: true, noop: true, data: { ...data, decision: "confirmed" } };
     const next = action === "confirm" ? "confirmed" : action === "clear" ? "cleared" : "reversed";
-    tx.set(ref, { ...data, reviewed: true, reviewedAt: Date.now(), reviewedBy: String(adminUid || "").slice(0, 128), decision: next }, { merge: true });
+    const at = Date.now();
+    tx.set(ref, { ...data, reviewed: true, reviewedAt: at, reviewedBy: String(adminUid || "").slice(0, 128), decision: next }, { merge: true });
+    tx.set(auditRef, { gameId: String(gameId || "").slice(0, 100), actorUid: String(adminUid || "").slice(0, 128), action,
+      previousDecision: data.decision || null, decision: next, playerUids: data.playerUids || [], at });
     return { ok: true, data: { ...data, decision: next } };
   }).then(async (result) => {
     if (!result.ok || !playerStats || result.data.friendly === true) return result;
     const game = { id: result.data.gameId, players: Object.fromEntries(Object.entries(result.data.players || {}).map(([uid, p]) => [p.color, uid])), result: result.data.result, moves: result.data.moves };
     const original = outcomesFromChess(game);
-    const suspect = Object.values(result.data.players || {}).filter((p) => p && p.classification !== "NORMAL").sort((a, b) => Number(b.score || 0) - Number(a.score || 0))[0];
+    const reviewBands = new Set(["Suspicious — flag for review", "High suspicion — priority investigation", "Critical investigation", "SUSPICIOUS", "HIGH_SUSPICION"]);
+    const suspect = Object.values(result.data.players || {}).filter((p) => p && reviewBands.has(p.investigationClassification || p.classification)).sort((a, b) => Number(b.confidenceIndicator ?? b.score ?? 0) - Number(a.confidenceIndicator ?? a.score ?? 0))[0];
     const confirmedWinner = suspect?.color;
     if (action === "confirm" && confirmedWinner) {
       const replacement = { ...original, gameId: `${game.id}:fairplay`, players: original.players.map((p) => ({ uid: p.uid, outcome: p.uid === game.players[confirmedWinner] ? "loss" : "win" })) };

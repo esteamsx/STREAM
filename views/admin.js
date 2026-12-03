@@ -310,6 +310,9 @@ body:has(.ad-overlay.show){overflow:hidden}
 .cn-confirm-actions{display:flex;flex-direction:column;gap:8px;margin-top:16px}
 .cn-confirm-actions .cn-refund{padding:13px;font-size:.88rem;border-radius:12px}
 .fc-row{padding:12px 14px;border-radius:14px;border:1px solid var(--border);background:var(--card2);margin-top:8px}
+.chess-fairplay-scroll{max-height:min(78vh,820px);overflow-y:auto;overscroll-behavior:contain;padding:0 4px 8px 0;scrollbar-gutter:stable}
+.chess-fairplay-evidence{font-size:.7rem;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+.chess-fairplay-evidence summary{color:var(--accent);cursor:pointer;font-weight:700;margin:6px 0}
 .fc-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .fc-name{font-weight:700;font-size:.88rem}
 .fc-badge{font-size:.64rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:rgba(255,107,107,.15);color:#ff6b6b}
@@ -4002,30 +4005,42 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
       }
       list.innerHTML = html || '<div class="ad-hint" style="padding:12px 0">No fake coins found.</div>';
       if (fairPlayList) {
-        fairPlayList.innerHTML = fairGames.length ? fairGames.map(function(g){
+        fairPlayList.innerHTML = fairGames.length ? '<div class="chess-fairplay-scroll" aria-label="Chess investigation cases; scroll to review the remaining cases">' + fairGames.map(function(g){
           var playerRows = Object.keys(g.players || {}).map(function(uid){
             var p = g.players[uid] || {};
             var evidence = (p.evidence || []).map(function(x){
-              if (x.type === 'engine_correlation') return 'Engine correlation ' + x.value + '% (' + x.analyzedMoves + ' sampled moves)';
+              if (x.type === 'engine_correlation') return 'Engine correlation ' + x.value + '% (' + x.analyzedMoves + ' meaningful moves; ' + (x.exactMatches || 0) + ' exact best, ' + (x.alternativeApprovedMoves || 0) + ' alternative engine-approved; ' + (x.insufficientEvidence ? 'insufficient evidence' : 'sample target reached') + ')';
               if (x.type === 'leading_engine_candidates') return 'Stockfish top-four choices ' + x.topFourRate + '%; within 1 pawn of best on ' + x.within100CpRate + '% (' + x.analyzedPositions + ' sampled positions; review signal only)';
+              if (x.type === 'thinking_time') return 'Thinking-time support only: ' + Math.round(x.averageMs / 1000) + 's overall; simple moves ' + (x.simpleAverageMs == null ? 'unavailable' : Math.round(x.simpleAverageMs / 100) / 10 + 's') + ' (' + x.simpleMoves + '); difficult positions ' + (x.difficultAverageMs == null ? 'unavailable' : Math.round(x.difficultAverageMs / 100) / 10 + 's') + ' (' + x.difficultMoves + '); quick difficult moves ' + (x.difficultFastRate == null ? 'unavailable' : x.difficultFastRate + '%');
               if (x.type === 'average_thinking_time') return 'Average move time ' + Math.round(x.valueMs / 1000) + 's';
               if (x.type === 'page_visibility') return 'Page left/returned ' + x.awayCount + ' times (' + Math.round((x.awayDurationMs || 0) / 1000) + 's away; context only)';
+              if (x.type === 'historical_correlation') return 'History: ' + x.games + ' rated games; prior mean engine correlation ' + x.priorMeanPercent + '%; repeated elevated pattern ' + (x.repeatedlyElevated ? 'yes' : 'no') + '; change ' + (x.currentChangePercentagePoints == null ? 'n/a' : x.currentChangePercentagePoints + ' points (context only)');
               if (x.type === 'historical_change') return 'Correlation changed from ' + x.priorMeanCorrelation + '% over ' + x.previousGames + ' prior games';
               return esc(x.type || 'Evidence');
             }).join(' · ') || 'No qualifying evidence';
-            return '<div class="cn-p"><div><b>' + esc(uid) + '</b> <span class="fc-badge">' + esc(p.classification || 'Normal') + '</span><small>Score ' + Number(p.score || 0) + '/10 · ' + Number(p.moveCount || 0) + ' moves · ' + Math.round(Number(p.averageThinkingMs || 0) / 1000) + 's average thinking · ' + esc(evidence) + '</small></div></div>';
+            var cpLoss = p.centipawnLoss != null && Number.isFinite(Number(p.centipawnLoss)) ? Number(p.centipawnLoss) + ' cp average' : 'unavailable';
+            return '<div class="cn-p"><div><b>Player ID: ' + esc(uid) + '</b> <span class="fc-badge">' + esc(p.investigationClassification || p.classification || 'INSUFFICIENT_EVIDENCE') + '</span><small>Engine correlation ' + (p.engineCorrelation == null ? 'unavailable' : Math.round(Number(p.engineCorrelation) * 100) + '%') + ' · confidence indicator ' + Number(p.confidenceIndicator == null ? p.score || 0 : p.confidenceIndicator) + '/100 (not a probability) · ' + cpLoss + ' · ' + Number(p.meaningfulSampledMoves || p.engineAnalyzedMoves || 0) + ' meaningful sampled moves · ' + Number(p.excludedForcedMoves || 0) + ' forced and ' + Number(p.excludedRecaptures || 0) + ' recapture positions excluded from scoring · ' + Number(p.moveCount || 0) + ' moves · ' + Math.round(Number(p.averageThinkingMs || 0) / 1000) + 's average thinking · ' + esc(evidence) + '</small></div></div>';
           }).join('');
           var moves = (g.moves || []).map(function(m){ return esc(m.san || m.uci || ''); }).join(' ');
+          var comparisons = (g.moves || []).filter(function(m){ return m.engineBestMove || m.engineAlternatives; }).map(function(m){
+            var played = esc(m.uci || m.san || 'unknown'), best = esc(m.engineBestMove || 'unavailable');
+            var alternatives = (m.engineAlternatives || []).map(function(a){ return '#' + Number(a.rank || 0) + ' ' + esc(a.move || '') + ' ' + (a.scoreCp == null ? 'score unavailable' : Number(a.scoreCp) + ' cp'); }).join(', ');
+            var loss = m.centipawnLoss == null ? 'unavailable' : Number(m.centipawnLoss) + ' cp (' + esc(m.centipawnLossSource || 'engine regret') + ')';
+            return '<div class="chess-fairplay-evidence"><b>Ply ' + (Number(m.ply) + 1) + '</b> · played ' + played + ' · Stockfish best ' + best + ' · ' + (m.engineMatch ? 'exact best move' : m.engineCandidateRank > 1 ? 'alternative move' : 'not a top-four match') + ' · rank ' + (m.engineCandidateRank == null ? 'outside MultiPV' : Number(m.engineCandidateRank)) + ' · loss ' + loss + ' · difficulty ' + (m.positionDifficulty == null ? 'n/a' : Number(m.positionDifficulty) + '/100') + ' · think ' + (Number(m.thinkMs || 0) ? Math.round(Number(m.thinkMs) / 100) / 10 + 's' : 'n/a') + (m.exclusionReason ? ' · excluded: ' + esc(m.exclusionReason) : '') + (alternatives ? '<br>Stockfish alternatives: ' + alternatives : '') + '</div>';
+          }).join('') || '<div class="chess-fairplay-evidence">No sampled Stockfish move comparisons are available for this game.</div>';
           var gid = esc(g.id || g.gameId);
-          var action = g.decision === 'confirmed' ? '<button type="button" data-fair-action="reverse" data-fair-review="' + gid + '">Reverse decision</button>' : (g.decision === 'cleared' ? '' : '<button type="button" data-fair-action="confirm" data-fair-review="' + gid + '">Confirm cheating</button><button type="button" data-fair-action="clear" data-fair-review="' + gid + '">Clear case</button>');
-          return '<div class="fc-row"><div class="fc-top"><div><div class="fc-name">Game ' + esc(g.gameId || g.id) + '</div><div class="fc-time">' + new Date(Number(g.endedAt) || 0).toLocaleString() + ' · ' + esc(g.gameMode || 'chess') + ' · ' + (g.friendly ? 'FRIENDLY · UNRATED' : 'RATED') + '</div></div><span class="fc-badge' + (g.reviewed ? ' ok' : '') + '">' + esc(g.decision || (g.reviewed ? 'Reviewed' : 'Needs review')) + '</span></div>' + playerRows + '<div class="cn-p"><div><small>Move history: ' + (moves || 'No recorded moves') + '</small></div></div>' + (action ? '<div class="fc-acts">' + action + '</div>' : '') + '</div>';
-        }).join('') : '<div class="ad-hint" style="padding:12px 0">No completed multiplayer chess games have review records yet.</div>';
+          var reviewBands = ['Suspicious — flag for review', 'High suspicion — priority investigation', 'Critical investigation', 'SUSPICIOUS', 'HIGH_SUSPICION'];
+          var canConfirm = !g.friendly && Object.keys(g.players || {}).some(function(uid){ var p = g.players[uid] || {}; return reviewBands.indexOf(p.investigationClassification || p.classification) >= 0; });
+          var action = g.decision === 'confirmed' ? '<button type="button" data-fair-action="reverse" data-fair-review="' + gid + '">Reverse decision</button>' : (g.decision === 'cleared' ? '' : (canConfirm ? '<button type="button" data-fair-action="confirm" data-fair-review="' + gid + '">Confirm after evidence review</button>' : '') + '<button type="button" data-fair-action="clear" data-fair-review="' + gid + '">Clear case</button>');
+          return '<div class="fc-row"><div class="fc-top"><div><div class="fc-name">Game ID ' + esc(g.gameId || g.id) + '</div><div class="fc-time">' + new Date(Number(g.endedAt) || 0).toLocaleString() + ' · ' + esc(g.gameMode || 'chess') + ' · ' + (g.friendly ? 'FRIENDLY · UNRATED' : 'RATED') + '</div></div><span class="fc-badge' + (g.reviewed ? ' ok' : '') + '">' + esc(g.decision || (g.reviewed ? 'Reviewed' : 'Needs review')) + '</span></div>' + playerRows + '<details class="chess-fairplay-evidence"><summary>Inspect move-by-move Stockfish evidence</summary>' + comparisons + '<div class="chess-fairplay-evidence"><b>Recorded move history:</b> ' + (moves || 'No recorded moves') + '</div></details>' + (action ? '<div class="fc-acts">' + action + '</div>' : '') + '</div>';
+        }).join('') + '</div>' : '<div class="ad-hint" style="padding:12px 0">No completed multiplayer chess games have review records yet.</div>';
       }
     }).catch(function(err){ list.innerHTML = '<div class="ad-hint">' + esc(err.message) + '</div>'; });
   }
   if (fairPlayList) fairPlayList.addEventListener('click', function(e){
     var b = e.target.closest('[data-fair-review]');
     if (!b) return;
+    if (b.getAttribute('data-fair-action') === 'confirm' && !b.closest('.fc-row').querySelector('details.chess-fairplay-evidence').open) { showToast('Open and review the Stockfish evidence before confirming.'); return; }
     b.classList.add('cn-busy');
     var action = b.getAttribute('data-fair-action') || 'reviewed';
     postJSON('/api/admin/chess-fairplay/' + encodeURIComponent(b.getAttribute('data-fair-review')) + '/' + action, {}).then(function(){ showToast('Fair-play decision updated.'); load(); }).catch(function(err){ showToast(err.message); b.classList.remove('cn-busy'); });

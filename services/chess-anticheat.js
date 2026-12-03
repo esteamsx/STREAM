@@ -40,13 +40,54 @@ function stats(arr) {
 
 export function summarizeEngineChoices(details) {
   const sampled = (Array.isArray(details) ? details : []).filter((x) => x && x.engine === "stockfish");
-  const comparable = sampled.filter((x) => x.regretComparable === true);
-  const inTopFour = sampled.filter((x) => Number.isInteger(x.candidateRank) && x.candidateRank >= 1 && x.candidateRank <= 4);
+  const meaningful = sampled.filter((x) => x.meaningful !== false && x.forced !== true && x.recapture !== true);
+  const comparable = meaningful.filter((x) => x.regretComparable === true);
+  const inTopFour = meaningful.filter((x) => Number.isInteger(x.candidateRank) && x.candidateRank >= 1 && x.candidateRank <= 4);
+  const exactBestMatches = meaningful.filter((x) => x.matchesBest === true).length;
   const withinPawn = comparable.filter((x) => Number.isFinite(x.regretCp) && x.regretCp <= 100);
-  const topFourRate = sampled.length ? inTopFour.length / sampled.length : null;
+  const topFourRate = meaningful.length ? inTopFour.length / meaningful.length : null;
   const within100CpRate = comparable.length ? withinPawn.length / comparable.length : null;
-  const signal = sampled.length >= 12 && comparable.length >= 10 && topFourRate >= 0.875 && within100CpRate >= 0.8;
-  return { positions: sampled.length, comparablePositions: comparable.length, topFourRate, within100CpRate, signal };
+  const exactBestRate = meaningful.length ? exactBestMatches / meaningful.length : null;
+  const alternativeApprovedMoves = withinPawn.filter((x) => x.matchesBest !== true && Number.isInteger(x.candidateRank) && x.candidateRank > 1).length;
+  const signal = meaningful.length >= 12 && comparable.length >= 10 && topFourRate >= 0.875 && within100CpRate >= 0.8;
+  return { positions: sampled.length, meaningfulPositions: meaningful.length, comparablePositions: comparable.length,
+    exactBestMatches, exactBestRate, alternativeApprovedMoves,
+    alternativeApprovedRate: meaningful.length ? alternativeApprovedMoves / meaningful.length : null,
+    topFourRate, within100CpRate, insufficientEvidence: meaningful.length < 20, signal };
+}
+
+export function classifyEngineCorrelation(percent) {
+  if (!Number.isFinite(percent)) return "INSUFFICIENT_EVIDENCE";
+  if (percent >= 95) return "Critical investigation";
+  if (percent >= 85) return "High suspicion — priority investigation";
+  if (percent >= 75) return "Suspicious — flag for review";
+  if (percent >= 65) return "Monitor";
+  return "Normal";
+}
+
+export function stockfishCentipawnLoss(before, after) {
+  if (before?.scoreType !== "cp" || after?.scoreType !== "cp" || !Number.isFinite(before?.score) || !Number.isFinite(after?.score)) return null;
+  // UCI scores use side-to-move perspective, so after the move the opponent's
+  // score is inverted relative to the player who just moved.
+  return Math.max(0, Math.round(before.score + after.score));
+}
+
+// This is a review-priority indicator, not a probability and not a finding.
+// A single evidence domain cannot produce a high score, and timing is supportive only.
+export function cheatingConfidenceIndicator({ correlation, meaningfulMoves = 0, meanCpLoss,
+  difficultQuickRate, repeatedHistory = false, supportingPatterns = 0 } = {}) {
+  const domains = [];
+  if (Number.isFinite(correlation)) domains.push(Math.max(0, Math.min(1, correlation)) * 45);
+  if (Number.isFinite(meanCpLoss)) domains.push(Math.max(0, Math.min(1, (120 - meanCpLoss) / 120)) * 18);
+  if (Number.isFinite(difficultQuickRate)) domains.push(Math.max(0, Math.min(1, difficultQuickRate)) * 12);
+  if (repeatedHistory) domains.push(18);
+  if (supportingPatterns > 0) domains.push(Math.min(12, supportingPatterns * 4));
+  const raw = domains.reduce((a, b) => a + b, 0);
+  const evidenceQuality = Math.min(1, Math.max(0, meaningfulMoves) / 20);
+  let score = Math.round(raw * evidenceQuality);
+  if (domains.length < 2 || meaningfulMoves < 20) score = Math.min(score, 64);
+  return { score, label: "Uncalibrated investigation indicator; not a probability", evidenceDomains: domains.length,
+    sufficientSample: meaningfulMoves >= 20 };
 }
 
 export function replayBotGame(uciMoves, humanColor) {
@@ -86,11 +127,11 @@ export async function analyzeBotGame({ moves, humanColor, timings, serverDuratio
 
   let agreement = null;
   let analyzed = 0;
-  const eng = await runEngine({ moves, humanColor, maxPositions: 16, timeMs: 220 });
+  const eng = await runEngine({ moves, humanColor, timings, maxPositions: 32, timeMs: 220 });
   const engineChoices = summarizeEngineChoices(eng.details);
-  if (!eng.error && eng.analyzed >= 8) {
+  if (!eng.error && eng.analyzed >= 1) {
     analyzed = eng.analyzed;
-    agreement = eng.matches / eng.analyzed;
+    agreement = engineChoices.exactBestRate;
     const pct = Math.round(agreement * 100);
     if (agreement >= 0.8) { score += 4; reasons.push(`Matched the engine's top move ${pct}% of the time`); }
     else if (agreement >= 0.68) { score += 3; reasons.push(`Matched the engine's top move ${pct}% of the time`); }
@@ -106,6 +147,8 @@ export async function analyzeBotGame({ moves, humanColor, timings, serverDuratio
   const meanCpLoss = losses.length ? Math.round(losses.reduce((a, b) => a + b, 0) / losses.length) : null;
   return {
     verdict, score, reasons, humanMoves: humanPlyCount, agreement, analyzed, engineChoices,
+    investigationClassification: classifyEngineCorrelation(Number.isFinite(agreement) ? Math.round(agreement * 100) : NaN),
+    insufficientEvidence: engineChoices.insufficientEvidence,
     avgMs: Math.round(avgFromServer), meanCpLoss, engine: eng.engine || "fallback",
     details: Array.isArray(eng.details) ? eng.details : [],
   };
