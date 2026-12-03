@@ -1,15 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url);
+const root = fileURLToPath(new URL("..", import.meta.url));
 const worker = fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const offlinePage = fs.readFileSync(new URL("../public/offline.html", import.meta.url), "utf8");
 const registration = fs.readFileSync(new URL("../public/offline-register.js", import.meta.url), "utf8");
 const site = fs.readFileSync(new URL("../config/site.js", import.meta.url), "utf8");
 const home = fs.readFileSync(new URL("../views/home.js", import.meta.url), "utf8");
 
-assert.ok(root.pathname.endsWith("/STREAM/"));
+assert.equal(path.basename(root).toUpperCase(), "STREAM");
 
 test("service worker precaches the custom offline page and branded logo", () => {
   assert.match(worker, /cache\.addAll\(\[OFFLINE_PAGE, OFFLINE_LOGO\]\)/);

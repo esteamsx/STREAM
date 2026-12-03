@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const auth = fs.readFileSync(new URL("../services/auth.js", import.meta.url), "utf8");
 const sessions = fs.readFileSync(new URL("../services/device-sessions.js", import.meta.url), "utf8");
 const login = fs.readFileSync(new URL("../server.js", import.meta.url), "utf8");
@@ -11,7 +13,7 @@ const admin = fs.readFileSync(new URL("../views/admin.js", import.meta.url), "ut
 const devices = fs.readFileSync(new URL("../routes/devices.js", import.meta.url), "utf8");
 const navigation = fs.readFileSync(new URL("../middleware/navigation.js", import.meta.url), "utf8");
 
-assert.ok(root.endsWith("/STREAM/"));
+assert.equal(path.basename(root).toUpperCase(), "STREAM");
 
 test("new devices with enrolled Face ID require a probe before login", () => {
   assert.match(bans, /isTrustedDevice\(uid, deviceId\)/);
