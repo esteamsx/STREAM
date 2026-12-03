@@ -6,16 +6,19 @@ import { hashSecret, attachMultiplayerExtras } from "../services/mp-guest-suppor
 import { mpRuntime } from "../services/mp-runtime.js";
 import { outcomesFromChess } from "../services/player-stats.js";
 import { analyzeAndSaveChessGame, listChessFairPlayGames, decideChessFairPlay, recordChessActivity } from "../services/chess-fairplay.js";
+import { readChessLeaderboard } from "../services/chess-leaderboard.js";
+import { Chess } from "../public/chess/chess-engine.js";
 
 const MAX_TABS = 10;
 
-export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, isVerificationActive, isAdminEmail, creditChessBotWin, recordChessReview, recordWeeklyActivityPulse, addNotification, persistence = mpRuntime.persistence, playerStats = mpRuntime.playerStats, hub = createChessHub({ adjudicate: adjudicatePosition }) }) {
+export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, isVerificationActive, isAdminEmail, creditChessBotWin, recordChessReview, recordWeeklyActivityPulse, addNotification, persistence = mpRuntime.persistence, playerStats = mpRuntime.playerStats, chessAnalysis = null, db = null, hub = createChessHub({ adjudicate: adjudicatePosition }) }) {
   const readLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.uid).middleware();
   const challengeLimiter = new SimpleRateLimiter(20, 60 * 1000, (req) => req.uid).middleware();
   const moveLimiter = new SimpleRateLimiter(40, 10 * 1000, (req) => req.uid).middleware();
   const streamLimiter = new SimpleRateLimiter(20, 60 * 1000, (req) => req.uid).middleware();
   const weeklyPulseLimiter = new SimpleRateLimiter(80, 60 * 60 * 1000, (req) => req.uid).middleware();
   const weeklyPulseBurstLimiter = new SimpleRateLimiter(5, 60 * 1000, (req) => req.uid).middleware();
+  const analysisRetryLimiter = new SimpleRateLimiter(5, 10 * 60 * 1000, (req) => req.uid, "Please wait before retrying analysis.").middleware();
 
   const photoFor = (uid, p) => {
     if (!p || p.showProfilePhoto === false || !p.photoURL) return null;
@@ -59,6 +62,12 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
   if (typeof hub.addGameOverListener === "function") hub.addGameOverListener((game) => {
     analyzeAndSaveChessGame(game).catch((e) => console.error("[chess-fairplay] post-game analysis failed:", e && e.message));
   });
+  if (chessAnalysis && typeof hub.addGameOverListener === "function") {
+    chessAnalysis.start();
+    hub.addGameOverListener((game) => {
+      chessAnalysis.enqueue(game).catch(() => console.warn("[chess-analysis] could not enqueue a completed game"));
+    });
+  }
 
   function readGuest(req) {
     const raw = String((req.cookies && req.cookies[GUEST_COOKIE]) || "");
@@ -231,6 +240,101 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
   router.post("/api/chess/game/:id/draw/respond", requireAuth, requireSiteOrigin, moveLimiter, (req, res) => {
     const b = req.body || {};
     act(res, () => hub.respondDraw(req.uid, req.params.id, b.key, !!b.accept));
+  });
+
+  router.get("/api/chess/leaderboard", requireAuth, readLimiter, async (req, res) => {
+    try {
+      const result = await readChessLeaderboard(db, { period: req.query.period, metric: req.query.metric, limit: req.query.limit });
+      res.set("Cache-Control", "private, max-age=30").json(result);
+    } catch {
+      res.status(503).set("Cache-Control", "no-store").json({ error: "Could not load the Chess leaderboard." });
+    }
+  });
+  router.get("/api/chess/game/:id/analysis", requireAuth, readLimiter, async (req, res) => {
+    if (!chessAnalysis) return res.status(503).set("Cache-Control", "no-store").json({ error: "Post-game analysis is temporarily unavailable." });
+    try {
+      const analysis = await chessAnalysis.getForPlayer(req.params.id, req.uid);
+      if (!analysis) return res.status(404).set("Cache-Control", "no-store").json({ error: "Analysis not found." });
+      return res.set("Cache-Control", "no-store").json(analysis);
+    } catch {
+      return res.status(503).set("Cache-Control", "no-store").json({ error: "Could not load this game analysis." });
+    }
+  });
+  router.post("/api/chess/game/:id/analysis/retry", requireAuth, requireSiteOrigin, analysisRetryLimiter, async (req, res) => {
+    if (!chessAnalysis) return res.status(503).json({ error: "Post-game analysis is temporarily unavailable." });
+    try {
+      const result = await chessAnalysis.retryForPlayer(req.params.id, req.uid);
+      if (!result.queued) return res.status(result.code === "not_found" ? 404 : 409).json({ error: "This analysis cannot be retried right now." });
+      return res.set("Cache-Control", "no-store").json({ ok: true });
+    } catch {
+      return res.status(503).json({ error: "Could not retry this analysis." });
+    }
+  });
+  router.post("/api/chess/bot/analysis", requireAuth, requireSiteOrigin, analysisRetryLimiter, async (req, res) => {
+    if (!chessAnalysis) return res.status(503).json({ error: "Post-game analysis is temporarily unavailable." });
+    const body = req.body || {};
+    const clientId = String(body.clientId || "");
+    const humanColor = body.humanColor === "b" ? "b" : body.humanColor === "w" ? "w" : null;
+    const result = body.result || {};
+    const allowedReasons = new Set(["checkmate", "resign", "timeout", "move_timeout", "adjudicated", "abandoned", "stalemate", "agreement", "insufficient", "repetition", "fifty", "timeout_insufficient", "timeout_material_draw", "abandoned_both"]);
+    const rawMoves = Array.isArray(body.moves) ? body.moves : null;
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(clientId) || !humanColor || !rawMoves || rawMoves.length > 240 ||
+        !["w", "b", null].includes(result.winner) || !allowedReasons.has(String(result.reason || ""))) {
+      return res.status(400).json({ error: "This Chess game could not be verified for analysis." });
+    }
+    try {
+      const replay = new Chess();
+      const moves = [];
+      for (const uci of rawMoves) {
+        if (typeof uci !== "string" || !/^([a-h][1-8])([a-h][1-8])([qrbn])?$/i.test(uci)) return res.status(400).json({ error: "This Chess game could not be verified for analysis." });
+        const turn = replay.turnColor();
+        const played = replay.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+        if (!played) return res.status(400).json({ error: "This Chess game could not be verified for analysis." });
+        moves.push({ uci: played.uci, san: played.san, color: turn });
+      }
+      const replayResult = replay.result();
+      if ((replayResult.over && (replayResult.winner !== result.winner || replayResult.reason !== result.reason)) ||
+          (!replayResult.over && result.reason === "checkmate")) {
+        return res.status(400).json({ error: "This Chess game could not be verified for analysis." });
+      }
+      const profile = await getUserProfile(req.uid);
+      if (!profile) return res.status(401).json({ error: "not_authenticated" });
+      const id = "bot_" + crypto.createHash("sha256").update(`${req.uid}:${clientId}`).digest("hex");
+      const game = {
+        id, status: "over", createdAt: Date.now(), endedAt: Date.now(),
+        players: humanColor === "w" ? { w: req.uid, b: "chess_engine_bot" } : { w: "chess_engine_bot", b: req.uid },
+        profiles: {
+          [req.uid]: profileFor(req.uid, profile),
+          chess_engine_bot: { username: "es_teams_computer", name: "ES Teams Computer", photo: null },
+        },
+        result: { winner: result.winner, reason: String(result.reason).slice(0, 60) },
+        moves,
+      };
+      await chessAnalysis.enqueue(game);
+      return res.set("Cache-Control", "no-store").status(202).json({ gameId: id, queued: true });
+    } catch {
+      return res.status(503).json({ error: "Could not queue this game's analysis." });
+    }
+  });
+  router.get("/api/chess/guest/game/:id/analysis", guestIpLimiter, requireGuest, async (req, res) => {
+    if (!chessAnalysis) return res.status(503).set("Cache-Control", "no-store").json({ error: "Post-game analysis is temporarily unavailable." });
+    try {
+      const analysis = await chessAnalysis.getForPlayer(req.params.id, req.guest.uid);
+      if (!analysis) return res.status(404).set("Cache-Control", "no-store").json({ error: "Analysis not found." });
+      return res.set("Cache-Control", "no-store").json(analysis);
+    } catch {
+      return res.status(503).set("Cache-Control", "no-store").json({ error: "Could not load this game analysis." });
+    }
+  });
+  router.post("/api/chess/guest/game/:id/analysis/retry", requireSiteOrigin, guestMoveLimiter, requireGuest, async (req, res) => {
+    if (!chessAnalysis) return res.status(503).json({ error: "Post-game analysis is temporarily unavailable." });
+    try {
+      const result = await chessAnalysis.retryForPlayer(req.params.id, req.guest.uid);
+      if (!result.queued) return res.status(result.code === "not_found" ? 404 : 409).json({ error: "This analysis cannot be retried right now." });
+      return res.set("Cache-Control", "no-store").json({ ok: true });
+    } catch {
+      return res.status(503).json({ error: "Could not retry this analysis." });
+    }
   });
 
   async function requireFairPlayAdmin(req, res, next) {

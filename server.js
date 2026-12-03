@@ -394,6 +394,7 @@ import { registerSnakesRoutes } from "./routes/snakes.js";
 import { registerTttRoutes } from "./routes/tictactoe.js";
 import { createMpPersistence } from "./services/mp-persist.js";
 import { createPlayerStats } from "./services/player-stats.js";
+import { createChessPostGameAnalysis } from "./services/chess-postgame-analysis.js";
 import { mpRuntime } from "./services/mp-runtime.js";
 import { registerMovieRoutes } from "./routes/movies.js";
 import { registerCodingRoutes } from "./routes/coding.js";
@@ -887,7 +888,8 @@ app.use(/^\/api\/(chess|ludo|whot|snakes|tictactoe)\//, (req, res, next) => {
   Promise.race([mpReadyPromise, new Promise((resolve) => setTimeout(resolve, 8000))]).then(() => next(), () => next());
 });
 const chessRouter = express.Router();
-const chessHub = registerChessRoutes(chessRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, isVerificationActive, isAdminEmail, creditChessBotWin, recordChessReview, recordWeeklyActivityPulse, addNotification, playerStats });
+const chessAnalysis = createChessPostGameAnalysis({ db });
+const chessHub = registerChessRoutes(chessRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, isVerificationActive, isAdminEmail, creditChessBotWin, recordChessReview, recordWeeklyActivityPulse, addNotification, playerStats, chessAnalysis, db });
 app.use(chessRouter);
 const ludoRouter = express.Router();
 registerLudoRoutes(ludoRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, creditCompetitiveGameWin, chessHub });

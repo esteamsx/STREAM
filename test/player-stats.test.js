@@ -188,6 +188,19 @@ test("a player can not write their own stats: only the server result path exists
   assert.equal(same.skipped, "same_player");
 });
 
+test("invalid Chess result IDs and inconsistent outcomes cannot update stats or leaderboard projections", async () => {
+  const { stats, fake } = make();
+  assert.equal((await stats.recordResult(duel("", "A", "B", "win"))).skipped, "bad_game_id");
+  assert.equal((await stats.recordResult(duel("invalid-outcome", "A", "B", "win", {
+    players: [{ uid: "A", outcome: "win" }, { uid: "B", outcome: "win" }],
+  }))).skipped, "bad_outcome");
+  assert.equal((await stats.recordResult(duel("bad-value", "A", "B", "win", {
+    players: [{ uid: "A", outcome: "maybe" }, { uid: "B", outcome: "loss" }],
+  }))).skipped, "bad_outcome");
+  assert.equal(fake.raw("playerStats", "A"), undefined);
+  assert.equal(fake.raw("chessLeaderboard", "A"), undefined);
+});
+
 test("each game keeps its own stats and rating", async () => {
   const { stats } = make();
   await stats.recordResult(duel("g1", "A", "B", "win"));

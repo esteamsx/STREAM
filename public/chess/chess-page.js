@@ -711,7 +711,7 @@ function startBotGame() {
     mode: "bot", chess: new Chess(), myColor: color, flipped: color === "b", level,
     selected: null, targets: new Map(), legal: [], last: null, over: false, result: null, thinking: false, botToken: 0,
     opponent: botOpponent(level),
-    rewardToken: null, humanLog: [], blur: { count: 0, ms: 0, at: 0 }, undone: false,
+    rewardToken: null, analysisClientId: newAnalysisClientId(), humanLog: [], blur: { count: 0, ms: 0, at: 0 }, undone: false,
     minutes: 30, endsAt: startedAt + CHESS_GAME_MAX_MS, turnStart: startedAt,
     clocks: { w: CHESS_MOVE_MS, b: CHESS_MOVE_MS },
   });
@@ -720,6 +720,14 @@ function startBotGame() {
     api("/api/chess/bot/start", { level: "hard" }).then((d) => { if (state.game === g && d && d.token) { g.rewardToken = d.token; saveGame(); } }).catch(() => {});
   }
   if (g.chess.turnColor() !== g.myColor) botTurn();
+}
+
+function newAnalysisClientId() {
+  try {
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
+  } catch { return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 20)}`; }
 }
 
 function botTurn() {
@@ -761,7 +769,7 @@ function saveGame() {
   const g = state.game;
   try {
     if (GUEST_TOKEN || !g || g.mode !== "bot" || g.over) { localStorage.removeItem(SAVE_KEY); return; }
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, mode: "bot", fen: g.chess.startFen, moves: g.chess.uciHistory(), color: g.myColor, level: g.level, flipped: !!g.flipped, rt: g.rewardToken || null, hl: g.humanLog || [], bl: g.blur ? { count: g.blur.count, ms: g.blur.ms } : { count: 0, ms: 0 }, un: !!g.undone, ea: g.endsAt, ts: g.turnStart, at: Date.now() }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, mode: "bot", fen: g.chess.startFen, moves: g.chess.uciHistory(), color: g.myColor, level: g.level, flipped: !!g.flipped, rt: g.rewardToken || null, ai: g.analysisClientId || null, hl: g.humanLog || [], bl: g.blur ? { count: g.blur.count, ms: g.blur.ms } : { count: 0, ms: 0 }, un: !!g.undone, ea: g.endsAt, ts: g.turnStart, at: Date.now() }));
   } catch { /* storage full or private mode: the game just will not survive a reload */ }
 }
 
@@ -801,7 +809,7 @@ function restoreBotGame() {
       mode: "bot", chess, myColor: d.color === "b" ? "b" : "w", flipped: !!d.flipped, level: d.level,
       selected: null, targets: new Map(), legal: [], last: last ? { from: last.slice(0, 2), to: last.slice(2, 4) } : null, over: false, result: null, thinking: false, botToken: 0,
       opponent: botOpponent(d.level),
-      rewardToken: typeof d.rt === "string" ? d.rt : null, humanLog: Array.isArray(d.hl) ? d.hl.slice(-400) : [],
+      rewardToken: typeof d.rt === "string" ? d.rt : null, analysisClientId: typeof d.ai === "string" ? d.ai : newAnalysisClientId(), humanLog: Array.isArray(d.hl) ? d.hl.slice(-400) : [],
       blur: { count: Number(d.bl && d.bl.count) || 0, ms: Number(d.bl && d.bl.ms) || 0, at: 0 }, undone: !!d.un,
       minutes: 30, endsAt: Number(d.ea) || Date.now() + CHESS_GAME_MAX_MS,
       turnStart: Number(d.ts) || Date.now(), clocks: { w: CHESS_MOVE_MS, b: CHESS_MOVE_MS },
@@ -1266,6 +1274,13 @@ function renderGameInfo() {
     }
   }
   if (!g.over && !GUEST_TOKEN) ctl.appendChild(h("button", { type: "button", class: "cx-btn ghost sm", id: "cxMenuBtn", onclick: leaveAsk }, ["Menu"]));
+  const analysisPanel = $("cxPostGame");
+  if (g.over && g.mode === "online" && !g.spectator) loadPostGameAnalysis(g);
+  else if (g.over && g.mode === "bot" && !GUEST_TOKEN) {
+    if (g.analysisGameId) loadPostGameAnalysis(g);
+    else submitBotGameAnalysis(g);
+  }
+  else if (analysisPanel) analysisPanel.hidden = true;
   tickClocks();
   paintVoice();
 }
@@ -1285,6 +1300,190 @@ function resultText(g) {
   const won = r.winner === you;
   const why = { checkmate: "checkmate", resign: won ? "your opponent resigned" : "you resigned", timeout: "time", move_timeout: won ? "your opponent took longer than 30 seconds to move" : "taking longer than 30 seconds to move", adjudicated: won ? "a clearly better position when the game time ended" : "your opponent having a clearly better position when the game time ended", abandoned: won ? "your opponent left" : "you left" }[r.reason] || r.reason;
   return (won ? "You won by " : "You lost by ") + why;
+}
+
+let postGameAnalysisTimer = null;
+let postGameAnalysisGameId = null;
+
+function analysisLabel(label) {
+  return ({ best: "Best", good: "Good", inaccuracy: "Inaccuracy", mistake: "Mistake", blunder: "Blunder", missed_win: "Missed win" })[label] || "Move";
+}
+
+function renderPostGameAnalysis(panel, response, game) {
+  panel.textContent = "";
+  panel.appendChild(h("div", { class: "cx-postgame-head" }, [
+    h("div", {}, [h("h2", { text: "Post-Game Analysis" }), h("p", { text: "Stockfish review · evaluations shown from White’s perspective" })]),
+    h("span", { class: "cx-engine-pill", text: "STOCKFISH" }),
+  ]));
+  if (response.status !== "complete" || !response.analysis) {
+    const waiting = response.status === "failed" ? "Analysis could not be completed yet." : response.status === "retry" ? "The analysis will retry automatically." : "Stockfish is reviewing this completed game in the background.";
+    panel.appendChild(h("p", { class: "cx-analysis-state", text: waiting }));
+    if (response.retryable) panel.appendChild(h("button", { class: "cx-btn ghost sm cx-analysis-retry", type: "button", onclick: async (event) => {
+      const button = event.currentTarget;
+      busy(button, true);
+      try { await api(BASE + "/game/" + encodeURIComponent(game.analysisGameId || game.id) + "/analysis/retry", {}); loadPostGameAnalysis(game); }
+      catch (error) { toast(error.message || "Could not retry analysis."); busy(button, false); }
+    } }, ["Retry analysis"]));
+    return;
+  }
+  const data = response.analysis;
+  const displayName = (color) => {
+    const summary = data.players[color] || {};
+    const current = color === game.myColor ? state.me : game.opponent;
+    return summary.name || summary.username || current?.name || current?.username || (color === "w" ? "White" : "Black");
+  };
+  const summaryGrid = h("div", { class: "cx-analysis-summary" });
+  for (const color of ["w", "b"]) {
+    const summary = data.players[color] || {};
+    summaryGrid.appendChild(h("article", { class: "cx-analysis-player" }, [
+      h("div", { class: "cx-analysis-playerhead" }, [h("b", { text: displayName(color) }), h("strong", { text: `${summary.accuracy || 0}%` })]),
+      h("div", { class: "cx-analysis-meter" }, [h("i", { style: `width:${Math.max(0, Math.min(100, Number(summary.accuracy) || 0))}%` })]),
+      h("p", { text: `${summary.analyzedMoves || 0} moves · ${summary.inaccuracies || 0} inaccuracies · ${summary.mistakes || 0} mistakes · ${summary.blunders || 0} blunders · ${summary.missedWins || 0} missed wins` }),
+    ]));
+  }
+  panel.appendChild(summaryGrid);
+  const list = h("div", { class: "cx-analysis-list" });
+  list.appendChild(h("h3", { text: "Move-by-move" }));
+  for (const move of data.moves || []) {
+    const moveNo = Math.ceil(Number(move.ply || 1) / 2);
+    const side = move.color === "w" ? "White" : "Black";
+    const row = h("article", { class: "cx-analysis-move " + String(move.classification || "good") }, [
+      h("div", { class: "cx-analysis-movehead" }, [
+        h("b", { text: `${moveNo}${move.color === "w" ? "." : "…"} ${move.san || "—"}` }),
+        h("span", { class: "cx-analysis-tag", text: analysisLabel(move.classification) }),
+        h("span", { class: "cx-analysis-eval", text: move.eval || "—" }),
+      ]),
+      h("p", { text: `${side}: ${move.explanation || "No further explanation is available."}${move.bestMove && move.classification !== "best" ? ` Suggested: ${move.bestMove}.` : ""}` }),
+    ]);
+    list.appendChild(row);
+  }
+  panel.appendChild(list);
+}
+
+async function loadPostGameAnalysis(game) {
+  const panel = $("cxPostGame");
+  const gameId = game && (game.analysisGameId || game.id);
+  if (!panel || !game || !["online", "bot"].includes(game.mode) || game.spectator || !gameId) return;
+  if (postGameAnalysisGameId !== gameId) { clearTimeout(postGameAnalysisTimer); postGameAnalysisGameId = gameId; }
+  panel.hidden = false;
+  panel.textContent = "";
+  panel.appendChild(h("div", { class: "cx-postgame-head" }, [h("div", {}, [h("h2", { text: "Post-Game Analysis" }), h("p", { text: "Your game is saved. The engine review runs separately from live play." })]), h("span", { class: "cx-dots" }, [h("span"), h("span"), h("span")])]));
+  try {
+    const response = await api(BASE + "/game/" + encodeURIComponent(gameId) + "/analysis");
+    if (!state.game || (state.game.analysisGameId || state.game.id) !== gameId) return;
+    renderPostGameAnalysis(panel, response, game);
+    if (["queued", "running", "retry"].includes(response.status)) {
+      postGameAnalysisTimer = setTimeout(() => loadPostGameAnalysis(game), response.status === "retry" ? 12000 : 5000);
+    }
+  } catch (error) {
+    panel.textContent = "";
+    panel.appendChild(h("h2", { text: "Post-Game Analysis" }));
+    panel.appendChild(h("p", { class: "cx-analysis-state", text: error.status === 404 ? "Analysis is being prepared. Refresh this section shortly." : "Analysis is temporarily unavailable." }));
+    postGameAnalysisTimer = setTimeout(() => loadPostGameAnalysis(game), 10000);
+  }
+}
+
+async function submitBotGameAnalysis(game) {
+  if (!game || game.analysisSubmitting || game.analysisSubmitted || !game.analysisClientId) return;
+  const panel = $("cxPostGame");
+  if (!panel) return;
+  game.analysisSubmitting = true;
+  panel.hidden = false;
+  panel.textContent = "";
+  panel.appendChild(h("h2", { text: "Post-Game Analysis" }));
+  panel.appendChild(h("p", { class: "cx-analysis-state", text: "Verifying your completed game and queueing Stockfish analysis…" }));
+  try {
+    const response = await api("/api/chess/bot/analysis", {
+      clientId: game.analysisClientId,
+      humanColor: game.myColor,
+      moves: game.chess.uciHistory(),
+      result: game.result,
+    });
+    if (state.game !== game) return;
+    game.analysisGameId = response.gameId;
+    game.analysisSubmitted = true;
+    loadPostGameAnalysis(game);
+  } catch (error) {
+    if (state.game !== game) return;
+    panel.textContent = "";
+    panel.appendChild(h("h2", { text: "Post-Game Analysis" }));
+    panel.appendChild(h("p", { class: "cx-analysis-state", text: error.message || "Could not queue the analysis for this bot game." }));
+    panel.appendChild(h("button", { type: "button", class: "cx-btn ghost sm", onclick: () => { game.analysisSubmitted = false; submitBotGameAnalysis(game); } }, ["Try again"]));
+  } finally { game.analysisSubmitting = false; }
+}
+
+function openChessLeaderboard() {
+  let period = "all-time", metric = "rating", limit = 10, requestNo = 0;
+  const list = h("div", { class: "cx-leader-list" });
+  const periodRow = h("div", { class: "cx-leader-controls", role: "group", "aria-label": "Leaderboard period" });
+  const metricRow = h("div", { class: "cx-leader-controls", role: "group", "aria-label": "Leaderboard category" });
+  const limitRow = h("div", { class: "cx-leader-limits", role: "group", "aria-label": "Number of ranked players" });
+  const weekLabel = h("p", { class: "cx-leader-week" });
+  const makeChoice = (group, value, label, selected, action) => {
+    const button = h("button", { type: "button", class: "cx-leader-choice" + (selected ? " on" : ""), text: label });
+    button.addEventListener("click", () => { action(value); });
+    group.appendChild(button);
+    return button;
+  };
+  const closeButton = h("button", { type: "button", class: "cx-btn ghost sm", text: "Close" });
+  const modalView = modal([
+    h("div", { class: "cx-leader-head" }, [h("div", {}, [h("h2", { text: "Chess Leaderboard" }), h("p", { text: "Ranked from verified Chess results and ratings." })]), closeButton]),
+    periodRow, metricRow, limitRow, weekLabel, list,
+  ]);
+  closeButton.addEventListener("click", () => modalView.close());
+  modalView.el.addEventListener("click", (event) => { if (event.target === modalView.el) modalView.close(); });
+
+  const refreshControls = () => {
+    periodRow.textContent = "";
+    metricRow.textContent = "";
+    limitRow.textContent = "";
+    makeChoice(periodRow, "all-time", "All-time", period === "all-time", (value) => { period = value; if (metric === "points") metric = "rating"; load(); });
+    makeChoice(periodRow, "weekly", "Weekly · WAT", period === "weekly", (value) => { period = value; if (metric === "rating") metric = "points"; load(); });
+    const metricOptions = period === "weekly" ? [["points", "Weekly points"], ["wins", "Most wins"], ["streak", "Win streak"]] : [["rating", "Highest rated"], ["wins", "Most wins"], ["streak", "Longest streak"]];
+    for (const [value, label] of metricOptions) makeChoice(metricRow, value, label, metric === value, (next) => { metric = next; load(); });
+    for (const value of [10, 50, 100]) makeChoice(limitRow, value, `Top ${value}`, limit === value, (next) => { limit = next; load(); });
+  };
+
+  async function load() {
+    const currentRequest = ++requestNo;
+    refreshControls();
+    list.textContent = "";
+    list.appendChild(h("div", { class: "cx-loading" }, [h("span", { class: "cx-roll" }), "Loading rankings"]));
+    const params = new URLSearchParams({ period, metric, limit: String(limit) });
+    try {
+      const data = await api("/api/chess/leaderboard?" + params.toString());
+      if (currentRequest !== requestNo) return;
+      weekLabel.textContent = data.week ? `Week ${data.week} · Nigeria time (WAT, UTC+1)` : "Verified all-time Chess results";
+      list.textContent = "";
+      if (!data.entries || !data.entries.length) {
+        list.appendChild(h("p", { class: "cx-empty", text: "No ranked players yet. Finish a rated Chess game to appear here." }));
+        return;
+      }
+      for (const row of data.entries) {
+        const avatarBox = h("div", { class: "cx-av cx-leader-av" });
+        const initials = (row.name || row.username || "?").trim().charAt(0).toUpperCase() || "?";
+        if (row.photo) {
+          const image = h("img", { alt: "", referrerpolicy: "no-referrer", src: photoSrc(row.photo) });
+          image.addEventListener("error", () => { image.remove(); avatarBox.textContent = initials; });
+          avatarBox.appendChild(image);
+        } else avatarBox.textContent = initials;
+        const value = period === "weekly"
+          ? metric === "points" ? `${row.points} points · ${row.wins} wins` : metric === "wins" ? `${row.wins} wins · ${row.played} played` : `${row.longestStreak} wins in a row`
+          : metric === "rating" ? `${Number(row.rating).toFixed(1)} rating · ${row.wins} wins` : metric === "wins" ? `${row.wins} wins · ${row.played} played` : `${row.longestStreak} wins in a row`;
+        const profile = h("a", { class: "cx-leader-profile", href: "/u/" + encodeURIComponent(row.username), "aria-label": `Open ${row.username ? "@" + row.username : "player"} profile` }, [
+          h("b", { text: row.username ? "@" + row.username : row.name || "Player" }),
+          h("span", { text: value }),
+        ]);
+        list.appendChild(h("article", { class: "cx-leader-entry" }, [h("strong", { class: "cx-leader-rank", text: String(row.rank).padStart(2, "0") }), avatarBox, profile]));
+      }
+    } catch (error) {
+      if (currentRequest !== requestNo) return;
+      list.textContent = "";
+      list.appendChild(h("p", { class: "cx-empty", text: error.message || "Could not load the leaderboard." }));
+    }
+  }
+
+  load();
 }
 
 async function claimBotReward(g, line) {
@@ -2271,6 +2470,11 @@ function init() {
   });
   const cog = $("cxCog");
   if (cog) { cog.addEventListener("click", openSettings); cog.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSettings(); } }); }
+  const leaderboard = $("cxLeaderboard");
+  if (leaderboard) {
+    leaderboard.hidden = !!GUEST_TOKEN;
+    if (!GUEST_TOKEN) leaderboard.addEventListener("click", openChessLeaderboard);
+  }
   applyTheme();
   document.addEventListener("visibilitychange", () => {
     const bg = state.game;

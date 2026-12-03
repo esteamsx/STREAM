@@ -1,4 +1,5 @@
 import { RATING_START, rateMatch, displayRating, roundRating } from "./player-rating.js";
+import { leaderboardWritesForChessResult } from "./chess-leaderboard.js";
 
 const COLLECTION = "playerStats";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -54,7 +55,13 @@ export function outcomesFromChess(game) {
     reason: game.result ? game.result.reason : null,
     length: game.moves ? game.moves.length : 0,
     friendly: game.friendly === true,
-    players: [{ uid: game.players.w, outcome: outcome("w") }, { uid: game.players.b, outcome: outcome("b") }],
+    players: ["w", "b"].map((color) => {
+      const uid = game.players[color];
+      const profile = game.profiles && game.profiles[uid] || {};
+      const player = { uid, outcome: outcome(color) };
+      if (profile.username || profile.name || profile.photo) player.profile = { username: profile.username || "", name: profile.name || "", photo: profile.photo || null };
+      return player;
+    }),
   };
 }
 
@@ -126,9 +133,16 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     if (!db) return { skipped: "no_db" };
     const kind = result.kind;
     if (!GAME_KEYS.includes(kind)) return { skipped: "bad_kind" };
+    if (typeof result.gameId !== "string" || !result.gameId.trim() || result.gameId.length > 128) return { skipped: "bad_game_id" };
     const players = (result.players || []).filter((p) => p && p.uid);
     if (players.length < 2) return { skipped: "few_players" };
     if (new Set(players.map((p) => p.uid)).size !== players.length) return { skipped: "same_player" };
+    if (players.some((player) => !["win", "loss", "draw"].includes(player.outcome))) return { skipped: "bad_outcome" };
+    if (kind === "chess" && (players.length !== 2 || !(
+      (players[0].outcome === "draw" && players[1].outcome === "draw") ||
+      (players[0].outcome === "win" && players[1].outcome === "loss") ||
+      (players[0].outcome === "loss" && players[1].outcome === "win")
+    ))) return { skipped: "bad_outcome" };
     if (result.friendly === true) return { skipped: "friendly" };
     if (classifyEnding(kind, result.reason, result.length) === "aborted") return { skipped: "aborted" };
     const t = now();
@@ -189,6 +203,10 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         e.g.pairs = pairs;
         e.g.recent = e.g.recent.concat([String(result.gameId)]).slice(-RECENT_KEEP);
         e.games[kind] = e.g;
+      }
+      if (kind === "chess") {
+        const leaderboardWrites = await leaderboardWritesForChessResult(db, tx, entries, players, t);
+        leaderboardWrites.forEach(({ ref, data }) => tx.set(ref, data));
       }
       entries.forEach((e, i) => tx.set(refs[i], { ...e.doc, games: e.games, updatedAt: t }));
       return { counted: true, rated, ratings: rating ? recordedRatings : null };
