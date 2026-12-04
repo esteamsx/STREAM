@@ -24,6 +24,8 @@ test("Chess UI includes a compact leaderboard entry and a populated post-game an
   assert.equal((page.match(/The player who ran out of time had a material advantage of at least 3 points\./g) || []).length, 1);
   assert.match(css, /\.cx-analysis-summary/);
   assert.match(css, /\.cx-leader-table/);
+  assert.match(css, /\.cx-leader-list\{[^}]*max-height:min\(300px,58vh\)/);
+  assert.match(css, /\.cx-leader-table th\{[^}]*position:sticky/);
   assert.match(css, /\.cx-leader-entry/);
 });
 
