@@ -1415,34 +1415,45 @@ async function submitBotGameAnalysis(game) {
 function openChessLeaderboard() {
   let period = "all-time", metric = "rating", limit = 10, requestNo = 0;
   const list = h("div", { class: "cx-leader-list" });
-  const periodRow = h("div", { class: "cx-leader-controls", role: "group", "aria-label": "Leaderboard period" });
-  const metricRow = h("div", { class: "cx-leader-controls", role: "group", "aria-label": "Leaderboard category" });
-  const limitRow = h("div", { class: "cx-leader-limits", role: "group", "aria-label": "Number of ranked players" });
+  const filters = h("div", { class: "cx-leader-filters" });
+  const periodSelect = h("select", { "aria-label": "Leaderboard period" });
+  const metricSelect = h("select", { "aria-label": "Leaderboard category" });
+  const limitSelect = h("select", { "aria-label": "Number of ranked players" });
+  const makeFilter = (label, control) => h("label", { class: "cx-leader-filter" }, [h("span", { text: label }), control]);
+  filters.append(
+    makeFilter("Timeframe", periodSelect),
+    makeFilter("Category", metricSelect),
+    makeFilter("Players", limitSelect),
+  );
   const weekLabel = h("p", { class: "cx-leader-week" });
-  const makeChoice = (group, value, label, selected, action) => {
-    const button = h("button", { type: "button", class: "cx-leader-choice" + (selected ? " on" : ""), text: label });
-    button.addEventListener("click", () => { action(value); });
-    group.appendChild(button);
-    return button;
+  const fillSelect = (select, options, selected) => {
+    select.textContent = "";
+    for (const [value, label] of options) select.appendChild(h("option", { value, text: label }));
+    select.value = String(selected);
   };
   const closeButton = h("button", { type: "button", class: "cx-btn ghost sm", text: "Close" });
   const modalView = modal([
     h("div", { class: "cx-leader-head" }, [h("div", {}, [h("h2", { text: "Chess Leaderboard" }), h("p", { text: "Ranked from verified Chess results and ratings." })]), closeButton]),
-    periodRow, metricRow, limitRow, weekLabel, list,
+    filters, weekLabel, list,
   ]);
   closeButton.addEventListener("click", () => modalView.close());
   modalView.el.addEventListener("click", (event) => { if (event.target === modalView.el) modalView.close(); });
 
   const refreshControls = () => {
-    periodRow.textContent = "";
-    metricRow.textContent = "";
-    limitRow.textContent = "";
-    makeChoice(periodRow, "all-time", "All-time", period === "all-time", (value) => { period = value; if (metric === "points") metric = "rating"; load(); });
-    makeChoice(periodRow, "weekly", "Weekly · WAT", period === "weekly", (value) => { period = value; if (metric === "rating") metric = "points"; load(); });
+    fillSelect(periodSelect, [["all-time", "All-time"], ["weekly", "Weekly · WAT"]], period);
     const metricOptions = period === "weekly" ? [["points", "Weekly points"], ["wins", "Most wins"], ["streak", "Win streak"]] : [["rating", "Highest rated"], ["wins", "Most wins"], ["streak", "Longest streak"]];
-    for (const [value, label] of metricOptions) makeChoice(metricRow, value, label, metric === value, (next) => { metric = next; load(); });
-    for (const value of [10, 50, 100]) makeChoice(limitRow, value, `Top ${value}`, limit === value, (next) => { limit = next; load(); });
+    fillSelect(metricSelect, metricOptions, metric);
+    fillSelect(limitSelect, [10, 50, 100].map((value) => [value, `Top ${value}`]), limit);
   };
+
+  periodSelect.addEventListener("change", () => {
+    period = periodSelect.value;
+    if (period === "weekly" && metric === "rating") metric = "points";
+    if (period === "all-time" && metric === "points") metric = "rating";
+    load();
+  });
+  metricSelect.addEventListener("change", () => { metric = metricSelect.value; load(); });
+  limitSelect.addEventListener("change", () => { limit = Number(limitSelect.value); load(); });
 
   async function load() {
     const currentRequest = ++requestNo;
@@ -1459,6 +1470,16 @@ function openChessLeaderboard() {
         list.appendChild(h("p", { class: "cx-empty", text: "No ranked players yet. Finish a rated Chess game to appear here." }));
         return;
       }
+      const metricHeading = metric === "rating" ? "Rating" : metric === "points" ? "Points" : metric === "wins" ? "Wins" : "Streak";
+      const supportHeading = metric === "rating" ? "Wins" : metric === "points" ? "Wins" : "Games";
+      const table = h("table", { class: "cx-leader-table" });
+      table.appendChild(h("thead", {}, [h("tr", {}, [
+        h("th", { scope: "col", text: "Rank" }),
+        h("th", { scope: "col", text: "Player" }),
+        h("th", { scope: "col", text: metricHeading }),
+        h("th", { scope: "col", text: supportHeading }),
+      ])]));
+      const body = h("tbody");
       for (const row of data.entries) {
         const avatarBox = h("div", { class: "cx-av cx-leader-av" });
         const initials = (row.name || row.username || "?").trim().charAt(0).toUpperCase() || "?";
@@ -1467,15 +1488,25 @@ function openChessLeaderboard() {
           image.addEventListener("error", () => { image.remove(); avatarBox.textContent = initials; });
           avatarBox.appendChild(image);
         } else avatarBox.textContent = initials;
-        const value = period === "weekly"
-          ? metric === "points" ? `${row.points} points · ${row.wins} wins` : metric === "wins" ? `${row.wins} wins · ${row.played} played` : `${row.longestStreak} wins in a row`
-          : metric === "rating" ? `${Number(row.rating).toFixed(1)} rating · ${row.wins} wins` : metric === "wins" ? `${row.wins} wins · ${row.played} played` : `${row.longestStreak} wins in a row`;
-        const profile = h("a", { class: "cx-leader-profile", href: "/u/" + encodeURIComponent(row.username), "aria-label": `Open ${row.username ? "@" + row.username : "player"} profile` }, [
+        const profile = h("a", { class: "cx-leader-profile", href: "/u/" + encodeURIComponent(row.username || ""), "aria-label": `Open ${row.username ? "@" + row.username : "player"} profile` }, [
+          avatarBox,
           h("b", { text: row.username ? "@" + row.username : row.name || "Player" }),
-          h("span", { text: value }),
         ]);
-        list.appendChild(h("article", { class: "cx-leader-entry" }, [h("strong", { class: "cx-leader-rank", text: String(row.rank).padStart(2, "0") }), avatarBox, profile]));
+        const score = metric === "rating" ? Number(row.rating).toFixed(1)
+          : metric === "points" ? Number(row.points || 0).toLocaleString()
+          : metric === "wins" ? Number(row.wins || 0).toLocaleString()
+          : Number(row.longestStreak || 0).toLocaleString();
+        const support = metric === "rating" || metric === "points" ? `${Number(row.wins || 0).toLocaleString()} wins`
+          : `${Number(row.played || 0).toLocaleString()} played`;
+        body.appendChild(h("tr", { class: "cx-leader-entry" }, [
+          h("td", { class: "cx-leader-rank", text: String(row.rank) }),
+          h("td", { class: "cx-leader-player" }, [profile]),
+          h("td", { class: "cx-leader-score", text: score }),
+          h("td", { class: "cx-leader-support", text: support }),
+        ]));
       }
+      table.appendChild(body);
+      list.appendChild(table);
     } catch (error) {
       if (currentRequest !== requestNo) return;
       list.textContent = "";

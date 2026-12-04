@@ -12,6 +12,9 @@ test("Chess UI includes a compact leaderboard entry and a populated post-game an
   assert.match(view, /id="cxPostGame"/);
   assert.match(page, /Post-Game Analysis/);
   assert.match(page, /openChessLeaderboard/);
+  assert.match(page, /class: "cx-leader-filters"/);
+  assert.match(page, /cx-leader-table/);
+  assert.doesNotMatch(page, /cx-leader-choice/);
   assert.match(page, /move-by-move/i);
   assert.match(page, /Weekly · WAT/);
   assert.match(page, /Top \$\{value\}/);
@@ -20,6 +23,7 @@ test("Chess UI includes a compact leaderboard entry and a populated post-game an
   assert.match(page, /Game ends in Draw\./);
   assert.equal((page.match(/The player who ran out of time had a material advantage of at least 3 points\./g) || []).length, 1);
   assert.match(css, /\.cx-analysis-summary/);
+  assert.match(css, /\.cx-leader-table/);
   assert.match(css, /\.cx-leader-entry/);
 });
 
