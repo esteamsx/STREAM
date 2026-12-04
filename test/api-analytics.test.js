@@ -303,3 +303,42 @@ test("short analytics ranges read current-month rollups but exclude older months
   assert.equal(analytics.periods.month.requests, 17);
   assert.equal(db.reads, 3, "two current-month rollups and the tracking metadata document are read");
 });
+
+test("lifetime analytics includes tracked rollups beyond 90 days and aggregates its trend monthly", async () => {
+  const db = new FakeDb();
+  const trackingStartedAt = Date.UTC(2026, 5, 1, 12);
+  db.seed("apiAnalyticsMeta", "tracking", { trackingStartedAt });
+  const rollup = (date, api, requests) => db.seed("apiAnalyticsDaily", `${date}_${api}_0`, {
+    date, api, requests, successful: requests, failed: 0, quotaConsumed: 0,
+    endpointCounts: { [`/api/v1/${api}/sample`]: { requests, successful: requests, failed: 0 } },
+  });
+  rollup("2026-05-31", "developer", 200);
+  rollup("2026-06-01", "developer", 6);
+  rollup("2026-07-12", "livetv", 9);
+  rollup("2026-09-03", "movie", 4);
+  rollup("2026-10-29", "developer", 2);
+  db.seed("apiRequestEvents", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", {
+    at: trackingStartedAt - 1, api: "developer", method: "GET", endpoint: "/before-tracking", status: 200,
+  });
+  db.seed("apiRequestEvents", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", {
+    at: NOW, api: "developer", method: "GET", endpoint: "/after-tracking", status: 200,
+  });
+
+  const analytics = await getApiAnalytics(db, { range: "lifetime", now: NOW });
+  assert.equal(analytics.range, "lifetime");
+  assert.equal(analytics.rangeStart, trackingStartedAt);
+  assert.equal(analytics.trackingStartedAt, trackingStartedAt);
+  assert.equal(analytics.totals.requests, 17, "the combined total remains consistent with the existing Developer + Live TV aggregate");
+  assert.equal(analytics.apis.developer.requests + analytics.apis.livetv.requests + analytics.apis.movie.requests, 21);
+  assert.equal(analytics.apis.developer.requests, 8);
+  assert.equal(analytics.apis.livetv.requests, 9);
+  assert.equal(analytics.apis.movie.requests, 4);
+  assert.deepEqual(analytics.series.map((point) => point.date), ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10"]);
+  assert.deepEqual(analytics.series.map((point) => point.total), [6, 9, 0, 4, 2]);
+  assert.equal(analytics.activity.length, 1);
+  assert.equal(analytics.activity[0].endpoint, "/after-tracking");
+
+  const page = await getApiActivityPage(db, { range: "lifetime", now: NOW, pageSize: 5 });
+  assert.equal(page.events.length, 1);
+  assert.equal(page.events[0].endpoint, "/after-tracking");
+});

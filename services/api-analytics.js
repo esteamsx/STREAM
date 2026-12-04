@@ -11,7 +11,20 @@ function utcDateKey(timestamp) {
   return new Date(timestamp).toISOString().slice(0, 10);
 }
 
-function normalizeRange(range, now) {
+function normalizeRange(range, now, trackingStartedAt = null) {
+  if (range === "lifetime") {
+    const startAt = Number.isFinite(Number(trackingStartedAt)) && Number(trackingStartedAt) > 0 ? Number(trackingStartedAt) : 0;
+    const startDate = utcDateKey(startAt);
+    return {
+      range: "lifetime",
+      today: utcDateKey(now),
+      startAt,
+      startDate,
+      rollupStartAt: startAt,
+      rollupStartDate: startDate,
+      endAt: now,
+    };
+  }
   const days = range === "7d" ? 7 : range === "90d" ? 90 : 30;
   const current = new Date(now);
   const startAt = Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate() - days + 1);
@@ -262,8 +275,13 @@ export function createApiAnalyticsMiddleware(db, { now = () => Date.now(), rando
   };
 }
 
-export async function getApiActivityPage(db, { range = "30d", cursor = null, now = Date.now(), pageSize = PAGE_SIZE } = {}) {
-  const normalized = normalizeRange(range, now);
+export async function getApiActivityPage(db, { range = "30d", cursor = null, now = Date.now(), pageSize = PAGE_SIZE, trackingStartedAt: suppliedTrackingStartedAt } = {}) {
+  let trackingStartedAt = suppliedTrackingStartedAt;
+  if (range === "lifetime" && trackingStartedAt === undefined) {
+    const metaSnapshot = await db.collection("apiAnalyticsMeta").doc("tracking").get().catch(() => null);
+    trackingStartedAt = metaSnapshot && metaSnapshot.exists ? Number((metaSnapshot.data() || {}).trackingStartedAt) || null : null;
+  }
+  const normalized = normalizeRange(range, now, trackingStartedAt);
   const limit = Math.max(1, Math.min(PAGE_SIZE, Math.floor(Number(pageSize) || PAGE_SIZE)));
   let query = db.collection("apiRequestEvents")
     .where("at", ">=", normalized.startAt)
@@ -297,12 +315,14 @@ async function getRecentErrors(db, startAt, now, limit = 15) {
 }
 
 export async function getApiAnalytics(db, { range = "30d", activityCursor = null, now = Date.now() } = {}) {
-  const normalized = normalizeRange(range, now);
-  const dailySnapshot = await db.collection("apiAnalyticsDaily")
+  const metaSnapshot = await db.collection("apiAnalyticsMeta").doc("tracking").get().catch(() => null);
+  const trackingStartedAt = metaSnapshot && metaSnapshot.exists ? Number((metaSnapshot.data() || {}).trackingStartedAt) || null : null;
+  const normalized = normalizeRange(range, now, trackingStartedAt);
+  let rollupQuery = db.collection("apiAnalyticsDaily")
     .where("date", ">=", normalized.rollupStartDate)
-    .where("date", "<=", normalized.today)
-    .limit(ROLLUP_READ_LIMIT)
-    .get();
+    .where("date", "<=", normalized.today);
+  if (normalized.range !== "lifetime") rollupQuery = rollupQuery.limit(ROLLUP_READ_LIMIT);
+  const dailySnapshot = await rollupQuery.get();
   const dates = makeDateMap(normalized.rollupStartDate, normalized.today);
   for (const doc of dailySnapshot.docs) {
     const value = doc.data() || {};
@@ -373,24 +393,35 @@ export async function getApiAnalytics(db, { range = "30d", activityCursor = null
     }
   }
 
-  const series = [];
+  const seriesByPeriod = new Map();
   for (const [date, day] of dates.entries()) {
     if (date < rangeFromDate || date > todayDate) continue;
     const coins = coinByDate.get(date) || makeCoinDay();
-    series.push({
-      date,
-      developer: day.developer.requests,
-      livetv: day.livetv.requests,
-      movie: day.movie.requests,
-      total: day.developer.requests + day.livetv.requests + day.movie.requests,
-      developerCoins: coinLedgerAvailable ? coins.developer : null,
-      livetvCoins: coinLedgerAvailable ? coins.livetv : null,
-      developerCoinRefunds: coinLedgerAvailable ? coins.developerRefunded : null,
-      livetvCoinRefunds: coinLedgerAvailable ? coins.livetvRefunded : null,
-      developerCoinsEarned: coinLedgerAvailable ? coins.developerEarned : null,
-      livetvCoinsEarned: coinLedgerAvailable ? coins.livetvEarned : null,
-    });
+    const period = normalized.range === "lifetime" ? date.slice(0, 7) : date;
+    const point = seriesByPeriod.get(period) || {
+      date: period, developer: 0, livetv: 0, movie: 0, total: 0,
+      developerCoins: coinLedgerAvailable ? 0 : null,
+      livetvCoins: coinLedgerAvailable ? 0 : null,
+      developerCoinRefunds: coinLedgerAvailable ? 0 : null,
+      livetvCoinRefunds: coinLedgerAvailable ? 0 : null,
+      developerCoinsEarned: coinLedgerAvailable ? 0 : null,
+      livetvCoinsEarned: coinLedgerAvailable ? 0 : null,
+    };
+    point.developer += day.developer.requests;
+    point.livetv += day.livetv.requests;
+    point.movie += day.movie.requests;
+    point.total += day.developer.requests + day.livetv.requests + day.movie.requests;
+    if (coinLedgerAvailable) {
+      point.developerCoins += coins.developer;
+      point.livetvCoins += coins.livetv;
+      point.developerCoinRefunds += coins.developerRefunded;
+      point.livetvCoinRefunds += coins.livetvRefunded;
+      point.developerCoinsEarned += coins.developerEarned;
+      point.livetvCoinsEarned += coins.livetvEarned;
+    }
+    seriesByPeriod.set(period, point);
   }
+  const series = [...seriesByPeriod.values()];
 
   const topEndpoints = { developer: [], livetv: [], movie: [] };
   for (const api of API_TYPES) {
@@ -411,15 +442,12 @@ export async function getApiAnalytics(db, { range = "30d", activityCursor = null
       .slice(0, 8);
   }
 
-  const [activityResult, errorsResult, metaResult] = await Promise.allSettled([
-    getApiActivityPage(db, { range: normalized.range, cursor: activityCursor, now }),
+  const [activityResult, errorsResult] = await Promise.allSettled([
+    getApiActivityPage(db, { range: normalized.range, cursor: activityCursor, now, trackingStartedAt }),
     getRecentErrors(db, normalized.startAt, now),
-    db.collection("apiAnalyticsMeta").doc("tracking").get(),
   ]);
   const activity = activityResult.status === "fulfilled" ? activityResult.value : { events: [], nextCursor: null };
   const recentErrors = errorsResult.status === "fulfilled" ? errorsResult.value : [];
-  const metaSnapshot = metaResult.status === "fulfilled" ? metaResult.value : null;
-  const trackingStartedAt = metaSnapshot && metaSnapshot.exists ? Number((metaSnapshot.data() || {}).trackingStartedAt) || null : null;
   const apis = {
     developer: { ...selected.developer, today: currentDay.developer, week: currentWeek.developer, month: currentMonth.developer },
     livetv: { ...selected.livetv, today: currentDay.livetv, week: currentWeek.livetv, month: currentMonth.livetv },

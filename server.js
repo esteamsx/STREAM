@@ -1573,7 +1573,7 @@ async function getApiAnalyticsCached(range, force) {
 
 app.get("/api/admin/api-analytics", requireAuth, requireAdmin, async (req, res) => {
   try {
-    const range = ["7d", "30d", "90d"].includes(String(req.query.range || "30d")) ? String(req.query.range || "30d") : "30d";
+    const range = ["7d", "30d", "90d", "lifetime"].includes(String(req.query.range || "30d")) ? String(req.query.range || "30d") : "30d";
     const data = await getApiAnalyticsCached(range, req.query.refresh === "1");
     res.set("Cache-Control", "no-store").json(data);
   } catch (err) {
@@ -1584,7 +1584,7 @@ app.get("/api/admin/api-analytics", requireAuth, requireAdmin, async (req, res) 
 
 app.get("/api/admin/api-analytics/activity", requireAuth, requireAdmin, async (req, res) => {
   try {
-    const range = ["7d", "30d", "90d"].includes(String(req.query.range || "30d")) ? String(req.query.range || "30d") : "30d";
+    const range = ["7d", "30d", "90d", "lifetime"].includes(String(req.query.range || "30d")) ? String(req.query.range || "30d") : "30d";
     const cursor = String(req.query.cursor || "");
     const data = await getApiActivityPage(db, { range, cursor });
     res.set("Cache-Control", "no-store").json(data);

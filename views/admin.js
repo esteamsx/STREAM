@@ -309,22 +309,31 @@ body:has(.ad-overlay.show){overflow:hidden}
 .cn-load{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;font-size:.78rem;color:var(--muted)}
 .cn-confirm-actions{display:flex;flex-direction:column;gap:8px;margin-top:16px}
 .cn-confirm-actions .cn-refund{padding:13px;font-size:.88rem;border-radius:12px}
-.fc-row{padding:12px 14px;border-radius:14px;border:1px solid var(--border);background:var(--card2);margin-top:8px}
 .chess-fairplay-scroll{max-height:min(78vh,820px);overflow-y:auto;overscroll-behavior:contain;padding:0 4px 8px 0;scrollbar-gutter:stable}
+.chess-fairplay-table{width:100%;min-width:840px;border-collapse:separate;border-spacing:0 7px;font-size:.76rem}
+.chess-fairplay-table th{position:sticky;top:0;z-index:2;padding:9px 11px;text-align:left;color:var(--muted);background:var(--card);font-size:.64rem;letter-spacing:.07em;text-transform:uppercase}
+.chess-fairplay-table td{padding:10px 11px;vertical-align:top;background:var(--card2);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.fc-row .fc-main td:first-child{border-left:1px solid var(--border);border-radius:11px 0 0 0}
+.fc-row .fc-main td:last-child{border-right:1px solid var(--border);border-radius:0 11px 0 0}
+.fc-row .fc-detail td{padding:0 12px 11px;border-top:0;border-right:1px solid var(--border);border-bottom:1px solid var(--border);border-left:1px solid var(--border);border-radius:0 0 11px 11px}
 .chess-fairplay-evidence{font-size:.7rem;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
-.chess-fairplay-evidence summary{color:var(--accent);cursor:pointer;font-weight:700;margin:6px 0}
+.chess-fairplay-evidence summary{color:var(--accent);cursor:pointer;font-weight:700;padding:9px 0}
 .fc-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .fc-name{font-weight:700;font-size:.88rem}
 .fc-badge{font-size:.64rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:rgba(255,107,107,.15);color:#ff6b6b}
 .fc-badge.ok{background:rgba(0,224,255,.12);color:var(--accent)}
-.fc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
-.fc-stat{padding:8px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--border);text-align:center}
-.fc-stat b{display:block;font-family:var(--font-mono);font-size:1rem}
-.fc-stat span{font-size:.6rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.fc-acts{display:flex;gap:8px;flex-wrap:wrap}
-.fc-acts button{flex:1;min-width:110px;padding:10px;border-radius:10px;border:1px solid var(--border-strong);background:transparent;color:var(--text);font-family:inherit;font-weight:700;font-size:.76rem;cursor:pointer;position:relative}
+.fc-player-summary{margin:0 0 8px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.fc-player-summary:last-child{margin-bottom:0;padding-bottom:0;border:0}
+.fc-player-summary b{display:block;font-size:.72rem;overflow-wrap:anywhere}
+.fc-player-summary small{display:block;margin-top:4px;color:var(--muted);font-size:.65rem;line-height:1.45}
+.fc-player-evidence{padding:8px 0;border-bottom:1px solid var(--border)}
+.fc-player-evidence:last-child{border-bottom:0}
+.fc-player-evidence b{display:block;margin-bottom:3px;color:var(--text)}
+.fc-acts{display:flex;flex-direction:column;gap:6px;min-width:150px}
+.fc-acts button{width:100%;padding:8px 9px;border-radius:9px;border:1px solid var(--border-strong);background:transparent;color:var(--text);font-family:inherit;font-weight:700;font-size:.68rem;cursor:pointer;position:relative}
 .fc-acts button.danger{border:none;background:linear-gradient(90deg,#ff6b6b,#ff4d8d);color:#fff}
 .fc-time{font-size:.68rem;color:var(--muted);margin-top:2px}
+@media(max-width:700px){.chess-fairplay-scroll{max-height:70vh}.chess-fairplay-table{min-width:780px}.chess-fairplay-table th,.chess-fairplay-table td{padding:8px}}
 .fc-hours{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 #fakeCoinsCard.flash{animation:fcFlash 1.6s ease}
 @keyframes fcFlash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 3px var(--accent)}}
@@ -1390,6 +1399,7 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
           <button type="button" data-range="7d">7 days</button>
           <button type="button" class="active" data-range="30d">30 days</button>
           <button type="button" data-range="90d">90 days</button>
+          <button type="button" data-range="lifetime">Lifetime</button>
         </div>
       </div>
       <div class="api-aa-note" id="apiAnalyticsNotice">Loading API request records…</div>
@@ -1397,7 +1407,7 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
       <div class="api-aa-product-grid" id="apiAnalyticsProducts"></div>
       <div class="api-aa-sec-title" style="font:700 .78rem var(--font-display);margin:2px 0 8px">Daily / weekly / monthly requests</div>
       <div class="api-aa-grid" id="apiAnalyticsPeriods"></div>
-      <div class="api-aa-sec-title" style="font:700 .78rem var(--font-display);margin:14px 0 8px">Request trend</div>
+      <div class="api-aa-sec-title" id="apiAnalyticsTrendTitle" style="font:700 .78rem var(--font-display);margin:14px 0 8px">Request trend</div>
       <div class="api-aa-chart" id="apiAnalyticsChart"><div class="ad-empty">Loading…</div></div>
       <div class="api-aa-columns">
         <div class="api-aa-list"><div class="api-aa-list-title">Most-used Developer API endpoints</div><div id="apiAnalyticsTopDev"></div></div>
@@ -4005,8 +4015,10 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
       }
       list.innerHTML = html || '<div class="ad-hint" style="padding:12px 0">No fake coins found.</div>';
       if (fairPlayList) {
-        fairPlayList.innerHTML = fairGames.length ? '<div class="chess-fairplay-scroll" aria-label="Chess investigation cases; scroll to review the remaining cases">' + fairGames.map(function(g){
-          var playerRows = Object.keys(g.players || {}).map(function(uid){
+        fairPlayList.innerHTML = fairGames.length ? '<div class="chess-fairplay-scroll" aria-label="Chess investigation cases; scroll to review the remaining cases"><table class="chess-fairplay-table"><thead><tr><th>Game</th><th>Player signals</th><th>Decision</th><th>Actions</th></tr></thead>' + fairGames.map(function(g){
+          var playerSummaries = [];
+          var playerEvidenceRows = [];
+          Object.keys(g.players || {}).forEach(function(uid){
             var p = g.players[uid] || {};
             var evidence = (p.evidence || []).map(function(x){
               if (x.type === 'engine_correlation') return 'Engine correlation ' + x.value + '% (' + x.analyzedMoves + ' meaningful moves; ' + (x.exactMatches || 0) + ' exact best, ' + (x.alternativeApprovedMoves || 0) + ' alternative engine-approved; ' + (x.insufficientEvidence ? 'insufficient evidence' : 'sample target reached') + ')';
@@ -4019,8 +4031,13 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
               return esc(x.type || 'Evidence');
             }).join(' · ') || 'No qualifying evidence';
             var cpLoss = p.centipawnLoss != null && Number.isFinite(Number(p.centipawnLoss)) ? Number(p.centipawnLoss) + ' cp average' : 'unavailable';
-            return '<div class="cn-p"><div><b>Player ID: ' + esc(uid) + '</b> <span class="fc-badge">' + esc(p.investigationClassification || p.classification || 'INSUFFICIENT_EVIDENCE') + '</span><small>Engine correlation ' + (p.engineCorrelation == null ? 'unavailable' : Math.round(Number(p.engineCorrelation) * 100) + '%') + ' · confidence indicator ' + Number(p.confidenceIndicator == null ? p.score || 0 : p.confidenceIndicator) + '/100 (not a probability) · ' + cpLoss + ' · ' + Number(p.meaningfulSampledMoves || p.engineAnalyzedMoves || 0) + ' meaningful sampled moves · ' + Number(p.excludedForcedMoves || 0) + ' forced and ' + Number(p.excludedRecaptures || 0) + ' recapture positions excluded from scoring · ' + Number(p.moveCount || 0) + ' moves · ' + Math.round(Number(p.averageThinkingMs || 0) / 1000) + 's average thinking · ' + esc(evidence) + '</small></div></div>';
-          }).join('');
+            var classification = p.investigationClassification || p.classification || 'INSUFFICIENT_EVIDENCE';
+            var confidence = Number(p.confidenceIndicator == null ? p.score || 0 : p.confidenceIndicator);
+            playerSummaries.push('<div class="fc-player-summary"><b>Player ID: ' + esc(uid) + ' <span class="fc-badge">' + esc(classification) + '</span></b><small>Engine correlation ' + (p.engineCorrelation == null ? 'unavailable' : Math.round(Number(p.engineCorrelation) * 100) + '%') + ' · confidence ' + confidence + '/100 · ' + cpLoss + ' · ' + Number(p.meaningfulSampledMoves || p.engineAnalyzedMoves || 0) + ' sampled moves</small></div>');
+            playerEvidenceRows.push('<div class="fc-player-evidence"><b>Player ID: ' + esc(uid) + ' · ' + esc(classification) + '</b><div>' + esc(evidence) + '</div><div>confidence indicator ' + confidence + '/100 (not a probability) · ' + Number(p.excludedForcedMoves || 0) + ' forced and ' + Number(p.excludedRecaptures || 0) + ' recapture positions excluded · ' + Number(p.moveCount || 0) + ' moves · ' + Math.round(Number(p.averageThinkingMs || 0) / 1000) + 's average thinking</div></div>');
+          });
+          var playerRows = playerSummaries.join('') || '<div class="fc-player-summary"><small>No player-level signals available.</small></div>';
+          var playerEvidence = playerEvidenceRows.join('') || '<div class="fc-player-evidence">No player-level evidence available.</div>';
           var moves = (g.moves || []).map(function(m){ return esc(m.san || m.uci || ''); }).join(' ');
           var comparisons = (g.moves || []).filter(function(m){ return m.engineBestMove || m.engineAlternatives; }).map(function(m){
             var played = esc(m.uci || m.san || 'unknown'), best = esc(m.engineBestMove || 'unavailable');
@@ -4032,8 +4049,9 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
           var reviewBands = ['Suspicious — flag for review', 'High suspicion — priority investigation', 'Critical investigation', 'SUSPICIOUS', 'HIGH_SUSPICION'];
           var canConfirm = !g.friendly && Object.keys(g.players || {}).some(function(uid){ var p = g.players[uid] || {}; return reviewBands.indexOf(p.investigationClassification || p.classification) >= 0; });
           var action = g.decision === 'confirmed' ? '<button type="button" data-fair-action="reverse" data-fair-review="' + gid + '">Reverse decision</button>' : (g.decision === 'cleared' ? '' : (canConfirm ? '<button type="button" data-fair-action="confirm" data-fair-review="' + gid + '">Confirm after evidence review</button>' : '') + '<button type="button" data-fair-action="clear" data-fair-review="' + gid + '">Clear case</button>');
-          return '<div class="fc-row"><div class="fc-top"><div><div class="fc-name">Game ID ' + esc(g.gameId || g.id) + '</div><div class="fc-time">' + new Date(Number(g.endedAt) || 0).toLocaleString() + ' · ' + esc(g.gameMode || 'chess') + ' · ' + (g.friendly ? 'FRIENDLY · UNRATED' : 'RATED') + '</div></div><span class="fc-badge' + (g.reviewed ? ' ok' : '') + '">' + esc(g.decision || (g.reviewed ? 'Reviewed' : 'Needs review')) + '</span></div>' + playerRows + '<details class="chess-fairplay-evidence"><summary>Inspect move-by-move Stockfish evidence</summary>' + comparisons + '<div class="chess-fairplay-evidence"><b>Recorded move history:</b> ' + (moves || 'No recorded moves') + '</div></details>' + (action ? '<div class="fc-acts">' + action + '</div>' : '') + '</div>';
-        }).join('') + '</div>' : '<div class="ad-hint" style="padding:12px 0">No completed multiplayer chess games have review records yet.</div>';
+          var state = g.decision || (g.reviewed ? 'Reviewed' : 'Needs review');
+          return '<tbody class="fc-row"><tr class="fc-main"><td><div class="fc-name">Game ID ' + esc(g.gameId || g.id) + '</div><div class="fc-time">' + new Date(Number(g.endedAt) || 0).toLocaleString() + '</div><div class="fc-time">' + esc(g.gameMode || 'chess') + ' · ' + (g.friendly ? 'FRIENDLY · UNRATED' : 'RATED') + '</div></td><td>' + playerRows + '</td><td><span class="fc-badge' + (g.decision === 'cleared' || g.reviewed ? ' ok' : '') + '">' + esc(state) + '</span></td><td>' + (action ? '<div class="fc-acts">' + action + '</div>' : '<span class="fc-time">No action needed</span>') + '</td></tr><tr class="fc-detail"><td colspan="4"><details class="chess-fairplay-evidence"><summary>Inspect move-by-move Stockfish evidence and player signals</summary>' + playerEvidence + comparisons + '<div class="chess-fairplay-evidence"><b>Recorded move history:</b> ' + (moves || 'No recorded moves') + '</div></details></td></tr></tbody>';
+        }).join('') + '</table></div>' : '<div class="ad-hint" style="padding:12px 0">No completed multiplayer chess games have review records yet.</div>';
       }
     }).catch(function(err){ list.innerHTML = '<div class="ad-hint">' + esc(err.message) + '</div>'; });
   }
@@ -4302,7 +4320,7 @@ function apiAnalyticsEventRows(rows, isError){
     return '<div class="api-aa-row"><span class="api-aa-path' + (isError ? ' api-aa-error' : '') + '">' + escHtml(apiAnalyticsName(row.api)) + ' · ' + escHtml(row.method) + ' ' + escHtml(row.endpoint) + '<br><span style="font-size:.61rem">' + escHtml(time) + ' · ' + (Number(row.durationMs) || 0) + ' ms</span></span><span class="api-aa-count' + (isError ? ' api-aa-error' : '') + '">' + status + '</span></div>';
   }).join('');
 }
-function apiAnalyticsTrend(series){
+function apiAnalyticsTrend(series, range){
   if (!series || !series.length || !series.some((point) => point.total > 0)) return '<div class="ad-empty">No API requests recorded yet.</div>';
   const width = 640, height = 170, left = 28, right = 10, top = 14, bottom = 24;
   const maxValue = Math.max(1, ...series.map((point) => Math.max(Number(point.developer) || 0, Number(point.livetv) || 0, Number(point.movie) || 0)));
@@ -4313,7 +4331,8 @@ function apiAnalyticsTrend(series){
   const movie = series.map((point, index) => x(index).toFixed(1) + ',' + y(point.movie).toFixed(1)).join(' ');
   const dots = series.length === 1 ? '<circle cx="' + x(0) + '" cy="' + y(series[0].developer) + '" r="4" fill="var(--accent)"/><circle cx="' + x(0) + '" cy="' + y(series[0].livetv) + '" r="4" fill="var(--accent2)"/><circle cx="' + x(0) + '" cy="' + y(series[0].movie) + '" r="4" fill="#a78bfa"/>' : '';
   const labels = '<text x="' + left + '" y="' + (height - 4) + '">' + escHtml(series[0].date) + '</text><text x="' + (width - right) + '" y="' + (height - 4) + '" text-anchor="end">' + escHtml(series[series.length - 1].date) + '</text>';
-  return '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Daily Developer, Live TV, and Movie API request trend"><line x1="' + left + '" y1="' + (height - bottom) + '" x2="' + (width - right) + '" y2="' + (height - bottom) + '" stroke="var(--border-strong)"/><line x1="' + left + '" y1="' + top + '" x2="' + (width - right) + '" y2="' + top + '" stroke="var(--border)"/><polyline points="' + dev + '" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="' + tv + '" fill="none" stroke="var(--accent2)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="' + movie + '" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' + dots + labels + '</svg><div class="api-aa-legend"><span><i style="background:var(--accent)"></i>Developer API</span><span><i style="background:var(--accent2)"></i>Live TV API</span><span><i style="background:#a78bfa"></i>Movie API</span></div>';
+  const grain = range === 'lifetime' ? 'Monthly' : 'Daily';
+  return '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="' + grain + ' Developer, Live TV, and Movie API request trend"><line x1="' + left + '" y1="' + (height - bottom) + '" x2="' + (width - right) + '" y2="' + (height - bottom) + '" stroke="var(--border-strong)"/><line x1="' + left + '" y1="' + top + '" x2="' + (width - right) + '" y2="' + top + '" stroke="var(--border)"/><polyline points="' + dev + '" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="' + tv + '" fill="none" stroke="var(--accent2)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><polyline points="' + movie + '" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' + dots + labels + '</svg><div class="api-aa-legend"><span><i style="background:var(--accent)"></i>Developer API</span><span><i style="background:var(--accent2)"></i>Live TV API</span><span><i style="background:#a78bfa"></i>Movie API</span></div>';
 }
 function renderApiAnalyticsActivity(rows, append){
   const el = document.getElementById('apiAnalyticsActivity');
@@ -4332,6 +4351,7 @@ async function loadApiAnalytics(range){
   document.getElementById('apiAnalyticsProducts').innerHTML = '';
   document.getElementById('apiAnalyticsPeriods').innerHTML = '';
   document.getElementById('apiAnalyticsChart').innerHTML = '<div class="ad-empty">Loading…</div>';
+  document.getElementById('apiAnalyticsTrendTitle').textContent = range === 'lifetime' ? 'Monthly lifetime request trend' : 'Request trend';
   document.getElementById('apiAnalyticsTopDev').innerHTML = '';
   document.getElementById('apiAnalyticsTopTv').innerHTML = '';
   document.getElementById('apiAnalyticsTopMovie').innerHTML = '';
@@ -4375,7 +4395,7 @@ async function loadApiAnalytics(range){
       const item = data.periods[key] || {};
       return apiAnalyticsStat(item.label || key, apiAnalyticsCount(item.requests) + ' requests · ' + apiAnalyticsCount(item.failed) + ' failed');
     }).join('') : '');
-    document.getElementById('apiAnalyticsChart').innerHTML = apiAnalyticsTrend(data.series || []);
+    document.getElementById('apiAnalyticsChart').innerHTML = apiAnalyticsTrend(data.series || [], range);
     document.getElementById('apiAnalyticsTopDev').innerHTML = apiAnalyticsEndpointRows(data.topEndpoints && data.topEndpoints.developer);
     document.getElementById('apiAnalyticsTopTv').innerHTML = apiAnalyticsEndpointRows(data.topEndpoints && data.topEndpoints.livetv);
     document.getElementById('apiAnalyticsTopMovie').innerHTML = apiAnalyticsEndpointRows(data.topEndpoints && data.topEndpoints.movie);
@@ -4384,8 +4404,8 @@ async function loadApiAnalytics(range){
     else renderApiAnalyticsActivity(data.activity || [], false);
     apiAnalyticsCursor = data.nextActivityCursor || null;
     document.getElementById('apiAnalyticsMore').style.display = apiAnalyticsCursor ? 'block' : 'none';
-    const trackingLabel = data.trackingStartedAt ? 'Since ' + new Date(data.trackingStartedAt).toLocaleDateString() : 'Tracking pending';
-    const historyLabel = data.trackingStartedAt ? 'Earlier history unavailable' : 'No earlier history';
+    const trackingLabel = data.trackingStartedAt ? (range === 'lifetime' ? 'Lifetime since ' : 'Since ') + new Date(data.trackingStartedAt).toLocaleDateString() : (range === 'lifetime' ? 'Lifetime tracking unavailable' : 'Tracking pending');
+    const historyLabel = range === 'lifetime' ? 'Recorded history only' : (data.trackingStartedAt ? 'Earlier history unavailable' : 'No earlier history');
     const coinLabel = coinLedgerAvailable ? 'Coins: request-pack totals' : 'Coin totals unavailable (Firestore indexes)';
     document.getElementById('apiAnalyticsNotice').textContent = [trackingLabel, historyLabel, 'Movie quota counts tracked from this release', coinLabel].join(' · ');
   } catch (err) {

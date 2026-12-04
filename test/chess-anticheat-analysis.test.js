@@ -103,8 +103,12 @@ test("ranked-move evidence is retained in fair-play records and shown as review 
   assert.match(admin, /review signal only/);
   assert.match(admin, /chess-fairplay-scroll/);
   assert.match(admin, /Inspect move-by-move Stockfish evidence/);
+  assert.match(admin, /class="chess-fairplay-table"/);
+  assert.match(admin, /tbody class="fc-row"/);
   assert.match(admin, /confidence indicator/);
   assert.match(admin, /querySelector\('details\.chess-fairplay-evidence'\)\.open/);
+  assert.match(admin, /data-range="lifetime"/);
+  assert.match(admin, /Monthly lifetime request trend/);
   assert.match(routes, /router\.get\("\/api\/admin\/chess-fairplay", requireAuth, requireFairPlayAdmin/);
   assert.match(routes, /router\.post\("\/api\/admin\/chess-fairplay\/:id\/:action", requireAuth, requireSiteOrigin, requireFairPlayAdmin/);
 });
