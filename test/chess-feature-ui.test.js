@@ -15,6 +15,10 @@ test("Chess UI includes a compact leaderboard entry and a populated post-game an
   assert.match(page, /class: "cx-leader-filters"/);
   assert.match(page, /cx-leader-table/);
   assert.doesNotMatch(page, /cx-leader-choice/);
+  assert.match(page, /Search leaderboard players/);
+  assert.match(page, /Leaderboard pages/);
+  assert.match(page, /row\.username \|\| ""\} \$\{row\.name \|\| ""\}/);
+  assert.match(page, /slice\(start, start \+ pageSize\)/);
   assert.match(page, /move-by-move/i);
   assert.match(page, /Weekly · WAT/);
   assert.match(page, /Top \$\{value\}/);

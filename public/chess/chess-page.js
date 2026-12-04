@@ -1414,18 +1414,27 @@ async function submitBotGameAnalysis(game) {
 
 function openChessLeaderboard() {
   let period = "all-time", metric = "rating", limit = 10, requestNo = 0;
+  let page = 0;
+  let rankedEntries = [];
+  const pageSize = 10;
   const list = h("div", { class: "cx-leader-list" });
   const filters = h("div", { class: "cx-leader-filters" });
   const periodSelect = h("select", { "aria-label": "Leaderboard period" });
   const metricSelect = h("select", { "aria-label": "Leaderboard category" });
   const limitSelect = h("select", { "aria-label": "Number of ranked players" });
+  const searchInput = h("input", { type: "search", placeholder: "Username or name", "aria-label": "Search leaderboard players", autocomplete: "off" });
   const makeFilter = (label, control) => h("label", { class: "cx-leader-filter" }, [h("span", { text: label }), control]);
   filters.append(
     makeFilter("Timeframe", periodSelect),
     makeFilter("Category", metricSelect),
     makeFilter("Players", limitSelect),
+    makeFilter("Find player", searchInput),
   );
   const weekLabel = h("p", { class: "cx-leader-week" });
+  const previousPage = h("button", { type: "button", class: "cx-leader-page-btn", text: "Previous", "aria-label": "Previous leaderboard page" });
+  const pageLabel = h("span", { class: "cx-leader-page-label", "aria-live": "polite" });
+  const nextPage = h("button", { type: "button", class: "cx-leader-page-btn", text: "Next", "aria-label": "Next leaderboard page" });
+  const pageNav = h("nav", { class: "cx-leader-pagination", "aria-label": "Leaderboard pages" }, [previousPage, pageLabel, nextPage]);
   const fillSelect = (select, options, selected) => {
     select.textContent = "";
     for (const [value, label] of options) select.appendChild(h("option", { value, text: label }));
@@ -1434,7 +1443,7 @@ function openChessLeaderboard() {
   const closeButton = h("button", { type: "button", class: "cx-btn ghost sm", text: "Close" });
   const modalView = modal([
     h("div", { class: "cx-leader-head" }, [h("div", {}, [h("h2", { text: "Chess Leaderboard" }), h("p", { text: "Ranked from verified Chess results and ratings." })]), closeButton]),
-    filters, weekLabel, list,
+    filters, weekLabel, list, pageNav,
   ]);
   closeButton.addEventListener("click", () => modalView.close());
   modalView.el.addEventListener("click", (event) => { if (event.target === modalView.el) modalView.close(); });
@@ -1454,62 +1463,84 @@ function openChessLeaderboard() {
   });
   metricSelect.addEventListener("change", () => { metric = metricSelect.value; load(); });
   limitSelect.addEventListener("change", () => { limit = Number(limitSelect.value); load(); });
+  searchInput.addEventListener("input", () => { page = 0; renderEntries(); });
+  previousPage.addEventListener("click", () => { if (page > 0) { page -= 1; renderEntries(); } });
+  nextPage.addEventListener("click", () => { page += 1; renderEntries(); });
+
+  function renderEntries() {
+    const query = searchInput.value.trim().replace(/^@/, "").toLocaleLowerCase();
+    const filtered = rankedEntries.filter((row) => `${row.username || ""} ${row.name || ""}`.toLocaleLowerCase().includes(query));
+    const pageCount = Math.ceil(filtered.length / pageSize);
+    page = Math.min(page, Math.max(0, pageCount - 1));
+    previousPage.disabled = page <= 0;
+    nextPage.disabled = pageCount === 0 || page >= pageCount - 1;
+    pageNav.hidden = pageCount <= 1;
+    const start = page * pageSize;
+    const visibleEntries = filtered.slice(start, start + pageSize);
+    pageLabel.textContent = filtered.length ? `${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length} · Page ${page + 1} of ${pageCount}` : "0 players";
+    list.textContent = "";
+    if (!filtered.length) {
+      list.appendChild(h("p", { class: "cx-empty", text: query ? "No players match that search in this ranking." : "No ranked players yet. Finish a rated Chess game to appear here." }));
+      return;
+    }
+    const metricHeading = metric === "rating" ? "Rating" : metric === "points" ? "Points" : metric === "wins" ? "Wins" : "Streak";
+    const supportHeading = metric === "rating" || metric === "points" ? "Wins" : "Games";
+    const table = h("table", { class: "cx-leader-table" });
+    table.appendChild(h("thead", {}, [h("tr", {}, [
+      h("th", { scope: "col", text: "Rank" }),
+      h("th", { scope: "col", text: "Player" }),
+      h("th", { scope: "col", text: metricHeading }),
+      h("th", { scope: "col", text: supportHeading }),
+    ])]));
+    const body = h("tbody");
+    for (const row of visibleEntries) {
+      const avatarBox = h("div", { class: "cx-av cx-leader-av" });
+      const initials = (row.name || row.username || "?").trim().charAt(0).toUpperCase() || "?";
+      if (row.photo) {
+        const image = h("img", { alt: "", referrerpolicy: "no-referrer", src: photoSrc(row.photo) });
+        image.addEventListener("error", () => { image.remove(); avatarBox.textContent = initials; });
+        avatarBox.appendChild(image);
+      } else avatarBox.textContent = initials;
+      const profile = h("a", { class: "cx-leader-profile", href: "/u/" + encodeURIComponent(row.username || ""), "aria-label": `Open ${row.username ? "@" + row.username : "player"} profile` }, [
+        avatarBox,
+        h("b", { text: row.username ? "@" + row.username : row.name || "Player" }),
+      ]);
+      const score = metric === "rating" ? Number(row.rating).toFixed(1)
+        : metric === "points" ? Number(row.points || 0).toLocaleString()
+        : metric === "wins" ? Number(row.wins || 0).toLocaleString()
+        : Number(row.longestStreak || 0).toLocaleString();
+      const support = metric === "rating" || metric === "points" ? `${Number(row.wins || 0).toLocaleString()} wins`
+        : `${Number(row.played || 0).toLocaleString()} played`;
+      body.appendChild(h("tr", { class: "cx-leader-entry" }, [
+        h("td", { class: "cx-leader-rank", text: String(row.rank) }),
+        h("td", { class: "cx-leader-player" }, [profile]),
+        h("td", { class: "cx-leader-score", text: score }),
+        h("td", { class: "cx-leader-support", text: support }),
+      ]));
+    }
+    table.appendChild(body);
+    list.appendChild(table);
+  }
 
   async function load() {
     const currentRequest = ++requestNo;
+    page = 0;
+    rankedEntries = [];
     refreshControls();
     list.textContent = "";
+    pageNav.hidden = true;
     list.appendChild(h("div", { class: "cx-loading" }, [h("span", { class: "cx-roll" }), "Loading rankings"]));
     const params = new URLSearchParams({ period, metric, limit: String(limit) });
     try {
       const data = await api("/api/chess/leaderboard?" + params.toString());
       if (currentRequest !== requestNo) return;
       weekLabel.textContent = data.week ? `Week ${data.week} · Nigeria time (WAT, UTC+1)` : "Verified all-time Chess results";
-      list.textContent = "";
-      if (!data.entries || !data.entries.length) {
-        list.appendChild(h("p", { class: "cx-empty", text: "No ranked players yet. Finish a rated Chess game to appear here." }));
-        return;
-      }
-      const metricHeading = metric === "rating" ? "Rating" : metric === "points" ? "Points" : metric === "wins" ? "Wins" : "Streak";
-      const supportHeading = metric === "rating" ? "Wins" : metric === "points" ? "Wins" : "Games";
-      const table = h("table", { class: "cx-leader-table" });
-      table.appendChild(h("thead", {}, [h("tr", {}, [
-        h("th", { scope: "col", text: "Rank" }),
-        h("th", { scope: "col", text: "Player" }),
-        h("th", { scope: "col", text: metricHeading }),
-        h("th", { scope: "col", text: supportHeading }),
-      ])]));
-      const body = h("tbody");
-      for (const row of data.entries) {
-        const avatarBox = h("div", { class: "cx-av cx-leader-av" });
-        const initials = (row.name || row.username || "?").trim().charAt(0).toUpperCase() || "?";
-        if (row.photo) {
-          const image = h("img", { alt: "", referrerpolicy: "no-referrer", src: photoSrc(row.photo) });
-          image.addEventListener("error", () => { image.remove(); avatarBox.textContent = initials; });
-          avatarBox.appendChild(image);
-        } else avatarBox.textContent = initials;
-        const profile = h("a", { class: "cx-leader-profile", href: "/u/" + encodeURIComponent(row.username || ""), "aria-label": `Open ${row.username ? "@" + row.username : "player"} profile` }, [
-          avatarBox,
-          h("b", { text: row.username ? "@" + row.username : row.name || "Player" }),
-        ]);
-        const score = metric === "rating" ? Number(row.rating).toFixed(1)
-          : metric === "points" ? Number(row.points || 0).toLocaleString()
-          : metric === "wins" ? Number(row.wins || 0).toLocaleString()
-          : Number(row.longestStreak || 0).toLocaleString();
-        const support = metric === "rating" || metric === "points" ? `${Number(row.wins || 0).toLocaleString()} wins`
-          : `${Number(row.played || 0).toLocaleString()} played`;
-        body.appendChild(h("tr", { class: "cx-leader-entry" }, [
-          h("td", { class: "cx-leader-rank", text: String(row.rank) }),
-          h("td", { class: "cx-leader-player" }, [profile]),
-          h("td", { class: "cx-leader-score", text: score }),
-          h("td", { class: "cx-leader-support", text: support }),
-        ]));
-      }
-      table.appendChild(body);
-      list.appendChild(table);
+      rankedEntries = Array.isArray(data.entries) ? data.entries : [];
+      renderEntries();
     } catch (error) {
       if (currentRequest !== requestNo) return;
       list.textContent = "";
+      pageNav.hidden = true;
       list.appendChild(h("p", { class: "cx-empty", text: error.message || "Could not load the leaderboard." }));
     }
   }
