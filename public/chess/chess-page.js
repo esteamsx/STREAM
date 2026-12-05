@@ -1548,6 +1548,22 @@ async function submitBotGameAnalysis(game) {
   } finally { game.analysisSubmitting = false; }
 }
 
+function chessRatingTrend(value) {
+  const change = value == null ? null : Number(value);
+  const known = change !== null && Number.isFinite(change);
+  const rising = known && change > 0;
+  const falling = known && change < 0;
+  const rounded = known ? Math.round(change) : null;
+  const percent = known ? `${change > 0 ? "+" : ""}${rounded}%` : "—";
+  const direction = rising ? "increased" : falling ? "decreased" : "was unchanged";
+  const label = known ? `Chess rating ${direction} ${percent} after the latest rated game.` : "Chess rating trend unavailable until another rated game is completed.";
+  return h("span", { class: "cx-leader-trend", role: "img", "aria-label": label }, [
+    h("span", { class: "cx-leader-trend-arrows cx-leader-trend-up" + (rising ? " is-active" : ""), "aria-hidden": "true" }, ["↑↑"]),
+    h("span", { class: "cx-leader-trend-arrows cx-leader-trend-down" + (falling ? " is-active" : ""), "aria-hidden": "true" }, ["↓↓"]),
+    h("span", { class: "cx-leader-trend-percent" + (rising ? " is-up" : falling ? " is-down" : ""), "aria-hidden": "true", text: percent }),
+  ]);
+}
+
 function openChessLeaderboard() {
   let period = "all-time", metric = "rating", limit = 10, requestNo = 0;
   let page = 0;
@@ -1645,12 +1661,15 @@ function openChessLeaderboard() {
         : metric === "points" ? Number(row.points || 0).toLocaleString()
         : metric === "wins" ? Number(row.wins || 0).toLocaleString()
         : Number(row.longestStreak || 0).toLocaleString();
+      const scoreContent = metric === "rating"
+        ? h("span", { class: "cx-leader-score-content" }, [h("span", { text: score }), chessRatingTrend(row.ratingChangePercent)])
+        : score;
       const support = metric === "rating" || metric === "points" ? `${Number(row.wins || 0).toLocaleString()} wins`
         : `${Number(row.played || 0).toLocaleString()} played`;
       body.appendChild(h("tr", { class: "cx-leader-entry" }, [
         h("td", { class: "cx-leader-rank", text: String(row.rank) }),
         h("td", { class: "cx-leader-player" }, [profile]),
-        h("td", { class: "cx-leader-score", text: score }),
+        h("td", { class: "cx-leader-score" }, [scoreContent]),
         h("td", { class: "cx-leader-support", text: support }),
       ]));
     }

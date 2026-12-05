@@ -91,9 +91,10 @@ function chessRatingEntry(doc) {
   const ratedGames = Math.max(0, Math.floor(Number(game.ratedGames) || 0));
   const ratingValue = Number(game.rating);
   const rating = displayRating(Number.isFinite(ratingValue) ? ratingValue : RATING_START);
+  const ratingChangePercent = game.ratingChangePercent == null || !Number.isFinite(Number(game.ratingChangePercent)) ? null : Number(game.ratingChangePercent);
   const totals = { played: 0, wins: 0, losses: 0, draws: 0 };
   for (const key of Object.keys(totals)) totals[key] = Math.max(0, Math.floor(Number(game[key]) || 0));
-  return { id: String(doc.id), rating, ratedGames, ...totals };
+  return { id: String(doc.id), rating, ratingChangePercent, ratedGames, ...totals };
 }
 
 export async function readChessLeaderboard(db, { period = "all-time", metric, limit = 10, now = Date.now(), getProfile = null } = {}) {
@@ -122,6 +123,7 @@ export async function readChessLeaderboard(db, { period = "all-time", metric, li
         rank: index + 1,
         ...safeProfile(profile),
         rating: entry.rating,
+        ratingChangePercent: entry.ratingChangePercent,
         ratedGames: entry.ratedGames,
         played: entry.played,
         wins: entry.wins,

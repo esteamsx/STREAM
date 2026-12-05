@@ -18,13 +18,14 @@ const ABORT_REASONS = {
 
 export const isGuestUid = (uid) => String(uid || "").startsWith("guest_");
 
-const emptyGame = () => ({ played: 0, wins: 0, losses: 0, draws: 0, rating: RATING_START, ratedGames: 0, guestRating: RATING_START, drawStreak: 0, guestRatingState: "", pairs: {}, recent: [] });
+const emptyGame = () => ({ played: 0, wins: 0, losses: 0, draws: 0, rating: RATING_START, ratingChangePercent: null, ratedGames: 0, guestRating: RATING_START, drawStreak: 0, guestRatingState: "", pairs: {}, recent: [] });
 
 function cleanGame(g) {
   const e = emptyGame();
   if (!g || typeof g !== "object") return e;
   for (const k of ["played", "wins", "losses", "draws", "ratedGames"]) e[k] = Math.max(0, Math.floor(Number(g[k]) || 0));
   e.rating = Number.isFinite(Number(g.rating)) ? roundRating(Number(g.rating)) : RATING_START;
+  e.ratingChangePercent = g.ratingChangePercent == null || !Number.isFinite(Number(g.ratingChangePercent)) ? null : Number(g.ratingChangePercent);
   e.guestRating = Number.isFinite(Number(g.guestRating)) ? roundRating(Number(g.guestRating)) : RATING_START;
   e.drawStreak = Math.max(0, Math.floor(Number(g.drawStreak) || 0));
   e.guestRatingState = g.guestRatingState === "unrated_identity" ? g.guestRatingState : "";
@@ -180,8 +181,10 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
             e.g.guestRating = rating.get(e.uid).after;
             e.g.ratedGames += 1;
           } else {
+            const previousRating = e.g.rating;
             e.g.rating = roundRating(rating.get(e.uid).after);
             e.g.ratedGames += 1;
+            if (kind === "chess") e.g.ratingChangePercent = previousRating > 0 ? ((e.g.rating - previousRating) / previousRating) * 100 : 0;
             recordedRatings[e.uid] = e.g.rating;
           }
         }
