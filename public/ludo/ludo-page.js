@@ -1531,7 +1531,13 @@ function guestBox() {
       const url = guestLinkUrl(l.token);
       const playing = l.status === "playing";
       box.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
-        h("div", { class: "grow" }, [h("b", { text: "Guest game" }), h("span", { class: "cx-sub", text: playing ? "A guest is playing" : "Waiting for a guest | " + leftText(l.expiresAt - serverNow()) })]),
+        h("div", { class: "grow" }, [
+          h("b", { text: "Guest game" }),
+          h("div", { class: "cx-link-meta" }, [
+            h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A guest is playing" : "Waiting for a guest" }),
+            playing ? null : h("span", { class: "cx-link-expiry", text: "Expires in " + leftText(l.expiresAt - serverNow()) }),
+          ]),
+        ]),
         h("div", { class: "acts" }, playing ? [] : [
           (() => { const sb = h("button", { type: "button", class: "cx-vbtn sm on", "data-copy": l.token, "aria-label": "Share game link", onclick: () => shareLink(url) }); sb.innerHTML = VI.share; return sb; })(),
           h("button", { type: "button", class: "cx-btn ghost sm", "data-cancel": l.token, onclick: (e) => cancelLink(l, e.currentTarget) }, ["End"]),
