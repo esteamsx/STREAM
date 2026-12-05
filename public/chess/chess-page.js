@@ -1553,15 +1553,20 @@ function chessRatingTrend(value) {
   const known = change !== null && Number.isFinite(change);
   const rising = known && change > 0;
   const falling = known && change < 0;
+  const direction = rising ? "increased" : falling ? "decreased" : "was unchanged";
+  const label = known ? `Chess rating ${direction} after the latest rated game.` : "Chess rating trend unavailable until another rated game is completed.";
+  return h("span", { class: "cx-leader-trend", role: "img", "aria-label": label }, [
+    h("span", { class: "cx-leader-trend-arrows cx-leader-trend-up" + (rising ? " is-active" : ""), "aria-hidden": "true" }, ["↑"]),
+    h("span", { class: "cx-leader-trend-arrows cx-leader-trend-down" + (falling ? " is-active" : ""), "aria-hidden": "true" }, ["↓"]),
+  ]);
+}
+
+function chessRatingPercent(value) {
+  const change = value == null ? null : Number(value);
+  const known = change !== null && Number.isFinite(change);
   const rounded = known ? Math.round(change) : null;
   const percent = known ? `${change > 0 ? "+" : ""}${rounded}%` : "—";
-  const direction = rising ? "increased" : falling ? "decreased" : "was unchanged";
-  const label = known ? `Chess rating ${direction} ${percent} after the latest rated game.` : "Chess rating trend unavailable until another rated game is completed.";
-  return h("span", { class: "cx-leader-trend", role: "img", "aria-label": label }, [
-    h("span", { class: "cx-leader-trend-arrows cx-leader-trend-up" + (rising ? " is-active" : ""), "aria-hidden": "true" }, ["↑↑"]),
-    h("span", { class: "cx-leader-trend-arrows cx-leader-trend-down" + (falling ? " is-active" : ""), "aria-hidden": "true" }, ["↓↓"]),
-    h("span", { class: "cx-leader-trend-percent" + (rising ? " is-up" : falling ? " is-down" : ""), "aria-hidden": "true", text: percent }),
-  ]);
+  return h("span", { class: "cx-leader-trend-percent" + (known && change > 0 ? " is-up" : known && change < 0 ? " is-down" : ""), text: percent });
 }
 
 function openChessLeaderboard() {
@@ -1636,14 +1641,12 @@ function openChessLeaderboard() {
       return;
     }
     const metricHeading = metric === "rating" ? "Rating" : metric === "points" ? "Points" : metric === "wins" ? "Wins" : "Streak";
-    const supportHeading = metric === "rating" || metric === "points" ? "Wins" : "Games";
-    const table = h("table", { class: "cx-leader-table" });
-    table.appendChild(h("thead", {}, [h("tr", {}, [
-      h("th", { scope: "col", text: "Rank" }),
-      h("th", { scope: "col", text: "Player" }),
-      h("th", { scope: "col", text: metricHeading }),
-      h("th", { scope: "col", text: supportHeading }),
-    ])]));
+    const supportHeading = metric === "points" ? "Wins" : "Games";
+    const headers = [["Rank", "rank"], ["Player", "player"], [metricHeading, "metric"]];
+    if (metric === "rating") headers.push(["Wins", "wins"], ["Losses", "losses"], ["Change", "change"]);
+    else headers.push([supportHeading, "support"]);
+    const table = h("table", { class: "cx-leader-table" + (metric === "rating" ? " cx-leader-table-rating" : "") });
+    table.appendChild(h("thead", {}, [h("tr", {}, headers.map(([text]) => h("th", { scope: "col", text })))]));
     const body = h("tbody");
     for (const row of visibleEntries) {
       const avatarBox = h("div", { class: "cx-av cx-leader-av" });
@@ -1664,14 +1667,21 @@ function openChessLeaderboard() {
       const scoreContent = metric === "rating"
         ? h("span", { class: "cx-leader-score-content" }, [h("span", { text: score }), chessRatingTrend(row.ratingChangePercent)])
         : score;
-      const support = metric === "rating" || metric === "points" ? `${Number(row.wins || 0).toLocaleString()} wins`
+      const support = metric === "points" ? `${Number(row.wins || 0).toLocaleString()} wins`
         : `${Number(row.played || 0).toLocaleString()} played`;
-      body.appendChild(h("tr", { class: "cx-leader-entry" }, [
+      const cells = [
         h("td", { class: "cx-leader-rank", text: String(row.rank) }),
         h("td", { class: "cx-leader-player" }, [profile]),
         h("td", { class: "cx-leader-score" }, [scoreContent]),
-        h("td", { class: "cx-leader-support", text: support }),
-      ]));
+      ];
+      if (metric === "rating") {
+        cells.push(
+          h("td", { class: "cx-leader-support", text: Number(row.wins || 0).toLocaleString() }),
+          h("td", { class: "cx-leader-support", text: Number(row.losses || 0).toLocaleString() }),
+          h("td", { class: "cx-leader-support" }, [chessRatingPercent(row.ratingChangePercent)]),
+        );
+      } else cells.push(h("td", { class: "cx-leader-support", text: support }));
+      body.appendChild(h("tr", { class: "cx-leader-entry" }, cells));
     }
     table.appendChild(body);
     list.appendChild(table);

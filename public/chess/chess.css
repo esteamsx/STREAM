@@ -456,6 +456,8 @@
 .cx-leader-table th{position:sticky;top:0;z-index:1;padding:10px 12px;color:var(--muted);font-size:.63rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid var(--border);background:var(--nav-bg)}
 .cx-leader-table th:first-child,.cx-leader-rank{width:62px;text-align:center}
 .cx-leader-table th:nth-child(3),.cx-leader-table th:nth-child(4){text-align:right;width:110px}
+.cx-leader-table-rating th:nth-child(3){width:96px}
+.cx-leader-table-rating th:nth-child(4),.cx-leader-table-rating th:nth-child(5),.cx-leader-table-rating th:nth-child(6){width:72px}
 .cx-leader-entry{transition:background .15s}
 .cx-leader-entry:hover{background:rgba(255,255,255,.045)}
 .cx-leader-entry+ .cx-leader-entry td{border-top:1px solid var(--border)}

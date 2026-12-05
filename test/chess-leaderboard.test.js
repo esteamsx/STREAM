@@ -48,6 +48,7 @@ test("only accepted Chess stat transactions feed all-time and weekly ranking met
   assert.ok(rating.entries[0].rating > 5);
   assert.equal(rating.entries[0].username, "alpha");
   assert.equal(rating.entries[0].name, "Alpha Player");
+  assert.equal(rating.entries[0].losses, 1);
   assert.ok(rating.entries[0].ratingChangePercent < 0);
   assert.ok(fake.raw("playerStats", "account-b").games.chess.ratingChangePercent > 0);
   const streak = await readChessLeaderboard(fake.db, { period: "all-time", metric: "streak", limit: 100, now });
