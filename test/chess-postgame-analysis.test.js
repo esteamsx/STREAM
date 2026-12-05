@@ -55,6 +55,9 @@ test("completed Chess games receive asynchronous, move-by-move Stockfish analysi
   assert.equal(result.analysis.players.w.accuracy < 100, true);
   assert.equal(result.analysis.moves[0].classification, "mistake");
   assert.equal(result.analysis.moves[0].bestMove, "Nf3");
+  assert.equal(result.analysis.moves[0].fenBefore, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+  assert.equal(result.analysis.moves[0].fenAfter, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
+  assert.doesNotThrow(() => JSON.stringify(result.analysis.moves));
   assert.match(result.analysis.moves[0].explanation, /engine preferred/);
   assert.ok(result.analysis.moves[0].eval);
   assert.equal(result.analysis.players.w.username, "whiteplayer");

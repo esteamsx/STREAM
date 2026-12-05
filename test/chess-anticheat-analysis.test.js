@@ -98,7 +98,8 @@ test("ranked-move evidence is retained in fair-play records and shown as review 
   assert.match(fairplay, /action,\s*previousDecision:/);
   assert.match(fairplay, /tx\.set\(auditRef/);
   assert.match(fairplay, /data\.decision === "confirmed"\) return \{ ok: true, noop: true/);
-  assert.match(fairplay, /reviewBands\.has/);
+  assert.match(fairplay, /chessFairPlayConfirmationCandidate/);
+  assert.match(fairplay, /hasIndependentTimingCorroboration/);
   assert.match(admin, /Stockfish top-four choices/);
   assert.match(admin, /review signal only/);
   assert.match(admin, /chess-fairplay-scroll/);

@@ -5,7 +5,8 @@ import { replayBotGame, analyzeBotGame } from "../services/chess-anticheat.js";
 import { hashSecret, attachMultiplayerExtras } from "../services/mp-guest-support.js";
 import { mpRuntime } from "../services/mp-runtime.js";
 import { outcomesFromChess } from "../services/player-stats.js";
-import { analyzeAndSaveChessGame, listChessFairPlayGames, decideChessFairPlay, recordChessActivity } from "../services/chess-fairplay.js";
+import { analyzeAndSaveChessGame, listChessFairPlayGames, listChessSuspiciousAccounts, decideChessFairPlay, recordChessActivity } from "../services/chess-fairplay.js";
+import { createChessAppeals } from "../services/chess-appeals.js";
 import { readChessLeaderboard } from "../services/chess-leaderboard.js";
 import { Chess } from "../public/chess/chess-engine.js";
 
@@ -19,6 +20,8 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
   const weeklyPulseLimiter = new SimpleRateLimiter(80, 60 * 60 * 1000, (req) => req.uid).middleware();
   const weeklyPulseBurstLimiter = new SimpleRateLimiter(5, 60 * 1000, (req) => req.uid).middleware();
   const analysisRetryLimiter = new SimpleRateLimiter(5, 10 * 60 * 1000, (req) => req.uid, "Please wait before retrying analysis.").middleware();
+  const appealLimiter = new SimpleRateLimiter(5, 60 * 60 * 1000, (req) => req.uid, "Please wait before sending another game appeal.").middleware();
+  const chessAppeals = db ? createChessAppeals({ db }) : null;
 
   const photoFor = (uid, p) => {
     if (!p || p.showProfilePhoto === false || !p.photoURL) return null;
@@ -241,6 +244,73 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     const b = req.body || {};
     act(res, () => hub.respondDraw(req.uid, req.params.id, b.key, !!b.accept));
   });
+  router.post("/api/chess/game/:id/reaction", requireAuth, requireSiteOrigin, moveLimiter, (req, res) => {
+    const b = req.body || {};
+    act(res, () => hub.react(req.uid, req.params.id, b.key, b.reaction));
+  });
+  router.post("/api/chess/game/:id/rematch", requireAuth, requireSiteOrigin, challengeLimiter, (req, res) => {
+    act(res, () => hub.offerRematch(req.uid, req.params.id, (req.body || {}).key));
+  });
+  router.post("/api/chess/game/:id/rematch/cancel", requireAuth, requireSiteOrigin, challengeLimiter, (req, res) => {
+    act(res, () => hub.cancelRematch(req.uid, req.params.id, (req.body || {}).key));
+  });
+  router.post("/api/chess/game/:id/rematch/respond", requireAuth, requireSiteOrigin, challengeLimiter, (req, res) => {
+    const b = req.body || {};
+    act(res, () => {
+      const result = hub.respondRematch(req.uid, req.params.id, b.key, b.accept === true);
+      if (result && result.gameId) {
+        const link = linkByGame(String(req.params.id));
+        if (link) { link.gameId = result.gameId; link.status = "playing"; link.endedAt = null; link.result = null; }
+      }
+      return result;
+    });
+  });
+
+  const ownAppeal = async (res, result) => {
+    if (result.ok) return res.set("Cache-Control", "no-store").json(result);
+    const status = result.code === "not_found" || result.code === "game_not_found" || result.code === "not_eligible" ? 404 : result.code === "duplicate" ? 409 : result.code.startsWith("invalid_") ? 400 : 503;
+    return res.set("Cache-Control", "no-store").status(status).json({ error: status === 404 ? "No eligible appeal was found for this completed game." : status === 409 ? "You have already submitted an appeal for this game." : status === 400 ? "Check the appeal details and try again." : "Appeals are temporarily unavailable.", code: result.code });
+  };
+  router.get("/api/chess/game/:id/appeal", requireAuth, readLimiter, async (req, res) => {
+    if (!chessAppeals) return res.status(503).json({ error: "Game appeals are temporarily unavailable." });
+    return ownAppeal(res, await chessAppeals.getOwn({ gameId: String(req.params.id || ""), uid: req.uid }));
+  });
+  router.post("/api/chess/game/:id/appeal", requireAuth, requireSiteOrigin, appealLimiter, async (req, res) => {
+    if (!chessAppeals) return res.status(503).json({ error: "Game appeals are temporarily unavailable." });
+    const b = req.body || {};
+    return ownAppeal(res, await chessAppeals.submit({ gameId: String(req.params.id || ""), uid: req.uid, category: b.category, reason: b.reason }));
+  });
+  router.get("/api/chess/guest/game/:id/appeal", guestIpLimiter, requireGuest, async (req, res) => {
+    if (!chessAppeals) return res.status(503).json({ error: "Game appeals are temporarily unavailable." });
+    return ownAppeal(res, await chessAppeals.getOwn({ gameId: String(req.params.id || ""), uid: req.guest.uid }));
+  });
+  router.post("/api/chess/guest/game/:id/appeal", requireSiteOrigin, guestMoveLimiter, requireGuest, async (req, res) => {
+    if (!chessAppeals) return res.status(503).json({ error: "Game appeals are temporarily unavailable." });
+    const b = req.body || {};
+    return ownAppeal(res, await chessAppeals.submit({ gameId: String(req.params.id || ""), uid: req.guest.uid, category: b.category, reason: b.reason }));
+  });
+
+  router.post("/api/chess/guest/game/:id/reaction", requireSiteOrigin, guestMoveLimiter, requireGuest, (req, res) => {
+    const b = req.body || {};
+    act(res, () => hub.react(req.guest.uid, req.params.id, b.key, b.reaction));
+  });
+  router.post("/api/chess/guest/game/:id/rematch", requireSiteOrigin, guestMoveLimiter, requireGuest, (req, res) => {
+    act(res, () => hub.offerRematch(req.guest.uid, req.params.id, (req.body || {}).key));
+  });
+  router.post("/api/chess/guest/game/:id/rematch/cancel", requireSiteOrigin, guestMoveLimiter, requireGuest, (req, res) => {
+    act(res, () => hub.cancelRematch(req.guest.uid, req.params.id, (req.body || {}).key));
+  });
+  router.post("/api/chess/guest/game/:id/rematch/respond", requireSiteOrigin, guestMoveLimiter, requireGuest, (req, res) => {
+    const b = req.body || {};
+    act(res, () => {
+      const result = hub.respondRematch(req.guest.uid, req.params.id, b.key, b.accept === true);
+      if (result && result.gameId) {
+        const link = linkByGame(String(req.params.id));
+        if (link) { link.gameId = result.gameId; link.status = "playing"; link.endedAt = null; link.result = null; }
+      }
+      return result;
+    });
+  });
 
   router.get("/api/chess/leaderboard", requireAuth, readLimiter, async (req, res) => {
     try {
@@ -354,6 +424,28 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
       if (!updated.ok) return res.status(updated.code === "not_found" ? 404 : 400).json({ error: updated.code });
       res.set("Cache-Control", "no-store").json(updated);
     } catch { res.status(503).json({ error: "Could not update the review." }); }
+  });
+  router.get("/api/admin/chess-appeals", requireAuth, requireFairPlayAdmin, async (req, res) => {
+    if (!chessAppeals) return res.status(503).json({ error: "Game appeals are temporarily unavailable." });
+    const result = await chessAppeals.list({ limit: req.query.limit, status: req.query.status || null });
+    if (!result.ok) return res.status(result.code === "invalid_status" ? 400 : 503).json({ error: result.code === "invalid_status" ? "Invalid appeal status." : "Could not load game appeals." });
+    return res.set("Cache-Control", "no-store").json(result);
+  });
+  router.get("/api/admin/chess-appeals/:gameId/:uid", requireAuth, requireFairPlayAdmin, async (req, res) => {
+    if (!chessAppeals) return res.status(503).json({ error: "Game appeals are temporarily unavailable." });
+    const result = await chessAppeals.getForAdmin({ gameId: req.params.gameId, uid: req.params.uid });
+    if (!result.ok) return res.status(result.code === "not_found" || result.code === "game_not_found" ? 404 : 503).json({ error: "Could not load this appeal record." });
+    return res.set("Cache-Control", "no-store").json(result);
+  });
+  router.post("/api/admin/chess-appeals/:gameId/:uid", requireAuth, requireSiteOrigin, requireFairPlayAdmin, async (req, res) => {
+    if (!chessAppeals) return res.status(503).json({ error: "Game appeals are temporarily unavailable." });
+    const result = await chessAppeals.updateStatus({ gameId: req.params.gameId, uid: req.params.uid, status: String((req.body || {}).status || ""), adminUid: req.uid });
+    if (!result.ok) return res.status(result.code === "not_found" ? 404 : result.code === "invalid_status" || result.code === "invalid_id" ? 400 : 503).json({ error: result.code === "invalid_status" || result.code === "invalid_id" ? "Invalid appeal decision." : "Could not update this appeal." });
+    return res.set("Cache-Control", "no-store").json(result);
+  });
+  router.get("/api/admin/chess-fairplay/accounts", requireAuth, requireFairPlayAdmin, async (req, res) => {
+    try { return res.set("Cache-Control", "no-store").json({ accounts: await listChessSuspiciousAccounts({ limit: req.query.limit }) }); }
+    catch { return res.status(503).json({ error: "Could not load account review signals." }); }
   });
 
   const botSessions = new Map();   // token -> { uid, startedAt, used }

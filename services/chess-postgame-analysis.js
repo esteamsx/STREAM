@@ -124,6 +124,8 @@ async function analyzeGame(input, analyzeFen) {
       ply: index + 1,
       color: move.color,
       san: actualSan,
+      fenBefore: before.fen,
+      fenAfter: after.fen,
       classification: label,
       accuracy,
       bestMove: bestMoveSan,

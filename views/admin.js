@@ -829,8 +829,14 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
         <button type="button" class="cn-refund" id="fcScan" style="width:100%;padding:12px;border-radius:12px">Run the check now</button>
         <div id="fcList" style="margin-top:6px"></div>
         <div class="cn-h" style="margin-top:18px">Chess Anti-Cheat Investigations</div>
-        <div style="font-size:.72rem;color:var(--muted);line-height:1.5;margin-bottom:8px">Server-side game review evidence. Classifications are advisory and require manual review; browser activity alone is never a finding.</div>
+        <div style="font-size:.72rem;color:var(--muted);line-height:1.5;margin-bottom:8px">Server-side game review evidence. Classifications are advisory; engine correlation alone cannot confirm a case or change a result. Every decision requires manual evidence review.</div>
         <div id="chessFairPlayList"><div class="cn-load"><span class="ad-spinner"></span> Loading chess investigations</div></div>
+        <div class="cn-h" style="margin-top:18px">Chess Account Review Signals</div>
+        <div style="font-size:.72rem;color:var(--muted);line-height:1.5;margin-bottom:8px">Bounded, multi-game advisory signals for administrators. These never apply bans, restrictions, or rating changes automatically.</div>
+        <div id="chessAccountReviewList"><div class="cn-load"><span class="ad-spinner"></span> Loading account review signals</div></div>
+        <div class="cn-h" style="margin-top:18px">Player Game Appeals</div>
+        <div style="font-size:.72rem;color:var(--muted);line-height:1.5;margin-bottom:8px">Review the submitted reason and full stored match record before deciding. Approving an appeal does not modify ratings or match results.</div>
+        <div id="chessAppealsList"><div class="cn-load"><span class="ad-spinner"></span> Loading player appeals</div></div>
       </div>
     </div>
   </div>
@@ -3981,6 +3987,8 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
   var list = document.getElementById('fcList');
   var scanBtn = document.getElementById('fcScan');
   var fairPlayList = document.getElementById('chessFairPlayList');
+  var accountReviewList = document.getElementById('chessAccountReviewList');
+  var appealsList = document.getElementById('chessAppealsList');
   var banOv = document.getElementById('fcBanOverlay');
   var banFor = null;
   var SPIN = '<span class="ad-spinner"></span>';
@@ -3996,8 +4004,9 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
   }
   function load(){
     list.innerHTML = '<div class="cn-load">' + SPIN + ' Loading</div>';
-    Promise.all([getJSON('/api/admin/fake-coins'), getJSON('/api/admin/chess-reviews').catch(function(){ return { reviews: [] }; }), getJSON('/api/admin/chess-fairplay').catch(function(){ return { games: [] }; })]).then(function(res){
+    Promise.all([getJSON('/api/admin/fake-coins'), getJSON('/api/admin/chess-reviews').catch(function(){ return { reviews: [] }; }), getJSON('/api/admin/chess-fairplay').catch(function(){ return { games: [] }; }), getJSON('/api/admin/chess-fairplay/accounts').catch(function(){ return { accounts: [] }; }), getJSON('/api/admin/chess-appeals?limit=50').catch(function(){ return { appeals: [] }; })]).then(function(res){
       var d = res[0], chess = res[1].reviews || [], fairGames = res[2].games || [];
+      var accountRows = res[3].accounts || [], appeals = res[4].appeals || [];
       var html = d.alerts.map(row).join('');
       if (chess.length) {
         html += '<div class="cn-h">Chess game checks (Hard wins)</div>' + chess.map(function(r){
@@ -4046,12 +4055,28 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
             return '<div class="chess-fairplay-evidence"><b>Ply ' + (Number(m.ply) + 1) + '</b> · played ' + played + ' · Stockfish best ' + best + ' · ' + (m.engineMatch ? 'exact best move' : m.engineCandidateRank > 1 ? 'alternative move' : 'not a top-four match') + ' · rank ' + (m.engineCandidateRank == null ? 'outside MultiPV' : Number(m.engineCandidateRank)) + ' · loss ' + loss + ' · difficulty ' + (m.positionDifficulty == null ? 'n/a' : Number(m.positionDifficulty) + '/100') + ' · think ' + (Number(m.thinkMs || 0) ? Math.round(Number(m.thinkMs) / 100) / 10 + 's' : 'n/a') + (m.exclusionReason ? ' · excluded: ' + esc(m.exclusionReason) : '') + (alternatives ? '<br>Stockfish alternatives: ' + alternatives : '') + '</div>';
           }).join('') || '<div class="chess-fairplay-evidence">No sampled Stockfish move comparisons are available for this game.</div>';
           var gid = esc(g.id || g.gameId);
-          var reviewBands = ['Suspicious — flag for review', 'High suspicion — priority investigation', 'Critical investigation', 'SUSPICIOUS', 'HIGH_SUSPICION'];
-          var canConfirm = !g.friendly && Object.keys(g.players || {}).some(function(uid){ var p = g.players[uid] || {}; return reviewBands.indexOf(p.investigationClassification || p.classification) >= 0; });
+          var canConfirm = !g.friendly && g.confirmationEligible === true;
           var action = g.decision === 'confirmed' ? '<button type="button" data-fair-action="reverse" data-fair-review="' + gid + '">Reverse decision</button>' : (g.decision === 'cleared' ? '' : (canConfirm ? '<button type="button" data-fair-action="confirm" data-fair-review="' + gid + '">Confirm after evidence review</button>' : '') + '<button type="button" data-fair-action="clear" data-fair-review="' + gid + '">Clear case</button>');
           var state = g.decision || (g.reviewed ? 'Reviewed' : 'Needs review');
           return '<tbody class="fc-row"><tr class="fc-main"><td><div class="fc-name">Game ID ' + esc(g.gameId || g.id) + '</div><div class="fc-time">' + new Date(Number(g.endedAt) || 0).toLocaleString() + '</div><div class="fc-time">' + esc(g.gameMode || 'chess') + ' · ' + (g.friendly ? 'FRIENDLY · UNRATED' : 'RATED') + '</div></td><td>' + playerRows + '</td><td><span class="fc-badge' + (g.decision === 'cleared' || g.reviewed ? ' ok' : '') + '">' + esc(state) + '</span></td><td>' + (action ? '<div class="fc-acts">' + action + '</div>' : '<span class="fc-time">No action needed</span>') + '</td></tr><tr class="fc-detail"><td colspan="4"><details class="chess-fairplay-evidence"><summary>Inspect move-by-move Stockfish evidence and player signals</summary>' + playerEvidence + comparisons + '<div class="chess-fairplay-evidence"><b>Recorded move history:</b> ' + (moves || 'No recorded moves') + '</div></details></td></tr></tbody>';
         }).join('') + '</table></div>' : '<div class="ad-hint" style="padding:12px 0">No completed multiplayer chess games have review records yet.</div>';
+      }
+      if (accountReviewList) {
+        accountReviewList.innerHTML = accountRows.length ? accountRows.map(function(a){
+          return '<div class="fc-row"><div class="fc-top"><div><div class="fc-name">Player ID ' + esc(a.uid) + '</div><div class="fc-time">' + Number(a.gamesInWindow || 0) + ' recent recorded games · ' + Number(a.opponentCount || 0) + ' opponents</div></div><span class="fc-badge">Admin review only</span></div>' +
+            '<div class="fc-player-evidence">' + (a.signals || []).map(function(s){ return '<div>' + esc(s) + '</div>'; }).join('') +
+            (a.gameIds && a.gameIds.length ? '<div>Related game IDs: ' + a.gameIds.map(esc).join(', ') + '</div>' : '') +
+            '<div>Last recorded game: ' + (a.lastSeen ? new Date(Number(a.lastSeen)).toLocaleString() : 'unavailable') + '</div></div></div>';
+        }).join('') : '<div class="ad-hint" style="padding:12px 0">No account-level review signals in the recent bounded window.</div>';
+      }
+      if (appealsList) {
+        appealsList.innerHTML = appeals.length ? appeals.map(function(a){
+          var statusLabel = a.status === 'approved' ? 'Approved' : a.status === 'rejected' ? 'Rejected' : 'Under review';
+          var statusOptions = [['under_review','Under review'],['approved','Approved'],['rejected','Rejected']].map(function(x){ return '<option value="' + x[0] + '"' + (a.status === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('');
+          return '<div class="fc-row" data-appeal-game="' + esc(a.gameId) + '" data-appeal-uid="' + esc(a.appellantUid) + '">' +
+            '<div class="fc-top"><div><div class="fc-name">Game ' + esc(a.gameId) + '</div><div class="fc-time">Player ' + esc(a.appellantUid) + ' · ' + esc(a.category || 'other') + ' · ' + (a.createdAt ? new Date(Number(a.createdAt)).toLocaleString() : 'time unavailable') + '</div></div><span class="fc-badge' + (a.status === 'approved' ? ' ok' : '') + '">' + statusLabel + '</span></div>' +
+            '<div class="fc-player-evidence">' + esc(a.reason || '') + '</div><div class="fc-acts"><button type="button" data-appeal-inspect>Inspect full game record</button><select data-appeal-status aria-label="Appeal status">' + statusOptions + '</select><button type="button" data-appeal-update>Save status</button></div><div data-appeal-detail hidden></div></div>';
+        }).join('') : '<div class="ad-hint" style="padding:12px 0">No player-submitted Chess appeals are awaiting review.</div>';
       }
     }).catch(function(err){ list.innerHTML = '<div class="ad-hint">' + esc(err.message) + '</div>'; });
   }
@@ -4062,6 +4087,25 @@ document.getElementById('maintenanceOpenBtn').addEventListener('click', () => {
     b.classList.add('cn-busy');
     var action = b.getAttribute('data-fair-action') || 'reviewed';
     postJSON('/api/admin/chess-fairplay/' + encodeURIComponent(b.getAttribute('data-fair-review')) + '/' + action, {}).then(function(){ showToast('Fair-play decision updated.'); load(); }).catch(function(err){ showToast(err.message); b.classList.remove('cn-busy'); });
+  });
+  if (appealsList) appealsList.addEventListener('click', function(e){
+    var b = e.target.closest('[data-appeal-inspect], [data-appeal-update]');
+    if (!b) return;
+    var rowEl = b.closest('[data-appeal-game]');
+    if (!rowEl) return;
+    var gameId = rowEl.getAttribute('data-appeal-game'), uid = rowEl.getAttribute('data-appeal-uid');
+    if (b.hasAttribute('data-appeal-inspect')) {
+      var detail = rowEl.querySelector('[data-appeal-detail]');
+      detail.hidden = false;
+      detail.innerHTML = '<div class="cn-load">' + SPIN + ' Loading the stored game record</div>';
+      getJSON('/api/admin/chess-appeals/' + encodeURIComponent(gameId) + '/' + encodeURIComponent(uid)).then(function(d){
+        detail.innerHTML = '<details class="chess-fairplay-evidence" open><summary>Full recorded game record · ' + esc(d.game.gameMode || 'Chess') + (d.game.friendly ? ' · Friendly' : ' · Rated') + '</summary><pre style="white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;margin-top:8px;font-size:.67rem">' + esc(JSON.stringify(d.game, null, 2)) + '</pre></details>';
+      }).catch(function(err){ detail.textContent = err.message || 'Could not load the game record.'; });
+      return;
+    }
+    b.classList.add('cn-busy');
+    var status = rowEl.querySelector('[data-appeal-status]').value;
+    postJSON('/api/admin/chess-appeals/' + encodeURIComponent(gameId) + '/' + encodeURIComponent(uid), { status: status }).then(function(){ showToast('Appeal status updated. No rating was changed.'); load(); }).catch(function(err){ showToast(err.message); b.classList.remove('cn-busy'); });
   });
   list.addEventListener('click', function(e){
     var b = e.target.closest('button');

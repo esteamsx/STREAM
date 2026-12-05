@@ -270,6 +270,26 @@ function connect() {
   });
   on("move", onServerMove);
   on("game_over", (d) => onServerGameOver(d));
+  on("game_reaction", (d) => {
+    const g = state.game;
+    if (!g || g.mode !== "online" || g.id !== d.gameId || g.spectator) return;
+    if (["Good move!", "Well played!", "Wow!", "Nice!", "Good game!", "Thinking...", "Congratulations!"].includes(d.reaction)) toast("Opponent: " + d.reaction);
+  });
+  on("rematch_update", (d) => {
+    const g = state.game;
+    if (!g || g.mode !== "online" || g.id !== d.gameId || g.spectator) return;
+    if (d.status === "offered") {
+      g.rematchState = d.offerer === (g.myUid || (state.me && state.me.uid)) ? "outgoing" : "incoming";
+      g.rematchExpiresAt = Number(d.expiresAt) || 0;
+    } else {
+      g.rematchState = null;
+      g.rematchExpiresAt = 0;
+      if (d.status === "declined") toast("Rematch request declined.");
+      else if (d.status === "cancelled") toast("Rematch request cancelled.");
+      else if (d.status === "expired") toast("Rematch request expired.");
+    }
+    renderGameInfo();
+  });
   on("draw_offer", (d) => {
     const g = state.game;
     if (!g || g.mode !== "online" || g.id !== d.gameId) return;
@@ -917,8 +937,9 @@ function buildBoard() {
 function paintBoard(animationInfo = null) {
   const g = state.game;
   if (!g) return;
-  const grid = g.chess.grid();
-  const kingCheck = g.chess.isCheck() ? findKing(grid, g.chess.turnColor()) : null;
+  const displayChess = g.analysisReviewChess || g.chess;
+  const grid = displayChess.grid();
+  const kingCheck = displayChess.isCheck() ? findKing(grid, displayChess.turnColor()) : null;
   const before = [];
   for (const [square, cell] of Object.entries(cells)) {
     const node = cell.querySelector(".cx-pc");
@@ -983,7 +1004,8 @@ function paintBoard(animationInfo = null) {
         pieceNode = pieceSvg(code, "cx-pc");
         el.insertBefore(pieceNode, el.firstChild);
       }
-      el.classList.toggle("last", !!(g.last && (g.last.from === name || g.last.to === name)));
+      const lastMove = g.analysisReviewMode ? g.analysisReviewLast : g.last;
+      el.classList.toggle("last", !!(lastMove && (lastMove.from === name || lastMove.to === name)));
       el.classList.toggle("sel", g.selected === name);
       el.classList.toggle("chk", kingCheck === name);
       const tg = g.selected && g.targets.has(name);
@@ -1267,11 +1289,29 @@ function renderGameInfo() {
   }
   if (!g.over) ctl.appendChild(h("button", { type: "button", class: "cx-btn danger sm", id: "cxResign", onclick: resign }, ["Resign"]));
   else {
+    if (g.mode === "online") {
+      if (g.rematchState === "incoming") {
+        ctl.appendChild(h("span", { class: "cx-rematch-state", role: "status", text: "Your opponent offered a rematch." }));
+        ctl.appendChild(h("button", { type: "button", class: "cx-btn sm", id: "cxRematchAccept", onclick: () => respondRematch(true) }, ["Accept rematch"]));
+        ctl.appendChild(h("button", { type: "button", class: "cx-btn ghost sm", id: "cxRematchDecline", onclick: () => respondRematch(false) }, ["Decline"]));
+      } else if (g.rematchState === "outgoing") {
+        ctl.appendChild(h("span", { class: "cx-rematch-state", role: "status", text: "Waiting for your opponent…" }));
+        ctl.appendChild(h("button", { type: "button", class: "cx-btn ghost sm", id: "cxRematchCancel", onclick: cancelRematch }, ["Cancel request"]));
+      } else {
+        ctl.appendChild(h("button", { type: "button", class: "cx-btn sm", id: "cxRematch", onclick: rematch }, ["Offer rematch"]));
+      }
+    }
     if (GUEST_TOKEN) ctl.appendChild(h("button", { type: "button", class: "cx-btn sm", id: "cxNew", onclick: showGuestEnded }, ["Finish"]));
     else {
-      if (g.mode === "online" && !(g.opponent && g.opponent.guest)) ctl.appendChild(h("button", { type: "button", class: "cx-btn sm", id: "cxRematch", onclick: rematch }, ["Rematch"]));
       ctl.appendChild(h("button", { type: "button", class: "cx-btn sm", id: "cxNew", onclick: leaveGame }, ["New game"]));
     }
+  }
+  if (g.mode === "online" && !g.over && !g.spectator) {
+    const reactions = ["Good move!", "Well played!", "Wow!", "Nice!", "Good game!", "Thinking...", "Congratulations!"];
+    const group = h("div", { class: "cx-reactions", role: "group", "aria-label": "Send a live game reaction" });
+    group.appendChild(h("span", { class: "cx-reactions-label", text: "React" }));
+    reactions.forEach((reaction) => group.appendChild(h("button", { type: "button", class: "cx-reaction-btn", title: reaction, "aria-label": "Send reaction: " + reaction, onclick: (event) => sendReaction(reaction, event.currentTarget) }, [reaction])));
+    ctl.appendChild(group);
   }
   if (!g.over && !GUEST_TOKEN) ctl.appendChild(h("button", { type: "button", class: "cx-btn ghost sm", id: "cxMenuBtn", onclick: leaveAsk }, ["Menu"]));
   const analysisPanel = $("cxPostGame");
@@ -1309,6 +1349,98 @@ function analysisLabel(label) {
   return ({ best: "Best", good: "Good", inaccuracy: "Inaccuracy", mistake: "Mistake", blunder: "Blunder", missed_win: "Missed win" })[label] || "Move";
 }
 
+function renderAppealControls(panel, game) {
+  if (!game || game.mode !== "online" || game.spectator) return;
+  const gameId = String(game.id || "");
+  const section = h("section", { class: "cx-appeal", "aria-label": "Game appeal" }, [
+    h("h3", { text: "Request a game review" }),
+    h("p", { class: "cx-analysis-state", text: "An appeal is reviewed by an administrator. Approval does not change the result or ratings." }),
+    h("div", { class: "cx-appeal-body", role: "status", "aria-live": "polite", text: "Checking appeal status…" }),
+  ]);
+  panel.appendChild(section);
+  const body = section.querySelector(".cx-appeal-body");
+  const endpoint = BASE + "/game/" + encodeURIComponent(gameId) + "/appeal";
+  const showForm = () => {
+    body.textContent = "";
+    const category = h("select", { class: "cx-appeal-category", "aria-label": "Appeal category" }, [
+      h("option", { value: "cheating", text: "Suspected cheating" }),
+      h("option", { value: "unsporting_conduct", text: "Unsporting conduct" }),
+      h("option", { value: "disconnect", text: "Disconnect or abandonment" }),
+      h("option", { value: "result_dispute", text: "Result dispute" }),
+      h("option", { value: "other", text: "Other" }),
+    ]);
+    const reason = h("textarea", { class: "cx-appeal-reason", rows: "3", minlength: "10", maxlength: "500", required: true, placeholder: "Describe what you would like reviewed (10–500 characters).", "aria-label": "Reason for appeal" });
+    const submit = h("button", { type: "button", class: "cx-btn ghost sm", onclick: async (event) => {
+      const text = reason.value.trim();
+      if (text.length < 10 || text.length > 500) { toast("Please enter a reason between 10 and 500 characters."); return; }
+      busy(event.currentTarget, true);
+      try {
+        const response = await api(endpoint, { category: category.value, reason: text });
+        showStatus(response.appeal);
+      } catch (error) {
+        body.textContent = error.message || "Could not submit this appeal.";
+        if (error.code === "duplicate") loadStatus();
+      } finally { busy(event.currentTarget, false); }
+    } }, ["Submit appeal"]);
+    body.appendChild(category);
+    body.appendChild(reason);
+    body.appendChild(submit);
+  };
+  const showStatus = (appeal) => {
+    if (!appeal) return showForm();
+    const label = appeal.status === "approved" ? "Approved" : appeal.status === "rejected" ? "Rejected" : "Under review";
+    body.textContent = "Appeal status: " + label + ". " + (appeal.status === "approved" ? "This review decision does not itself change ratings or game results." : "Your submitted reason is saved with this game.");
+  };
+  const loadStatus = () => api(endpoint).then((response) => showStatus(response.appeal)).catch((error) => {
+    if (error.status === 404) showForm();
+    else body.textContent = error.message || "Appeal status is temporarily unavailable.";
+  });
+  loadStatus();
+}
+
+function addAnalysisBoardNavigation(panel, game, moves) {
+  if (!Array.isArray(moves) || !moves.length) return null;
+  const nav = h("div", { class: "cx-analysis-nav", role: "group", "aria-label": "Navigate analyzed game positions" });
+  const status = h("span", { class: "cx-analysis-nav-status", role: "status", "aria-live": "polite" });
+  let ply = moves.length;
+  const goTo = (nextPly) => {
+    ply = Math.max(0, Math.min(moves.length, nextPly));
+    if (ply === moves.length) {
+      game.analysisReviewMode = false;
+      game.analysisReviewChess = null;
+      game.analysisReviewLast = null;
+    } else {
+      const fen = ply === 0 ? (moves[0].fenBefore || new Chess().fen()) : (moves[ply - 1].fenAfter || (moves[ply] && moves[ply].fenBefore));
+      if (!fen) { status.textContent = "This position is unavailable."; return; }
+      try {
+        game.analysisReviewChess = new Chess(fen);
+        game.analysisReviewMode = true;
+        game.analysisReviewLast = null;
+      } catch { status.textContent = "This position is unavailable."; return; }
+    }
+    status.textContent = ply === moves.length ? "Final position · result unchanged" : ply === 0 ? "Starting position" : `After ply ${ply} · ${moves[ply - 1].san || "move"}`;
+    panel.querySelectorAll("[data-analysis-ply]").forEach((row) => {
+      const selected = Number(row.getAttribute("data-analysis-ply")) === ply;
+      row.classList.toggle("selected", selected);
+      row.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+    buildBoard();
+    paintBoard();
+    const first = nav.querySelector("[data-review-first]"), previous = nav.querySelector("[data-review-prev]"), next = nav.querySelector("[data-review-next]"), last = nav.querySelector("[data-review-last]");
+    first.disabled = previous.disabled = ply === 0;
+    next.disabled = last.disabled = ply === moves.length;
+  };
+  const btn = (label, attr, nextPly) => h("button", { type: "button", class: "cx-btn ghost sm", [attr]: true, "aria-label": label, onclick: () => goTo(nextPly()) }, [label]);
+  nav.appendChild(btn("First", "data-review-first", () => 0));
+  nav.appendChild(btn("Previous", "data-review-prev", () => ply - 1));
+  nav.appendChild(status);
+  nav.appendChild(btn("Next", "data-review-next", () => ply + 1));
+  nav.appendChild(btn("Final", "data-review-last", () => moves.length));
+  panel.appendChild(nav);
+  goTo(moves.length);
+  return goTo;
+}
+
 function renderPostGameAnalysis(panel, response, game) {
   panel.textContent = "";
   panel.appendChild(h("div", { class: "cx-postgame-head" }, [
@@ -1324,6 +1456,7 @@ function renderPostGameAnalysis(panel, response, game) {
       try { await api(BASE + "/game/" + encodeURIComponent(game.analysisGameId || game.id) + "/analysis/retry", {}); loadPostGameAnalysis(game); }
       catch (error) { toast(error.message || "Could not retry analysis."); busy(button, false); }
     } }, ["Retry analysis"]));
+    renderAppealControls(panel, game);
     return;
   }
   const data = response.analysis;
@@ -1342,12 +1475,13 @@ function renderPostGameAnalysis(panel, response, game) {
     ]));
   }
   panel.appendChild(summaryGrid);
+  const goToPly = addAnalysisBoardNavigation(panel, game, data.moves || []);
   const list = h("div", { class: "cx-analysis-list" });
   list.appendChild(h("h3", { text: "Move-by-move" }));
-  for (const move of data.moves || []) {
+  for (const [index, move] of (data.moves || []).entries()) {
     const moveNo = Math.ceil(Number(move.ply || 1) / 2);
     const side = move.color === "w" ? "White" : "Black";
-    const row = h("article", { class: "cx-analysis-move " + String(move.classification || "good") }, [
+    const row = h("article", { class: "cx-analysis-move " + String(move.classification || "good"), role: "button", tabindex: "0", "data-analysis-ply": String(index + 1), "aria-pressed": "false", "aria-label": `Show board after ${side}'s move ${moveNo} ${move.san || ""}`, onclick: () => goToPly && goToPly(index + 1), onkeydown: (event) => { if ((event.key === "Enter" || event.key === " ") && goToPly) { event.preventDefault(); goToPly(index + 1); } } }, [
       h("div", { class: "cx-analysis-movehead" }, [
         h("b", { text: `${moveNo}${move.color === "w" ? "." : "…"} ${move.san || "—"}` }),
         h("span", { class: "cx-analysis-tag", text: analysisLabel(move.classification) }),
@@ -1358,6 +1492,7 @@ function renderPostGameAnalysis(panel, response, game) {
     list.appendChild(row);
   }
   panel.appendChild(list);
+  renderAppealControls(panel, game);
 }
 
 async function loadPostGameAnalysis(game) {
@@ -1379,6 +1514,7 @@ async function loadPostGameAnalysis(game) {
     panel.textContent = "";
     panel.appendChild(h("h2", { text: "Post-Game Analysis" }));
     panel.appendChild(h("p", { class: "cx-analysis-state", text: error.status === 404 ? "Analysis is being prepared. Refresh this section shortly." : "Analysis is temporarily unavailable." }));
+    renderAppealControls(panel, game);
     postGameAnalysisTimer = setTimeout(() => loadPostGameAnalysis(game), 10000);
   }
 }
@@ -1572,7 +1708,7 @@ function showResult() {
   if (r.winner == null) sound.draw(); else sound.win();     // whoever wins, the winner tune plays
   const materialProtectionDraw = r.reason === "timeout_material_draw";
   const title = materialProtectionDraw ? "DRAW" : r.winner == null ? "Draw" : g.spectator ? (r.winner === "w" ? "White wins" : "Black wins") : r.winner === g.myColor ? "You won!" : "You lost";
-  const canRematch = g.mode === "online" && !g.spectator && !GUEST_TOKEN && !(g.opponent && g.opponent.guest);
+  const canRematch = g.mode === "online" && !g.spectator;
   const rewardLine = h("p", { id: "cxReward", class: "cx-reward", hidden: true });
   const m = modal([
     h("h2", { id: "cxResultTitle", text: title }),
@@ -1584,9 +1720,9 @@ function showResult() {
     rewardLine,
     h("div", { class: "row" }, [
       h("button", { type: "button", class: "cx-btn ghost", id: "cxResultClose", onclick: () => m.close() }, ["View board"]),
-      GUEST_TOKEN
-        ? h("button", { type: "button", class: "cx-btn", id: "cxResultNew", onclick: () => { m.close(); showGuestEnded(); } }, ["Continue"])
-        : h("button", { type: "button", class: "cx-btn", id: "cxResultNew", onclick: () => { m.close(); if (canRematch) rematch(); else leaveGame(); } }, [canRematch ? "Rematch" : "New game"]),
+      canRematch ? h("button", { type: "button", class: "cx-btn", id: "cxResultRematch", onclick: () => { m.close(); rematch(); } }, ["Offer rematch"])
+        : GUEST_TOKEN ? h("button", { type: "button", class: "cx-btn", id: "cxResultNew", onclick: () => { m.close(); showGuestEnded(); } }, ["Continue"])
+          : h("button", { type: "button", class: "cx-btn", id: "cxResultNew", onclick: () => { m.close(); leaveGame(); } }, ["New game"]),
     ]),
   ]);
   if (g.mode === "bot" && g.level === "hard" && g.rewardToken && r.winner === g.myColor && !g.rewardAsked) {
@@ -1805,17 +1941,40 @@ function askDraw() {
   g.drawModal = m;
 }
 
+async function sendReaction(reaction, button) {
+  const g = state.game;
+  if (!g || g.mode !== "online" || g.over || g.spectator) return;
+  busy(button, true);
+  try { await api(BASE + "/game/" + encodeURIComponent(g.id) + "/reaction", { key: g.key, reaction }); toast("Reaction sent."); }
+  catch (e) { toast(e.message); }
+  finally { busy(button, false); }
+}
+
 async function rematch() {
   const g = state.game;
-  if (!g || g.mode !== "online") return;
-  const opp = g.opponent;
-  leaveGame();
-  state.tab = "online";
-  renderMenu();
+  if (!g || g.mode !== "online" || !g.over || g.spectator || g.rematchState) return;
   try {
-    await api("/api/chess/challenge", { toUid: opp.uid, color: g.myColor === "w" ? "black" : "white", mode: g.gameMode === "standard" ? "standard" : "quick", friendly: g.friendly === true });
-    toast("Rematch request sent to " + (opp.name || opp.username) + ".");
+    await api(BASE + "/game/" + encodeURIComponent(g.id) + "/rematch", { key: g.key });
+    if (state.game === g) { g.rematchState = "outgoing"; renderGameInfo(); }
+    toast("Rematch offer sent. Waiting for your opponent to accept.");
   } catch (e) { toast(e.message); }
+}
+
+async function respondRematch(accept) {
+  const g = state.game;
+  if (!g || g.mode !== "online" || !g.over || g.spectator || g.rematchState !== "incoming") return;
+  try {
+    await api(BASE + "/game/" + encodeURIComponent(g.id) + "/rematch/respond", { key: g.key, accept: !!accept });
+    if (!accept && state.game === g) { g.rematchState = null; renderGameInfo(); }
+    if (!accept) toast("Rematch declined.");
+  } catch (e) { toast(e.message); }
+}
+
+async function cancelRematch() {
+  const g = state.game;
+  if (!g || g.mode !== "online" || !g.over || g.spectator || g.rematchState !== "outgoing") return;
+  try { await api(BASE + "/game/" + encodeURIComponent(g.id) + "/rematch/cancel", { key: g.key }); }
+  catch (e) { toast(e.message); }
 }
 
 function startOnlineGame(v, { resume }) {
@@ -1827,7 +1986,7 @@ function startOnlineGame(v, { resume }) {
   if (state.game && state.game.drawModal) state.game.drawModal.close();
   const uci = (v.moves || []).length ? v.moves[v.moves.length - 1].uci : null;
   const g = {
-    mode: "online", gameMode: v.gameMode === "standard" ? "standard" : "quick", friendly: v.friendly === true, chess: board, myColor: v.color, flipped: v.color === "b", id: v.id, key: v.key,
+    mode: "online", gameMode: v.gameMode === "standard" ? "standard" : "quick", friendly: v.friendly === true, chess: board, myColor: v.color, flipped: v.color === "b", id: v.id, key: v.key, myUid: state.me && state.me.uid || null,
     opponent: v.opponent, minutes: v.minutes, endsAt: v.endsAt, paused: !!v.paused, clocks: v.clocks, clockAt: Date.now() + state.offset - 0, pending: null,
     selected: null, targets: new Map(), legal: [], last: uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4) } : null,
     over: v.status === "over", result: v.result, opponentOnline: v.opponentOnline !== false, drawOffer: v.drawOffer, forfeitAt: null,

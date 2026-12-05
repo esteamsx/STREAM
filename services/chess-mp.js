@@ -84,6 +84,7 @@ const MESSAGES = {
   spec_guest: "Sign in to watch a game.",
   spec_over: "That game has already finished.",
   bad_signal: "Voice message was not valid.",
+  bad_reaction: "Choose one of the available game reactions.",
   not_together: "You can only view players in your game.",
 };
 const ROOM_MAX_CAP = 20;
@@ -107,6 +108,11 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
   const challenges = new Map();  // id -> challenge
   const games = new Map();       // id -> game
   const cooldowns = new Map();   // "from>to" -> until
+  const rematches = new Map();   // completed game id -> pending rematch
+  const reactionAt = new Map();  // "uid|gameId" -> last reaction time
+  const REACTION_GAP_MS = 2500;
+  const REMATCH_TTL_MS = 60 * 1000;
+  const REACTIONS = new Set(["Good move!", "Well played!", "Wow!", "Nice!", "Good game!", "Thinking...", "Congratulations!"]);
 
   const publicProfile = (p) => ({
     uid: p.uid,
@@ -407,6 +413,8 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
   function createGame(fromUid, toUid, fromIsWhite, minutes, gameMode, friendly = false) {
     if (games.size >= MAX_GAMES) throw err("server_full");
     const std = gameMode === "standard";
+    const gameMinutes = std ? (Number(minutes) > 0 ? Number(minutes) : 10) : 30;
+    const gameClock = std ? gameMinutes * 60 * 1000 : MOVE_MS;
     const players = fromIsWhite ? { w: fromUid, b: toUid } : { w: toUid, b: fromUid };
     const game = {
       id: randomHex(16),
@@ -416,13 +424,13 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       chess: new Chess(),
       gameMode: std ? "standard" : "quick",
       friendly: friendly === true,
-      minutes: std ? 10 : 30,
-      clocks: std ? { w: STANDARD_CLOCK_MS, b: STANDARD_CLOCK_MS } : { w: MOVE_MS, b: MOVE_MS },
+      minutes: gameMinutes,
+      clocks: { w: gameClock, b: gameClock },
       turnStartedAt: now(),
-      moveDeadline: now() + (std ? STANDARD_CLOCK_MS : MOVE_MS),
+      moveDeadline: now() + gameClock,
       acked: std,
       paused: false,
-      pausedLeft: std ? STANDARD_CLOCK_MS : MOVE_MS,
+      pausedLeft: gameClock,
       endsAt: std ? null : now() + GAME_MAX_MS,
       moves: [],
       status: "active",
@@ -453,7 +461,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     if (isBusy(hostUid)) throw err("host_busy");
     if (isBusy(guestUid)) throw err("busy");
     const hostIsWhite = color === "white" ? true : color === "black" ? false : randomBit() === 0;
-    const game = createGame(hostUid, guestUid, hostIsWhite, 0, mode, friendly);
+    const game = createGame(hostUid, guestUid, hostIsWhite, minutes, mode, friendly);
     cancelAllChallengesOf(hostUid, "cancelled");
     startGameFor(game);
     return game.id;
@@ -618,6 +626,69 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       emit(game.players[color], "draw_declined", { gameId: game.id });
     }
     return { ok: true };
+  }
+
+  function react(uid, gameId, key, reaction) {
+    const { game, color } = playerGame(uid, gameId, key);
+    if (game.status !== "active") throw err("game_over");
+    if (!REACTIONS.has(reaction)) throw err("bad_reaction");
+    const id = `${uid}|${game.id}`;
+    if ((reactionAt.get(id) || 0) + REACTION_GAP_MS > now()) throw err("slow_down");
+    reactionAt.set(id, now());
+    emit(game.players[color === "w" ? "b" : "w"], "game_reaction", { gameId: game.id, reaction });
+    return { ok: true };
+  }
+
+  function rematchUpdate(game, status, extra = {}) {
+    const payload = { gameId: game.id, status, ...extra };
+    emit(game.players.w, "rematch_update", payload);
+    emit(game.players.b, "rematch_update", payload);
+  }
+
+  function rematchGame(uid, gameId, key) {
+    const { game } = playerGame(uid, gameId, key);
+    if (game.status === "active") throw err("busy");
+    if (isBusy(game.players.w) || isBusy(game.players.b)) throw err("busy");
+    return game;
+  }
+
+  function offerRematch(uid, gameId, key) {
+    const game = rematchGame(uid, gameId, key);
+    if (rematches.has(game.id)) throw err("pending");
+    const offer = { gameId: game.id, offerer: uid, expiresAt: now() + REMATCH_TTL_MS };
+    rematches.set(game.id, offer);
+    rematchUpdate(game, "offered", { offerer: uid, expiresAt: offer.expiresAt });
+    return { ok: true, expiresAt: offer.expiresAt };
+  }
+
+  function cancelRematch(uid, gameId, key) {
+    const game = rematchGame(uid, gameId, key);
+    const offer = rematches.get(game.id);
+    if (!offer || offer.offerer !== uid) throw err("no_offer");
+    rematches.delete(game.id);
+    rematchUpdate(game, "cancelled", { offerer: uid });
+    return { ok: true };
+  }
+
+  function respondRematch(uid, gameId, key, accept) {
+    const game = rematchGame(uid, gameId, key);
+    const offer = rematches.get(game.id);
+    if (!offer || offer.offerer === uid) throw err("no_offer");
+    if (offer.expiresAt <= now()) {
+      rematches.delete(game.id);
+      rematchUpdate(game, "expired", { offerer: offer.offerer });
+      throw err("no_offer");
+    }
+    if (!accept) {
+      rematches.delete(game.id);
+      rematchUpdate(game, "declined", { offerer: offer.offerer });
+      return { ok: true };
+    }
+    rematches.delete(game.id);
+    const newGame = createGame(game.players.b, game.players.w, true, game.minutes, modeOf(game), game.friendly);
+    startGameFor(newGame);
+    rematchUpdate(game, "accepted", { offerer: offer.offerer, newGameId: newGame.id });
+    return { gameId: newGame.id };
   }
 
   function myGame(uid) {
@@ -867,6 +938,12 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     const t = now();
     for (const ch of [...challenges.values()]) if (ch.expiresAt <= t) endChallenge(ch, "expired");
     for (const [k, until] of cooldowns) if (until <= t) cooldowns.delete(k);
+    for (const [gameId, offer] of rematches) {
+      if (offer.expiresAt > t) continue;
+      rematches.delete(gameId);
+      const game = games.get(gameId);
+      if (game) rematchUpdate(game, "expired", { offerer: offer.offerer });
+    }
 
     for (const game of [...games.values()]) {
       if (game.status === "active") {
@@ -901,7 +978,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     isPresent, touch, emit, onConnect: (fn) => { if (typeof fn === "function") connectHooks.push(fn); },
     profileOf: (uid) => { const u = users.get(uid); return u ? u.profile : null; },
     connect, disconnect, online, annotate, presenceOf, challenge, cancelChallenge, respond,
-    move, resign, offerDraw, respondDraw, myGame, sweep, startDirect, isOnline, isBusy,
+    move, resign, offerDraw, respondDraw, react, offerRematch, cancelRematch, respondRematch, myGame, sweep, startDirect, isOnline, isBusy,
     getRoom, setRoom, spectate, leaveSpectate, voiceJoin, voiceSignal, ack, syncState,
     exportGames, importGames, replacePlayer, viewProfile,
     setOnGameOver: (fn) => { onGameOver = typeof fn === "function" ? fn : null; },
