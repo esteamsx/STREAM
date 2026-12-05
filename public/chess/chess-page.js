@@ -452,12 +452,6 @@ function learnMore(paragraphs) {
 
 function guestLinkUrl(token) { return location.origin + "/chess/guest/" + token; }
 
-function leftText(ms) {
-  const m = Math.max(0, Math.ceil(ms / 60000));
-  if (m >= 120) return Math.round(m / 60) + " hours left";
-  if (m >= 60) return "1 hour left";
-  return m + " min left";
-}
 
 function guestBox() {
   const box = h("div", { class: "cx-guestbox", id: "cxGuestBox" });
@@ -477,25 +471,26 @@ function guestBox() {
   ]));
   if (state.links && state.links.length) {
     box.appendChild(h("div", { class: "cx-h", text: "Your active links" }));
+    const list = h("div", { class: "cx-link-list" });
     for (const l of state.links) {
-      const url = guestLinkUrl(l.token);
-      const playing = l.status === "playing";
-      box.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
-        h("div", { class: "grow" }, [
-          h("b", { text: "Multiplayer game" }),
-          h("div", { class: "cx-link-meta" }, [
-            h("span", { class: "cx-link-chip mode", text: modeName(l.mode) }),
-            h("span", { class: "cx-link-chip" + (l.friendly ? " friendly" : ""), text: ratingLabel(l.friendly) }),
-            h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A player is playing" : "Waiting for a player" }),
-            playing ? null : h("span", { class: "cx-link-expiry", text: "Expires in " + leftText(l.expiresAt - serverNow()) }),
-          ]),
+      const url = guestLinkUrl(l.token), playing = l.status === "playing";
+      const end = playing ? null : h("button", { type: "button", class: "cx-btn ghost sm", "data-cancel": l.token, onclick: (e) => cancelLink(l, e.currentTarget) }, ["End"]);
+      const share = playing ? null : (() => { const b = h("button", { type: "button", class: "cx-vbtn sm on cx-link-share", "data-copy": l.token, "aria-label": "Share game link", onclick: () => shareLink(url) }); b.innerHTML = VI.share; return b; })();
+      const details = [
+        h("div", { class: "cx-link-detail-line" }, [h("span", { class: "cx-link-chip mode", text: modeName(l.mode) })]),
+        h("div", { class: "cx-link-detail-line" }, [h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A player is playing" : "Waiting for a player" })]),
+        h("div", { class: "cx-link-detail-line" }, [h("span", { class: "cx-link-chip" + (l.friendly ? " friendly" : ""), text: ratingLabel(l.friendly) })]),
+      ];
+      if (!playing) details.push(h("span", { class: "cx-link-expiry", "data-countdown-deadline": String(Date.now() + Math.max(0, l.expiresAt - serverNow())), text: "Expire in …" }));
+      list.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
+        h("div", { class: "cx-link-main" }, [
+          h("div", { class: "cx-link-title" }, [h("b", { text: "Multiplayer game" }), end]),
+          h("div", { class: "cx-link-details" }, details),
         ]),
-        h("div", { class: "acts" }, playing ? [] : [
-          (() => { const sb = h("button", { type: "button", class: "cx-vbtn sm on", "data-copy": l.token, "aria-label": "Share game link", onclick: () => shareLink(url) }); sb.innerHTML = VI.share; return sb; })(),
-          h("button", { type: "button", class: "cx-btn ghost sm", "data-cancel": l.token, onclick: (e) => cancelLink(l, e.currentTarget) }, ["End"]),
-        ]),
+        share,
       ]));
     }
+    box.appendChild(list);
   }
   return box;
 }
@@ -1914,6 +1909,7 @@ function undoBot() {
 
 function leaveAsk() {
   const g = state.game;
+  if (g && !g.over && !g.spectator) { resign(); return; }
   if (g && g.mode === "bot" && !g.over && g.chess.history().length) {
     const m = modal([h("h2", { text: "Leave this game?" }), h("p", { text: "Your game against the computer will be lost." }), h("div", { class: "row" }, [
       h("button", { type: "button", class: "cx-btn ghost", onclick: () => m.close() }, ["Stay"]),

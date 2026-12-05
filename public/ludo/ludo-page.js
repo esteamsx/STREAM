@@ -1498,12 +1498,6 @@ setInterval(() => { if (!document.hidden && state.tab === "online" && !$("cxMenu
 
 /* ------------------------------------------------------------------ guest links (host side) */
 function guestLinkUrl(token) { return location.origin + "/ludo/guest/" + token; }
-function leftText(ms) {
-  const m = Math.max(0, Math.ceil(ms / 60000));
-  if (m >= 120) return Math.round(m / 60) + " hours left";
-  if (m >= 60) return "1 hour left";
-  return m + " min left";
-}
 async function shareLink(url, fresh) {
   const text = "Play Ludo with me. No account needed.";
   if (navigator.share && !fresh) {
@@ -1527,23 +1521,19 @@ function guestBox() {
   ]));
   if (state.links && state.links.length) {
     box.appendChild(h("div", { class: "cx-h", text: "Your active links" }));
+    const list = h("div", { class: "cx-link-list" });
     for (const l of state.links) {
-      const url = guestLinkUrl(l.token);
-      const playing = l.status === "playing";
-      box.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
-        h("div", { class: "grow" }, [
-          h("b", { text: "Guest game" }),
-          h("div", { class: "cx-link-meta" }, [
-            h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A guest is playing" : "Waiting for a guest" }),
-            playing ? null : h("span", { class: "cx-link-expiry", text: "Expires in " + leftText(l.expiresAt - serverNow()) }),
-          ]),
-        ]),
-        h("div", { class: "acts" }, playing ? [] : [
-          (() => { const sb = h("button", { type: "button", class: "cx-vbtn sm on", "data-copy": l.token, "aria-label": "Share game link", onclick: () => shareLink(url) }); sb.innerHTML = VI.share; return sb; })(),
-          h("button", { type: "button", class: "cx-btn ghost sm", "data-cancel": l.token, onclick: (e) => cancelLink(l, e.currentTarget) }, ["End"]),
-        ]),
+      const url = guestLinkUrl(l.token), playing = l.status === "playing";
+      const end = playing ? null : h("button", { type: "button", class: "cx-btn ghost sm", "data-cancel": l.token, onclick: (e) => cancelLink(l, e.currentTarget) }, ["End"]);
+      const share = playing ? null : (() => { const b = h("button", { type: "button", class: "cx-vbtn sm on cx-link-share", "data-copy": l.token, "aria-label": "Share game link", onclick: () => shareLink(url) }); b.innerHTML = VI.share; return b; })();
+      const details = [h("div", { class: "cx-link-detail-line" }, [h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A guest is playing" : "Waiting for a guest" })])];
+      if (!playing) details.push(h("span", { class: "cx-link-expiry", "data-countdown-deadline": String(Date.now() + Math.max(0, l.expiresAt - serverNow())), text: "Expire in …" }));
+      list.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
+        h("div", { class: "cx-link-main" }, [h("div", { class: "cx-link-title" }, [h("b", { text: "Guest game" }), end]), h("div", { class: "cx-link-details" }, details)]),
+        share,
       ]));
     }
+    box.appendChild(list);
   }
   return box;
 }

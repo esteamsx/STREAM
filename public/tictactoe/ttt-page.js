@@ -720,12 +720,6 @@ function renderOnlinePanel(card) {
 
 /* ------------------------------------------------------------------ guest links (host side) */
 function guestLinkUrl(token) { return location.origin + "/tictactoe/guest/" + token; }
-function leftText(ms) {
-  const m = Math.max(0, Math.ceil(ms / 60000));
-  if (m >= 120) return Math.round(m / 60) + " hours left";
-  if (m >= 60) return "1 hour left";
-  return m + " min left";
-}
 async function shareTttLink(url, fresh) {
   const text = "Play Tic-Tac-Toe with me. No account needed.";
   if (navigator.share && !fresh) {
@@ -744,22 +738,21 @@ function guestLinkBox() {
     "Your guest can join without creating an account. The link can only be used once.",
     "If nobody uses it, the link expires after 24 hours. It expires five minutes after the game ends.",
   ]));
-  for (const link of state.links || []) {
-    const url = guestLinkUrl(link.token);
-    const playing = link.status === "playing";
-    box.appendChild(h("div", { class: "cx-linkrow", "data-link": link.token }, [
-      h("div", { class: "grow" }, [
-        h("b", { text: "Guest game" }),
-        h("div", { class: "cx-link-meta" }, [
-          h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A guest is playing" : "Waiting for a guest" }),
-          playing ? null : h("span", { class: "cx-link-expiry", text: "Expires in " + leftText(link.expiresAt - serverNow()) }),
-        ]),
-      ]),
-      h("div", { class: "acts" }, playing ? [] : [
-        (() => { const share = h("button", { type: "button", class: "cx-vbtn sm on", "aria-label": "Share game link", onclick: () => shareTttLink(url, false) }); share.innerHTML = VI.share; return share; })(),
-        h("button", { type: "button", class: "cx-btn ghost sm", onclick: (e) => cancelGuestLink(link, e.currentTarget) }, ["End"]),
-      ]),
-    ]));
+  if (state.links && state.links.length) {
+    box.appendChild(h("div", { class: "cx-h", text: "Your active links" }));
+    const list = h("div", { class: "cx-link-list" });
+    for (const link of state.links) {
+      const url = guestLinkUrl(link.token), playing = link.status === "playing";
+      const end = playing ? null : h("button", { type: "button", class: "cx-btn ghost sm", onclick: (e) => cancelGuestLink(link, e.currentTarget) }, ["End"]);
+      const share = playing ? null : (() => { const b = h("button", { type: "button", class: "cx-vbtn sm on cx-link-share", "aria-label": "Share game link", onclick: () => shareTttLink(url, false) }); b.innerHTML = VI.share; return b; })();
+      const details = [h("div", { class: "cx-link-detail-line" }, [h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A guest is playing" : "Waiting for a guest" })])];
+      if (!playing) details.push(h("span", { class: "cx-link-expiry", "data-countdown-deadline": String(Date.now() + Math.max(0, link.expiresAt - serverNow())), text: "Expire in …" }));
+      list.appendChild(h("div", { class: "cx-linkrow", "data-link": link.token }, [
+        h("div", { class: "cx-link-main" }, [h("div", { class: "cx-link-title" }, [h("b", { text: "Guest game" }), end]), h("div", { class: "cx-link-details" }, details)]),
+        share,
+      ]));
+    }
+    box.appendChild(list);
   }
   return box;
 }

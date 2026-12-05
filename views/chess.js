@@ -95,6 +95,7 @@ button{cursor:pointer}
   </section>
 </main>
 
+<script nonce="__CSP_NONCE__" src="/active-link-countdown.js" defer></script>
 <script nonce="__CSP_NONCE__" type="module" src="/chess/chess-page.js"></script>
 </body>
 </html>`;

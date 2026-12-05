@@ -1198,12 +1198,6 @@ function tablePanel() {
 }
 
 function snakesGuestLinkUrl(token) { return location.origin + "/snakes/guest/" + token; }
-function leftText(ms) {
-  const m = Math.max(0, Math.ceil(ms / 60000));
-  if (m >= 120) return Math.round(m / 60) + " hours left";
-  if (m >= 60) return "1 hour left";
-  return m + " min left";
-}
 async function shareSnakesLink(url, fresh) {
   if (navigator.share && !fresh) {
     try { await navigator.share({ title: "Snakes and Ladders", text: "Play Snakes and Ladders with me. No account needed.", url }); return; }
@@ -1219,28 +1213,20 @@ function guestLinkBox() {
   box.appendChild(h("button", { type: "button", class: "cx-btn", id: "sxMakeLink", onclick: (e) => createSnakesLink(e.currentTarget) }, ["Create game link"]));
   if (state.links && state.links.length) {
     box.appendChild(h("div", { class: "cx-h", text: "Your active links" }));
+    const list = h("div", { class: "cx-link-list" });
     for (const l of state.links) {
       const url = snakesGuestLinkUrl(l.token), playing = l.status === "playing";
-      const actions = h("div", { class: "acts" });
-      if (!playing) {
-        const share = h("button", { type: "button", class: "cx-vbtn sm on", "aria-label": "Share game link", onclick: () => shareSnakesLink(url) });
-        share.innerHTML = VI.share;
-        actions.appendChild(share);
-        actions.appendChild(h("button", { type: "button", class: "cx-btn ghost sm", onclick: (e) => cancelSnakesLink(l, e.currentTarget) }, ["End"]));
-      }
-      box.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
-        h("div", { class: "grow" }, [
-          h("b", { text: "Guest game" }),
-          h("div", { class: "cx-link-meta" }, [
-            h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A guest is playing" : "Waiting for a guest" }),
-            playing ? null : h("span", { class: "cx-link-expiry", text: "Expires in " + leftText(l.expiresAt - serverNow()) }),
-          ]),
-        ]),
-        actions,
+      const end = playing ? null : h("button", { type: "button", class: "cx-btn ghost sm", onclick: (e) => cancelSnakesLink(l, e.currentTarget) }, ["End"]);
+      const share = playing ? null : (() => { const b = h("button", { type: "button", class: "cx-vbtn sm on cx-link-share", "aria-label": "Share game link", onclick: () => shareSnakesLink(url) }); b.innerHTML = VI.share; return b; })();
+      const details = [h("div", { class: "cx-link-detail-line" }, [h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A guest is playing" : "Waiting for a guest" })])];
+      if (!playing) details.push(h("span", { class: "cx-link-expiry", "data-countdown-deadline": String(Date.now() + Math.max(0, l.expiresAt - serverNow())), text: "Expire in …" }));
+      list.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
+        h("div", { class: "cx-link-main" }, [h("div", { class: "cx-link-title" }, [h("b", { text: "Guest game" }), end]), h("div", { class: "cx-link-details" }, details)]),
+        share,
       ]));
     }
+    box.appendChild(list);
   }
-  box.appendChild(learnMore(["The guest opens your link, enters a name, and plays you directly. No account is needed.", "Each link is for one guest, works for up to 24 hours if unused, and expires shortly after the game ends."]));
   return box;
 }
 async function loadLinks() {

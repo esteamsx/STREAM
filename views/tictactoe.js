@@ -91,6 +91,7 @@ button{cursor:pointer}
 </main>
 
 <script nonce="__CSP_NONCE__" type="module" src="/game-leaderboard.js"></script>
+<script nonce="__CSP_NONCE__" src="/active-link-countdown.js" defer></script>
 <script nonce="__CSP_NONCE__" type="module" src="/tictactoe/ttt-page.js"></script>
 </body>
 </html>`;
