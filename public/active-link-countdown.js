@@ -11,8 +11,8 @@ function updateActiveLinkCountdowns() {
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const seconds = totalSeconds % 60;
     const clock = [hours, minutes, seconds].map((value) => String(value).padStart(2, "0")).join(":");
-    el.textContent = `Expire in ${clock}`;
-    el.setAttribute("aria-label", `Expire in ${hours} hours, ${minutes} minutes, ${seconds} seconds`);
+    el.textContent = clock;
+    el.setAttribute("aria-label", `Expires in ${hours} hours, ${minutes} minutes, ${seconds} seconds`);
   });
 }
 

@@ -471,24 +471,31 @@ function guestBox() {
   ]));
   if (state.links && state.links.length) {
     box.appendChild(h("div", { class: "cx-h", text: "Your active links" }));
-    const list = h("div", { class: "cx-link-list" });
+    const list = h("div", { class: "cx-link-list cx-link-list-chess" });
     for (const l of state.links) {
       const url = guestLinkUrl(l.token), playing = l.status === "playing";
       const end = playing ? null : h("button", { type: "button", class: "cx-btn ghost sm", "data-cancel": l.token, onclick: (e) => cancelLink(l, e.currentTarget) }, ["End"]);
       const share = playing ? null : (() => { const b = h("button", { type: "button", class: "cx-vbtn sm on cx-link-share", "data-copy": l.token, "aria-label": "Share game link", onclick: () => shareLink(url) }); b.innerHTML = VI.share; return b; })();
       const status = h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A player is playing" : "Waiting for a player" });
       const friendly = h("span", { class: "cx-link-chip" + (l.friendly ? " friendly" : ""), text: ratingLabel(l.friendly) });
-      const expiry = playing ? null : h("span", { class: "cx-link-expiry", "data-countdown-deadline": String(Date.now() + Math.max(0, l.expiresAt - serverNow())), text: "Expire in …" });
+      const expiry = playing ? null : h("span", { class: "cx-link-expiry", "data-countdown-deadline": String(Date.now() + Math.max(0, l.expiresAt - serverNow())), text: "--:--:--" });
+      const rows = [
+        h("div", { class: "cx-link-table-row", role: "row" }, [h("span", { class: "cx-link-table-label", role: "rowheader", text: "Status" }), h("span", { class: "cx-link-table-value", role: "cell" }, [status])]),
+        h("div", { class: "cx-link-table-row", role: "row" }, [h("span", { class: "cx-link-table-label", role: "rowheader", text: "Match type" }), h("span", { class: "cx-link-table-value", role: "cell" }, [friendly])]),
+      ];
+      if (expiry) rows.push(h("div", { class: "cx-link-table-row", role: "row" }, [h("span", { class: "cx-link-table-label", role: "rowheader", text: "Expire in" }), h("span", { class: "cx-link-table-value", role: "cell" }, [expiry])]));
       const details = h("div", { class: "cx-link-details" }, [
         h("span", { class: "cx-link-chip mode", text: modeName(l.mode) }),
-        h("div", { class: "cx-link-state" }, [h("div", { class: "cx-link-state-copy" }, [status, friendly]), expiry]),
+        h("div", { class: "cx-link-table", role: "table", "aria-label": "Multiplayer link details" }, rows),
       ]);
-      list.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
+      list.appendChild(h("div", { class: "cx-linkrow cx-linkrow-chess" + (playing ? " is-playing" : ""), "data-link": l.token }, [
         h("div", { class: "cx-link-main" }, [
-          h("div", { class: "cx-link-title" }, [h("b", { text: "Multiplayer game" }), end]),
+          h("div", { class: "cx-link-title" }, [
+            h("div", { class: "cx-link-title-main" }, [h("b", { text: "Multiplayer game" }), end]),
+            share,
+          ]),
           details,
         ]),
-        share,
       ]));
     }
     box.appendChild(list);
