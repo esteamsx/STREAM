@@ -5,7 +5,6 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const ALL_TIME_COLLECTION = "chessLeaderboard";
 const RATED_COLLECTION = "chessLeaderboardRated";
 const PLAYER_STATS_COLLECTION = "playerStats";
-const RATING_GAME_KEYS = ["chess", "whot", "snakes", "ttt", "ludo"];
 
 export function chessWatWeekKey(timestamp) {
   const local = new Date(Number(timestamp) + WAT_OFFSET_MS);
@@ -86,22 +85,14 @@ export async function leaderboardWritesForChessResult(db, tx, entries, resultPla
 
 const METRICS = new Set(["rating", "wins", "streak", "points"]);
 
-function overallRatingEntry(doc) {
+function chessRatingEntry(doc) {
   const row = doc.data() || {};
-  const games = row.games && typeof row.games === "object" ? row.games : {};
-  let ratingPoints = 0;
-  let ratedGames = 0;
+  const game = row.games && row.games.chess && typeof row.games.chess === "object" ? row.games.chess : {};
+  const ratedGames = Math.max(0, Math.floor(Number(game.ratedGames) || 0));
+  const ratingValue = Number(game.rating);
+  const rating = displayRating(Number.isFinite(ratingValue) ? ratingValue : RATING_START);
   const totals = { played: 0, wins: 0, losses: 0, draws: 0 };
-  for (const kind of RATING_GAME_KEYS) {
-    const game = games[kind] && typeof games[kind] === "object" ? games[kind] : {};
-    const count = Math.max(0, Math.floor(Number(game.ratedGames) || 0));
-    const ratingValue = Number(game.rating);
-    const gameRating = Number.isFinite(ratingValue) ? ratingValue : RATING_START;
-    ratedGames += count;
-    ratingPoints += gameRating * count;
-    for (const key of Object.keys(totals)) totals[key] += Math.max(0, Math.floor(Number(game[key]) || 0));
-  }
-  const rating = displayRating(ratedGames ? ratingPoints / ratedGames : RATING_START);
+  for (const key of Object.keys(totals)) totals[key] = Math.max(0, Math.floor(Number(game[key]) || 0));
   return { id: String(doc.id), rating, ratedGames, ...totals };
 }
 
@@ -118,7 +109,7 @@ export async function readChessLeaderboard(db, { period = "all-time", metric, li
     const snapshot = await db.collection(PLAYER_STATS_COLLECTION).get();
     const ranked = snapshot.docs
       .filter((doc) => !String(doc.id).startsWith("guest_"))
-      .map(overallRatingEntry)
+      .map(chessRatingEntry)
       .filter((entry) => entry.ratedGames > 0 && entry.rating > RATING_START)
       .sort((a, b) => b.rating - a.rating || b.wins - a.wins || a.id.localeCompare(b.id))
       .slice(0, pageSize);
