@@ -1,7 +1,11 @@
+import { RATING_START, displayRating } from "./player-rating.js";
+
 const WAT_OFFSET_MS = 60 * 60 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const ALL_TIME_COLLECTION = "chessLeaderboard";
 const RATED_COLLECTION = "chessLeaderboardRated";
+const PLAYER_STATS_COLLECTION = "playerStats";
+const RATING_GAME_KEYS = ["chess", "whot", "snakes", "ttt", "ludo"];
 
 export function chessWatWeekKey(timestamp) {
   const local = new Date(Number(timestamp) + WAT_OFFSET_MS);
@@ -82,7 +86,26 @@ export async function leaderboardWritesForChessResult(db, tx, entries, resultPla
 
 const METRICS = new Set(["rating", "wins", "streak", "points"]);
 
-export async function readChessLeaderboard(db, { period = "all-time", metric, limit = 10, now = Date.now() } = {}) {
+function overallRatingEntry(doc) {
+  const row = doc.data() || {};
+  const games = row.games && typeof row.games === "object" ? row.games : {};
+  let ratingPoints = 0;
+  let ratedGames = 0;
+  const totals = { played: 0, wins: 0, losses: 0, draws: 0 };
+  for (const kind of RATING_GAME_KEYS) {
+    const game = games[kind] && typeof games[kind] === "object" ? games[kind] : {};
+    const count = Math.max(0, Math.floor(Number(game.ratedGames) || 0));
+    const ratingValue = Number(game.rating);
+    const gameRating = Number.isFinite(ratingValue) ? ratingValue : RATING_START;
+    ratedGames += count;
+    ratingPoints += gameRating * count;
+    for (const key of Object.keys(totals)) totals[key] += Math.max(0, Math.floor(Number(game[key]) || 0));
+  }
+  const rating = displayRating(ratedGames ? ratingPoints / ratedGames : RATING_START);
+  return { id: String(doc.id), rating, ratedGames, ...totals };
+}
+
+export async function readChessLeaderboard(db, { period = "all-time", metric, limit = 10, now = Date.now(), getProfile = null } = {}) {
   if (!db) return { period, metric: "rating", limit: 0, week: null, entries: [] };
   const periodKey = period === "weekly" ? "weekly" : "all-time";
   const defaultMetric = periodKey === "weekly" ? "points" : "rating";
@@ -90,10 +113,39 @@ export async function readChessLeaderboard(db, { period = "all-time", metric, li
   const metricKey = METRICS.has(metric) && validMetric.has(metric) ? metric : defaultMetric;
   const pageSize = [10, 50, 100].includes(Number(limit)) ? Number(limit) : 10;
   const week = periodKey === "weekly" ? chessWatWeekKey(now) : null;
-  const collection = periodKey === "weekly" ? chessWeeklyCollection(week) : metricKey === "rating" ? RATED_COLLECTION : ALL_TIME_COLLECTION;
+
+  if (periodKey === "all-time" && metricKey === "rating") {
+    const snapshot = await db.collection(PLAYER_STATS_COLLECTION).get();
+    const ranked = snapshot.docs
+      .filter((doc) => !String(doc.id).startsWith("guest_"))
+      .map(overallRatingEntry)
+      .filter((entry) => entry.ratedGames > 0 && entry.rating > RATING_START)
+      .sort((a, b) => b.rating - a.rating || b.wins - a.wins || a.id.localeCompare(b.id))
+      .slice(0, pageSize);
+    const entries = await Promise.all(ranked.map(async (entry, index) => {
+      let profile = {};
+      if (typeof getProfile === "function") {
+        try { profile = await getProfile(entry.id) || {}; } catch { /* keep a ranked row if profile details are unavailable */ }
+      }
+      return {
+        rank: index + 1,
+        ...safeProfile(profile),
+        rating: entry.rating,
+        ratedGames: entry.ratedGames,
+        played: entry.played,
+        wins: entry.wins,
+        losses: entry.losses,
+        draws: entry.draws,
+        longestStreak: 0,
+        points: 0,
+      };
+    }));
+    return { period: periodKey, metric: metricKey, limit: pageSize, week, entries };
+  }
+
+  const collection = periodKey === "weekly" ? chessWeeklyCollection(week) : ALL_TIME_COLLECTION;
   const sortField = metricKey === "streak" ? "longestStreak" : metricKey;
-  let query = db.collection(collection);
-  const snapshot = await query.orderBy(sortField, "desc").limit(pageSize).get();
+  const snapshot = await db.collection(collection).orderBy(sortField, "desc").limit(pageSize).get();
   const entries = snapshot.docs.map((doc, index) => {
     const row = doc.data() || {};
     return {

@@ -314,7 +314,15 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
 
   router.get("/api/chess/leaderboard", requireAuth, readLimiter, async (req, res) => {
     try {
-      const result = await readChessLeaderboard(db, { period: req.query.period, metric: req.query.metric, limit: req.query.limit });
+      const result = await readChessLeaderboard(db, {
+        period: req.query.period,
+        metric: req.query.metric,
+        limit: req.query.limit,
+        getProfile: async (uid) => {
+          const profile = await getUserProfile(uid);
+          return profile ? profileFor(uid, profile) : null;
+        },
+      });
       res.set("Cache-Control", "private, max-age=30").json(result);
     } catch {
       res.status(503).set("Cache-Control", "no-store").json({ error: "Could not load the Chess leaderboard." });

@@ -39,10 +39,15 @@ test("only accepted Chess stat transactions feed all-time and weekly ranking met
   assert.equal(mostWins.entries[0].photo, "https://images.example/a.webp");
   assert.equal(mostWins.entries[0].email, undefined);
 
-  const rating = await readChessLeaderboard(fake.db, { period: "all-time", metric: "rating", limit: 50, now });
+  const rating = await readChessLeaderboard(fake.db, {
+    period: "all-time", metric: "rating", limit: 50, now,
+    getProfile: async (uid) => ({ username: uid === "account-a" ? "alpha" : "beta", name: uid === "account-a" ? "Alpha Player" : "Beta Player" }),
+  });
   assert.equal(rating.limit, 50);
-  assert.equal(rating.entries.length, 2);
-  assert.ok(rating.entries[0].rating > rating.entries[1].rating);
+  assert.equal(rating.entries.length, 1);
+  assert.ok(rating.entries[0].rating > 5);
+  assert.equal(rating.entries[0].username, "alpha");
+  assert.equal(rating.entries[0].name, "Alpha Player");
   const streak = await readChessLeaderboard(fake.db, { period: "all-time", metric: "streak", limit: 100, now });
   assert.equal(streak.limit, 100);
   assert.equal(streak.entries[0].longestStreak, 2);
@@ -53,7 +58,29 @@ test("only accepted Chess stat transactions feed all-time and weekly ranking met
   assert.equal(weekly.entries[0].points, 6);
   assert.equal(weekly.entries[0].played, 3);
   assert.equal(weekly.entries[0].longestStreak, 2);
-  assert.equal(fake.log.gets, 4, "each leaderboard page performs one materialized-index query, not per-player stats reads");
+  assert.equal(fake.log.gets, 4, "each leaderboard page performs one collection query, not per-player stats reads");
+});
+
+test("all-time rating leaderboard ranks site-wide weighted ratings above 5.0 and resolves names", async () => {
+  const fake = createFakeFirestore();
+  fake.stores.set("playerStats", new Map([
+    ["site-top", { games: {
+      chess: { rating: 6.4, ratedGames: 2, played: 2, wins: 2 },
+      ttt: { rating: 5.8, ratedGames: 1, played: 1, wins: 1 },
+    } }],
+    ["site-next", { games: { whot: { rating: 5.6, ratedGames: 3, played: 4, wins: 2 } } }],
+    ["site-baseline", { games: { chess: { rating: 5, ratedGames: 0, played: 0 } } }],
+    ["guest_anonymous", { games: { chess: { rating: 9.5, ratedGames: 2, wins: 2 } } }],
+  ]));
+  const result = await readChessLeaderboard(fake.db, {
+    metric: "rating",
+    getProfile: async (uid) => ({ username: uid, name: `Player ${uid}`, photo: "https://images.example/player.webp" }),
+  });
+  assert.deepEqual(result.entries.map((entry) => [entry.username, entry.rating]), [["site-top", 6.2], ["site-next", 5.6]]);
+  assert.equal(result.entries[0].name, "Player site-top");
+  assert.equal(result.entries[0].photo, "https://images.example/player.webp");
+  assert.equal(result.entries[0].wins, 3);
+  assert.equal(result.entries[0].uid, undefined);
 });
 
 test("invalid leaderboard choices fall back to safe supported period, metric, and page size", async () => {
