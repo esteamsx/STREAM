@@ -1526,10 +1526,11 @@ function guestBox() {
       const url = guestLinkUrl(l.token), playing = l.status === "playing";
       const end = playing ? null : h("button", { type: "button", class: "cx-btn ghost sm", "data-cancel": l.token, onclick: (e) => cancelLink(l, e.currentTarget) }, ["End"]);
       const share = playing ? null : (() => { const b = h("button", { type: "button", class: "cx-vbtn sm on cx-link-share", "data-copy": l.token, "aria-label": "Share game link", onclick: () => shareLink(url) }); b.innerHTML = VI.share; return b; })();
-      const details = [h("div", { class: "cx-link-detail-line" }, [h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A guest is playing" : "Waiting for a guest" })])];
-      if (!playing) details.push(h("span", { class: "cx-link-expiry", "data-countdown-deadline": String(Date.now() + Math.max(0, l.expiresAt - serverNow())), text: "Expire in …" }));
+      const status = h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A guest is playing" : "Waiting for a guest" });
+      const expiry = playing ? null : h("span", { class: "cx-link-expiry", "data-countdown-deadline": String(Date.now() + Math.max(0, l.expiresAt - serverNow())), text: "Expire in …" });
+      const details = h("div", { class: "cx-link-details" }, [h("div", { class: "cx-link-state" }, [h("div", { class: "cx-link-state-copy" }, [status]), expiry])]);
       list.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
-        h("div", { class: "cx-link-main" }, [h("div", { class: "cx-link-title" }, [h("b", { text: "Guest game" }), end]), h("div", { class: "cx-link-details" }, details)]),
+        h("div", { class: "cx-link-main" }, [h("div", { class: "cx-link-title" }, [h("b", { text: "Guest game" }), end]), details]),
         share,
       ]));
     }
