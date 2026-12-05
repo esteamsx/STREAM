@@ -444,6 +444,7 @@
 .cx-leader-head{margin-bottom:14px}
 .cx-leader-head .cx-btn{flex:0 0 auto}
 .cx-leader-filters{display:grid;grid-template-columns:minmax(120px,1fr) minmax(135px,1.1fr) minmax(100px,.75fr) minmax(160px,1.3fr);gap:10px;align-items:end}
+.cx-game-leader-filters{grid-template-columns:minmax(110px,.6fr) minmax(160px,1fr)}
 .cx-leader-filter{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:.65rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
 .cx-leader-filter select,.cx-leader-filter input{width:100%;min-width:0;border:1px solid var(--border-strong);border-radius:9px;padding:9px 10px;background:var(--cx-glass);color:var(--text);font-family:inherit;font-size:.76rem;font-weight:600;text-transform:none;letter-spacing:0;outline:none}
 .cx-leader-filter select{padding-right:28px}

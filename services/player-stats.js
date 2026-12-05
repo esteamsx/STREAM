@@ -184,7 +184,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
             const previousRating = e.g.rating;
             e.g.rating = roundRating(rating.get(e.uid).after);
             e.g.ratedGames += 1;
-            if (kind === "chess") e.g.ratingChangePercent = previousRating > 0 ? ((e.g.rating - previousRating) / previousRating) * 100 : 0;
+            e.g.ratingChangePercent = previousRating > 0 ? ((e.g.rating - previousRating) / previousRating) * 100 : 0;
             recordedRatings[e.uid] = e.g.rating;
           }
         }

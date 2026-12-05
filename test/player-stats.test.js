@@ -23,6 +23,17 @@ test("a finished game updates games, wins, losses and the rating for both player
   assert.ok(a.rating > 5 && b.rating < 5);
 });
 
+test("rated results store trend percentages independently for other games", async () => {
+  const { stats, fake } = make();
+  const ludo = outcomesFromSeats("ludo", {
+    id: "ludo-trend-1", seq: 20, result: { winner: 0 },
+    players: [{ uid: "A", seat: 0 }, { uid: "B", seat: 1 }],
+  });
+  await stats.recordResult(ludo);
+  assert.ok(fake.raw("playerStats", "A").games.ludo.ratingChangePercent > 0);
+  assert.ok(fake.raw("playerStats", "B").games.ludo.ratingChangePercent < 0);
+});
+
 test("friendly Chess results are not counted in competitive stats or ratings", async () => {
   const { stats } = make();
   await stats.recordResult(duel("rated-before-friendly", "A", "B", "win"));

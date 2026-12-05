@@ -392,6 +392,7 @@ import { registerLudoRoutes } from "./routes/ludo.js";
 import { registerWhotRoutes } from "./routes/whot.js";
 import { registerSnakesRoutes } from "./routes/snakes.js";
 import { registerTttRoutes } from "./routes/tictactoe.js";
+import { registerGameLeaderboardRoutes } from "./routes/game-leaderboard.js";
 import { createMpPersistence } from "./services/mp-persist.js";
 import { createPlayerStats } from "./services/player-stats.js";
 import { createChessPostGameAnalysis } from "./services/chess-postgame-analysis.js";
@@ -903,6 +904,9 @@ app.use(snakesRouter);
 const tttRouter = express.Router();
 registerTttRoutes(tttRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, chessHub });
 app.use(tttRouter);
+const gameLeaderboardRouter = express.Router();
+registerGameLeaderboardRoutes(gameLeaderboardRouter, { requireAuth, SimpleRateLimiter, db, getUserProfile });
+app.use(gameLeaderboardRouter);
 const multiplayerGiftLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.uid || req.ip, "Slow down a little.").middleware();
 app.get("/api/multiplayer-streak-gift/:gameType/:gameId", requireAuth, multiplayerGiftLimiter, async (req, res) => {
   try {
