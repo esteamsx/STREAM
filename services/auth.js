@@ -6637,7 +6637,8 @@ async function getSupportUnreadCountForAdmin() {
 async function getSupportThreadsForAdmin() {
   const snap = await db.collection("supportThreads").orderBy("updatedAt", "desc").limit(200).get();
   const threads = snap.docs.map((d) => d.data());
-  const profiles = await Promise.all(threads.map((t) => (t.isVisitor ? null : getUserProfile(t.uid))));
+  // A stale or deleted account profile must not make every support conversation fail to load.
+  const profiles = await Promise.all(threads.map((t) => t.isVisitor ? null : getUserProfile(t.uid).catch(() => null)));
   return threads.map((t, i) => {
     if (t.isVisitor) {
       return {

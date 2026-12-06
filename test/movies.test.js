@@ -91,14 +91,15 @@ test("the API address is cleaned up, and anything that is not an http(s) address
   assert.deepEqual(getStatus(), { configured: true });
 });
 
-test("home: banner from the Banner section, rows in a sensible order, then the catalog rows", async () => {
+test("home: banner and curated rows render without waiting for catalog fallbacks", async () => {
   reset();
   const home = await getHome();
   assert.deepEqual(home.banner.map((b) => b.title), ["Title 1", "Title 2"], "the banner with an insecure poster is dropped");
   assert.equal(home.banner[0].badge, "TOP");
-  assert.deepEqual(home.rows.map((r) => r.title), ["Trending Now", "Action", "Weekend Picks", "Movies", "TV Series", "Animation"]);
+  assert.deepEqual(home.rows.map((r) => r.title), ["Trending Now", "Action", "Weekend Picks"]);
   assert.equal(home.rows.find((r) => r.title === "Tiny"), undefined, "rows with fewer than 3 titles are not shown");
-  assert.deepEqual(home.rows.filter((r) => r.kind).map((r) => r.kind), ["movies", "tv-series", "animation"]);
+  assert.equal(home.rows.some((r) => r.kind), false);
+  assert.deepEqual(state.calls, ["/home"], "catalog endpoints are not on the normal page-load path");
   const trending = home.rows[0].items;
   assert.equal(trending.length, 4, "duplicates, junk and items with no link are removed");
   assert.ok(trending.every((i) => i.slug && i.title && i.poster.startsWith("https://")));

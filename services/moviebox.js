@@ -285,10 +285,12 @@ const rowPriority = (title) => (/trend|hot|popular|top/i.test(title) ? 0 : /acti
 
 export function getHome() {
   return cached("home", TTL.home, async () => {
-    const [homeRes, ...catalogRes] = await Promise.allSettled([
-      upstream("/home"),
-      ...Object.entries(CATALOGS).map(([kind, c]) => upstream(c.path, { page: 1, sort: "RECOMMEND" }).then((r) => ({ kind, items: normalizeList(payloadItems(r)) }))),
-    ]);
+    // The home endpoint already carries curated rows. Avoid making the page wait for
+    // three extra catalog calls when it has enough content to render; those calls
+    // are only a fallback for an unavailable or empty home response.
+    const homeRes = await Promise.resolve()
+      .then(() => upstream("/home"))
+      .then((value) => ({ status: "fulfilled", value }), (reason) => ({ status: "rejected", reason }));
     const sections = homeRes.status === "fulfilled" && homeRes.value ? (homeRes.value.sections || (homeRes.value.data && homeRes.value.data.sections) || []) : [];
     let banner = [];
     const rows = [];
@@ -300,6 +302,12 @@ export function getHome() {
       if (items.length >= 3) rows.push({ title, kind: null, items });
     }
     rows.sort((a, b) => rowPriority(a.title) - rowPriority(b.title));
+    let catalogRes = [];
+    if (!rows.length) {
+      catalogRes = await Promise.allSettled(
+        Object.entries(CATALOGS).map(([kind, c]) => upstream(c.path, { page: 1, sort: "RECOMMEND" }).then((r) => ({ kind, items: normalizeList(payloadItems(r)) })))
+      );
+    }
     for (const r of catalogRes) {
       if (r.status !== "fulfilled" || !r.value.items.length) continue;
       const title = CATALOGS[r.value.kind].title;
