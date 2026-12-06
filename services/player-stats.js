@@ -156,10 +156,11 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       });
       if (entries.some((e) => e.g.recent.includes(result.gameId))) return { skipped: "duplicate" };
       let counted = true;
-      // Guest UIDs are minted per multiplayer link, so they are not a durable
-      // player identity across separate games. Keep anonymous guest matches
-      // counted for history, but unrated to prevent rating resets/farming.
-      let rated = entries.every((e) => !isGuestUid(e.uid));
+      // A non-friendly Chess match with a registered player is rated even when
+      // the opponent is a guest; guests use their per-link guestRating baseline.
+      // Guest-only matches and guest matches in other games remain unrated.
+      let rated = entries.every((e) => !isGuestUid(e.uid)) ||
+        (kind === "chess" && entries.some((e) => !isGuestUid(e.uid)));
       for (const a of entries) {
         for (const b of entries) {
           if (a === b) continue;

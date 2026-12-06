@@ -124,26 +124,61 @@ test("exact ratings preserve two-decimal threshold values while display stats re
   assert.equal((await stats.getStats("A", "chess")).rating, 8.5);
 });
 
-test("anonymous guest games count in history but are unrated without a durable guest identity", async () => {
+test("non-friendly Chess games against guests rate the registered player using the guest baseline", async () => {
   const { stats, fake } = make();
   const res = await stats.recordResult(duel("g1", "HOST", "guest_abc", "win"));
-  assert.equal(res.rated, false);
+  assert.equal(res.rated, true);
   const host = await stats.getStats("HOST", "chess");
   assert.equal(host.played, 1);
   assert.equal(host.wins, 1);
-  assert.equal(host.rating, 5);
-  assert.equal((await stats.getStats("guest_abc", "chess")).rating, 5);
-  assert.equal(fake.raw("playerStats", "guest_abc").games.chess.guestRating, 5);
+  assert.ok(host.rating > 5);
+  assert.ok(fake.raw("playerStats", "guest_abc").games.chess.guestRating < 5);
 });
 
-test("repeated results against an anonymous guest cannot move the registered player's rating", async () => {
-  const { stats, clock } = make();
-  for (let i = 1; i <= 3; i++) {
+test("guest Chess rematches are rated only up to the existing per-opponent cap", async () => {
+  const { stats, clock, fake } = make();
+  const results = [];
+  for (let i = 1; i <= 6; i++) {
     clock.t += 60_000;
-    assert.equal((await stats.recordResult(duel("guest-win-" + i, "HOST", "guest_abc", "win"))).rated, false);
+    results.push(await stats.recordResult(duel("guest-win-" + i, "HOST", "guest_abc", "win")));
   }
-  assert.equal((await stats.getStats("HOST", "chess")).rating, 5);
-  assert.equal((await stats.getStats("guest_abc", "chess")).rating, 5);
+  assert.deepEqual(results.slice(0, 5).map((result) => result.rated), [true, true, true, true, true]);
+  assert.equal(results[5].rated, false);
+  assert.ok((await stats.getStats("HOST", "chess")).rating > 5);
+  assert.ok(fake.raw("playerStats", "guest_abc").games.chess.guestRating < 5);
+});
+
+test("a rated Chess loss to a baseline guest lowers the registered player's rating exactly once", async () => {
+  const { stats, fake } = make();
+  await fake.db.collection("playerStats").doc("HOST").set({ games: { chess: {
+    played: 12, wins: 10, losses: 1, draws: 1, rating: 6.4, ratedGames: 12,
+    ratingChangePercent: 2.5641025641025665, recent: ["previous-game"], pairs: {},
+  } } });
+  const result = await stats.recordResult(duel("rated-guest-loss", "HOST", "guest_loss", "loss"));
+  assert.equal(result.rated, true);
+  assert.equal(result.ratings.HOST, 6.07);
+  const host = fake.raw("playerStats", "HOST").games.chess;
+  assert.deepEqual([host.played, host.wins, host.losses, host.draws, host.ratedGames, host.rating], [13, 10, 2, 1, 13, 6.07]);
+  assert.deepEqual([fake.raw("chessLeaderboard", "HOST").rating, fake.raw("chessLeaderboardRated", "HOST").ratedGames], [6.07, 13]);
+  assert.equal((await stats.recordResult(duel("rated-guest-loss", "HOST", "guest_loss", "loss"))).skipped, "duplicate");
+  assert.deepEqual([fake.raw("playerStats", "HOST").games.chess.played, fake.raw("playerStats", "HOST").games.chess.losses], [13, 2]);
+});
+
+test("guest-only Chess matches remain unrated", async () => {
+  const { stats } = make();
+  const result = await stats.recordResult(duel("guest-only", "guest_a", "guest_b", "win"));
+  assert.equal(result.rated, false);
+  assert.equal((await stats.getStats("guest_a", "chess")).rating, 5);
+});
+
+test("non-Chess matches against guests remain unrated", async () => {
+  const { stats } = make();
+  const result = await stats.recordResult(outcomesFromSeats("ludo", {
+    id: "ludo-guest", seq: 20, result: { winner: 0 },
+    players: [{ uid: "HOST", seat: 0 }, { uid: "guest_ludo", seat: 1 }],
+  }));
+  assert.equal(result.rated, false);
+  assert.equal((await stats.getStats("HOST", "ludo")).rating, 5);
 });
 
 test("legacy all-win records exclusively against guests are recovered once", async () => {
