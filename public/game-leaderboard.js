@@ -62,7 +62,7 @@ function renderRows(tableBody, rows, title, query) {
   const needle = query.trim().toLowerCase();
   const filtered = rows.filter((row) => !needle || `${row.username || ""} ${row.name || ""}`.toLowerCase().includes(needle));
   if (!filtered.length) {
-    tableBody.appendChild(element("tr", {}, [element("td", { class: "cx-empty", colspan: "6", text: rows.length ? "No players match your search." : "No rated players yet. Finish a rated game to appear here." })]));
+    tableBody.appendChild(element("tr", {}, [element("td", { class: "cx-empty", colspan: "7", text: rows.length ? "No players match your search." : "No rated players yet. Finish a rated game to appear here." })]));
     return;
   }
   for (const row of filtered) {
@@ -81,6 +81,7 @@ function renderRows(tableBody, rows, title, query) {
       element("td", { class: "cx-leader-score" }, [score]),
       element("td", { class: "cx-leader-support", text: Number(row.wins || 0).toLocaleString() }),
       element("td", { class: "cx-leader-support", text: Number(row.losses || 0).toLocaleString() }),
+      element("td", { class: "cx-leader-support", text: Number(row.draws || 0).toLocaleString() }),
       element("td", { class: "cx-leader-support" }, [percentage(row.ratingChangePercent)]),
     ]));
   }
@@ -99,10 +100,10 @@ function openLeaderboard(game) {
     element("label", { class: "cx-leader-filter" }, [element("span", { text: "Players" }), limit]),
     element("label", { class: "cx-leader-filter" }, [element("span", { text: "Find player" }), search]),
   ]);
-  const info = element("p", { class: "cx-leader-week", text: `${title} ratings above 5.0, plus ${title} wins and losses.` });
+  const info = element("p", { class: "cx-leader-week", text: `${title} ratings above 5.0, plus ${title} wins, losses, and draws.` });
   const list = element("div", { class: "cx-leader-list" });
   const table = element("table", { class: "cx-leader-table cx-leader-table-rating" });
-  const headings = ["Rank", "Player", "Rating", "Wins", "Losses", "Change"];
+  const headings = ["Rank", "Player", "Rating", "Wins", "Losses", "Draws", "Change"];
   table.appendChild(element("thead", {}, [element("tr", {}, headings.map((text) => element("th", { scope: "col", text })))]));
   const body = element("tbody");
   table.appendChild(body);
@@ -124,19 +125,19 @@ function openLeaderboard(game) {
 
   async function load() {
     const currentRequest = ++requestNo;
-    body.replaceChildren(element("tr", {}, [element("td", { class: "cx-empty", colspan: "6", text: "Loading leaderboard…" })]));
+    body.replaceChildren(element("tr", {}, [element("td", { class: "cx-empty", colspan: "7", text: "Loading leaderboard…" })]));
     try {
       const response = await fetch(`/api/games/${encodeURIComponent(game)}/leaderboard?limit=${encodeURIComponent(limit.value)}`, { credentials: "same-origin" });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw Object.assign(new Error(data.error || "Could not load the leaderboard."), { status: response.status });
       if (currentRequest !== requestNo || !modal.isConnected) return;
       rows = Array.isArray(data.entries) ? data.entries : [];
-      info.textContent = `${title} ratings above 5.0, plus ${title} wins and losses.`;
+      info.textContent = `${title} ratings above 5.0, plus ${title} wins, losses, and draws.`;
       renderRows(body, rows, title, search.value);
     } catch (error) {
       if (currentRequest !== requestNo || !modal.isConnected) return;
       const message = error.status === 401 ? "Sign in to view the leaderboard." : error.message || "Could not load the leaderboard.";
-      body.replaceChildren(element("tr", {}, [element("td", { class: "cx-empty", colspan: "6", text: message })]));
+      body.replaceChildren(element("tr", {}, [element("td", { class: "cx-empty", colspan: "7", text: message })]));
     }
   }
   load();

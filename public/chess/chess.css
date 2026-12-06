@@ -480,7 +480,7 @@
 .cx-leader-table th:nth-child(n+3){text-align:center}
 .cx-leader-table th:nth-child(3),.cx-leader-table th:nth-child(4){width:110px}
 .cx-leader-table-rating th:nth-child(3){width:96px}
-.cx-leader-table-rating th:nth-child(4),.cx-leader-table-rating th:nth-child(5),.cx-leader-table-rating th:nth-child(6){width:72px}
+.cx-leader-table-rating th:nth-child(4),.cx-leader-table-rating th:nth-child(5),.cx-leader-table-rating th:nth-child(6),.cx-leader-table-rating th:nth-child(7){width:72px}
 .cx-leader-entry{transition:background .15s}
 .cx-leader-entry:hover{background:rgba(255,255,255,.045)}
 .cx-leader-entry+ .cx-leader-entry td{border-top:1px solid var(--border)}

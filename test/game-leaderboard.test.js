@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { readGameLeaderboard } from "../services/game-leaderboard.js";
 import { createFakeFirestore } from "./helpers/fake-firestore.js";
 
@@ -28,9 +29,17 @@ test("game leaderboards rank only rated stats for the selected game", async () =
   assert.equal(result.limit, 50);
   assert.deepEqual(result.entries.map((row) => [row.username, row.rating]), [["player-a", 6.2], ["player-b", 5.6]]);
   assert.deepEqual([result.entries[0].wins, result.entries[0].losses, result.entries[0].ratingChangePercent], [3, 1, 2.4]);
+  assert.equal(result.entries[0].draws, 0);
   assert.equal(result.entries[0].photo, "https://images.example/player.webp");
   assert.equal("email" in result.entries[0], false);
   assert.equal("uid" in result.entries[0], false);
+});
+
+test("shared non-Chess game leaderboard displays draws after losses", async () => {
+  const ui = await readFile(new URL("../public/game-leaderboard.js", import.meta.url), "utf8");
+  assert.match(ui, /\["Rank", "Player", "Rating", "Wins", "Losses", "Draws", "Change"\]/);
+  assert.match(ui, /Number\(row\.draws \|\| 0\)\.toLocaleString\(\)/);
+  assert.match(ui, /colspan: "7"/);
 });
 
 test("unsupported game names and invalid page sizes fall back safely", async () => {
