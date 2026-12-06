@@ -139,13 +139,20 @@ export async function readChessLeaderboard(db, { period = "all-time", metric, li
   const collection = periodKey === "weekly" ? chessWeeklyCollection(week) : ALL_TIME_COLLECTION;
   const sortField = metricKey === "streak" ? "longestStreak" : metricKey;
   const snapshot = await db.collection(collection).orderBy(sortField, "desc").limit(pageSize).get();
-  const entries = snapshot.docs.map((doc, index) => {
+  const entries = await Promise.all(snapshot.docs.map(async (doc, index) => {
     const row = doc.data() || {};
+    let profile = null;
+    if (typeof getProfile === "function") {
+      try { profile = await getProfile(String(doc.id)); } catch { /* retain the stored projection when profile lookup fails */ }
+    }
+    const currentProfile = profile ? safeProfile(profile) : null;
     return {
       rank: index + 1,
-      username: String(row.username || "").slice(0, 40),
-      name: String(row.name || "").slice(0, 80),
-      photo: row.photo || null,
+      ...(currentProfile || {
+        username: String(row.username || "").slice(0, 40),
+        name: String(row.name || "").slice(0, 80),
+        photo: row.photo || null,
+      }),
       rating: Number(row.rating) || 5,
       ratedGames: Math.max(0, Number(row.ratedGames) || 0),
       played: Math.max(0, Number(row.played) || 0),
@@ -155,6 +162,6 @@ export async function readChessLeaderboard(db, { period = "all-time", metric, li
       longestStreak: Math.max(0, Number(row.longestStreak) || 0),
       points: Math.max(0, Number(row.points) || 0),
     };
-  });
+  }));
   return { period: periodKey, metric: metricKey, limit: pageSize, week, entries };
 }

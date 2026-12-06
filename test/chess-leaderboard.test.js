@@ -31,12 +31,17 @@ test("only accepted Chess stat transactions feed all-time and weekly ranking met
   assert.equal((await stats.recordResult(game("rank-3", "b"))).skipped, "duplicate");
   assert.equal((await stats.recordResult({ ...game("friendly-rank", "w"), friendly: true })).skipped, "friendly");
 
-  const mostWins = await readChessLeaderboard(fake.db, { period: "all-time", metric: "wins", limit: 10, now });
+  const getCurrentProfile = async (uid) => ({
+    username: uid === "account-a" ? "alpha" : "beta",
+    name: uid === "account-a" ? "Alpha Player" : "Beta Player",
+    photo: uid === "account-a" ? "https://images.example/current.webp" : null,
+  });
+  const mostWins = await readChessLeaderboard(fake.db, { period: "all-time", metric: "wins", limit: 10, now, getProfile: getCurrentProfile });
   assert.equal(mostWins.entries[0].username, "alpha");
   assert.equal(mostWins.entries[0].uid, undefined);
   assert.equal(mostWins.entries[0].wins, 2);
   assert.equal(mostWins.entries[0].longestStreak, 2);
-  assert.equal(mostWins.entries[0].photo, "https://images.example/a.webp");
+  assert.equal(mostWins.entries[0].photo, "https://images.example/current.webp");
   assert.equal(mostWins.entries[0].email, undefined);
 
   const rating = await readChessLeaderboard(fake.db, {
@@ -55,12 +60,13 @@ test("only accepted Chess stat transactions feed all-time and weekly ranking met
   assert.equal(streak.limit, 100);
   assert.equal(streak.entries[0].longestStreak, 2);
 
-  const weekly = await readChessLeaderboard(fake.db, { period: "weekly", metric: "points", limit: 10, now });
+  const weekly = await readChessLeaderboard(fake.db, { period: "weekly", metric: "points", limit: 10, now, getProfile: getCurrentProfile });
   assert.equal(weekly.week, "2026-W02");
   assert.equal(weekly.entries[0].username, "alpha");
   assert.equal(weekly.entries[0].points, 6);
   assert.equal(weekly.entries[0].played, 3);
   assert.equal(weekly.entries[0].longestStreak, 2);
+  assert.equal(weekly.entries[0].photo, "https://images.example/current.webp");
   assert.equal(fake.log.gets, 4, "each leaderboard page performs one collection query, not per-player stats reads");
 });
 
