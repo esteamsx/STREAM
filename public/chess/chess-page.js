@@ -1654,7 +1654,7 @@ function openChessLeaderboard() {
     const metricHeading = metric === "rating" ? "Rating" : metric === "points" ? "Points" : metric === "wins" ? "Wins" : "Streak";
     const supportHeading = metric === "points" ? "Wins" : "Games";
     const headers = [["Rank", "rank"], ["Player", "player"], [metricHeading, "metric"]];
-    if (metric === "rating") headers.push(["Wins", "wins"], ["Losses", "losses"], ["Change", "change"]);
+    if (metric === "rating") headers.push(["Wins", "wins"], ["Losses", "losses"], ["Draws", "draws"], ["Change", "change"]);
     else headers.push([supportHeading, "support"]);
     const table = h("table", { class: "cx-leader-table" + (metric === "rating" ? " cx-leader-table-rating" : "") });
     table.appendChild(h("thead", {}, [h("tr", {}, headers.map(([text]) => h("th", { scope: "col", text })))]));
@@ -1689,6 +1689,7 @@ function openChessLeaderboard() {
         cells.push(
           h("td", { class: "cx-leader-support", text: Number(row.wins || 0).toLocaleString() }),
           h("td", { class: "cx-leader-support", text: Number(row.losses || 0).toLocaleString() }),
+          h("td", { class: "cx-leader-support", text: Number(row.draws || 0).toLocaleString() }),
           h("td", { class: "cx-leader-support" }, [chessRatingPercent(row.ratingChangePercent)]),
         );
       } else cells.push(h("td", { class: "cx-leader-support", text: support }));

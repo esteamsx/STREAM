@@ -14,6 +14,8 @@ test("Chess UI includes a compact leaderboard entry and a populated post-game an
   assert.match(page, /openChessLeaderboard/);
   assert.match(page, /class: "cx-leader-filters"/);
   assert.match(page, /cx-leader-table/);
+  assert.match(page, /\["Wins", "wins"\], \["Losses", "losses"\], \["Draws", "draws"\], \["Change", "change"\]/);
+  assert.match(page, /Number\(row\.draws \|\| 0\)\.toLocaleString\(\)/);
   assert.doesNotMatch(page, /cx-leader-choice/);
   assert.match(page, /Search leaderboard players/);
   assert.match(page, /Leaderboard pages/);
