@@ -393,3 +393,34 @@ test("chess: account invite join rejects the host and only allows the invited se
   assert.equal(other.status, 409);
   await w.persistence.shutdown();
 });
+
+for (const kind of Object.keys(KINDS)) {
+  test(kind + ": guest access defaults to allowed and Google-required links reject guests but accept accounts", async () => {
+    const restricted = await boot(kind, createFakeFirestore());
+    restricted.connectUser("HOST");
+    restricted.connectUser("ACCOUNT");
+    const cfg = restricted.cfg;
+    const required = await restricted.call("POST", guestRoute(cfg, "/links"), { uid: "HOST", body: { requireGoogle: true } });
+    const requiredToken = required.body.link.token;
+    assert.equal(required.body.link.requireGoogle, true);
+    const requiredInfo = await restricted.call("GET", guestRoute(cfg, "/info/:token"), { params: { token: requiredToken } });
+    assert.equal(requiredInfo.body.requireGoogle, true);
+    const denied = await restricted.call("POST", guestRoute(cfg, "/join/:token"), { params: { token: requiredToken }, body: { name: "Guest Player" } });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.body.code, "google_sign_in_required");
+    const accountJoin = await restricted.call("POST", guestRoute(cfg, "/account/join/:token"), { uid: "ACCOUNT", params: { token: requiredToken } });
+    assert.equal(accountJoin.status, 200, JSON.stringify(accountJoin.body));
+    await restricted.persistence.shutdown();
+
+    const open = await boot(kind, createFakeFirestore());
+    open.connectUser("HOST");
+    const allowed = await open.call("POST", guestRoute(open.cfg, "/links"), { uid: "HOST", body: {} });
+    const allowedToken = allowed.body.link.token;
+    assert.equal(allowed.body.link.requireGoogle, false);
+    const allowedInfo = await open.call("GET", guestRoute(open.cfg, "/info/:token"), { params: { token: allowedToken } });
+    assert.equal(allowedInfo.body.requireGoogle, false);
+    const guestJoin = await open.call("POST", guestRoute(open.cfg, "/join/:token"), { params: { token: allowedToken }, body: { name: "Guest Player" } });
+    assert.equal(guestJoin.status, 200, JSON.stringify(guestJoin.body));
+    await open.persistence.shutdown();
+  });
+}

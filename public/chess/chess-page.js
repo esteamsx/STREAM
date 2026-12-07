@@ -480,6 +480,7 @@ function guestBox() {
       const friendly = h("span", { class: "cx-link-chip" + (l.friendly ? " friendly" : ""), text: ratingLabel(l.friendly) });
       const expiry = playing ? null : h("span", { class: "cx-link-expiry", "data-countdown-deadline": String(Date.now() + Math.max(0, l.expiresAt - serverNow())), text: "--:--:--" });
       const rows = [
+        h("div", { class: "cx-link-table-row", role: "row" }, [h("span", { class: "cx-link-table-label", role: "rowheader", text: "Access" }), h("span", { class: "cx-link-table-value", role: "cell", text: l.requireGoogle ? "Google sign-in required" : "Guests allowed" })]),
         h("div", { class: "cx-link-table-row", role: "row" }, [h("span", { class: "cx-link-table-label", role: "rowheader", text: "Status" }), h("span", { class: "cx-link-table-value", role: "cell" }, [status])]),
         h("div", { class: "cx-link-table-row", role: "row" }, [h("span", { class: "cx-link-table-label", role: "rowheader", text: "Match type" }), h("span", { class: "cx-link-table-value", role: "cell" }, [friendly])]),
       ];
@@ -515,6 +516,7 @@ async function loadLinks() {
 function openCreateSheet() {
   let mode = "quick";
   let friendly = false;
+  const requireGoogleInput = h("input", { type: "checkbox", id: "cxRequireGoogle" });
   const cards = h("div");
   const paint = () => { cards.textContent = ""; cards.appendChild(modeCards(() => mode, (v) => { mode = v; paint(); })); };
   paint();
@@ -523,20 +525,21 @@ function openCreateSheet() {
     h("p", { text: "Choose how this game is timed." }),
     h("div", { style: "margin-top:12px" }, [cards]),
     friendlyChoice(() => friendly, (v) => { friendly = v; }),
+    h("label", { class: "cx-google-access", for: "cxRequireGoogle" }, [requireGoogleInput, h("span", {}, [h("b", { text: "Require Google sign-in" }), h("small", { text: "When enabled, invitees must sign in with Google." })])]),
     h("div", { class: "row" }, [
       h("button", { type: "button", class: "cx-btn ghost", id: "cxCreateCancel", onclick: () => m.close() }, ["Cancel"]),
       h("button", { type: "button", class: "cx-btn", id: "cxCreateGo", onclick: async (e) => {
         const btn = e.currentTarget;
         busy(btn, true);
-        if (await createLink(mode, friendly)) m.close(); else busy(btn, false);
+        if (await createLink(mode, friendly, requireGoogleInput.checked)) m.close(); else busy(btn, false);
       } }, ["Create"]),
     ]),
   ]);
 }
 
-async function createLink(mode, friendly = false) {
+async function createLink(mode, friendly = false, requireGoogle = false) {
   try {
-    const d = await api("/api/chess/guest/links", { color: gopt.color, mode, friendly });
+    const d = await api("/api/chess/guest/links", { color: gopt.color, mode, friendly, requireGoogle });
     state.links = [d.link].concat(state.links || []);
     renderMenu();
     shareLink(guestLinkUrl(d.link.token), true);
@@ -2662,13 +2665,11 @@ function renderGuest() {
     hostLine,
     h("h2", { text: (host.name || host.username || "Someone") + " invited you to play chess" }),
     matchBadge(info.friendly === true),
-    h("p", { class: "cx-hint", style: "margin-top:8px", text: (info.mode === "standard" ? "10 minutes per player (20 minutes total)." : "30 seconds a move, up to 30 minutes total.") + " Choose how you want to join." }),
+    h("p", { class: "cx-hint", style: "margin-top:8px", text: info.requireGoogle ? "This invite requires Google sign-in." : (info.mode === "standard" ? "10 minutes per player (20 minutes total)." : "30 seconds a move, up to 30 minutes total.") + " Choose how you want to join." }),
   ];
   if (!state.guest.choice) {
-    kids.push(
-      h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]),
-      h("a", { class: "cx-google-link", id: "cxContinueGoogle", href: "/login?next=" + encodeURIComponent("/chess/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1") }, ["Continue with Google"]),
-    );
+    if (!info.requireGoogle) kids.push(h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]));
+    kids.push(h("a", { class: "cx-google-link", id: "cxContinueGoogle", href: "/login?next=" + encodeURIComponent("/chess/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1") }, ["Continue with Google"]));
   } else {
     kids.push(input, h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"]));
   }

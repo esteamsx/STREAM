@@ -56,7 +56,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     if (l.status === "ended") return l.endedAt && Date.now() - l.endedAt <= LINK_AFTER_END_MS && l.result ? "finished" : "expired";
     return l.status;
   };
-  const linkView = (l) => ({ token: l.token, status: linkStatus(l), color: l.color, mode: l.mode || "quick", friendly: l.friendly === true, expiresAt: l.expiresAt, createdAt: l.createdAt });
+  const linkView = (l) => ({ token: l.token, status: linkStatus(l), color: l.color, mode: l.mode || "quick", friendly: l.friendly === true, expiresAt: l.expiresAt, createdAt: l.createdAt, requireGoogle: l.requireGoogle === true });
   const linkByGame = (gameId) => { for (const l of links.values()) if (l.gameId === gameId) return l; return null; };
   hub.setOnGameOver((game) => {
     const l = linkByGame(game.id);
@@ -584,13 +584,14 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     const color = ["white", "black", "random"].includes(b.color) ? b.color : "random";
     const mode = b.mode === undefined || b.mode === null || b.mode === "" ? "quick" : b.mode;
     const friendly = b.friendly === true;
+    const requireGoogle = b.requireGoogle === true;
     if (mode !== "quick" && mode !== "standard") return res.status(400).json({ error: "Pick a valid game mode.", code: "bad_mode" });
     let open = 0;
     for (const l of links.values()) if (l.hostUid === req.uid && ["open", "playing"].includes(linkStatus(l))) open++;
     if (open >= MAX_OPEN_LINKS) return res.status(400).json({ error: "You already have " + MAX_OPEN_LINKS + " active multiplayer links. End one first." });
     const token = crypto.randomBytes(9).toString("base64url");
     const now = Date.now();
-    const link = { token, hostUid: req.uid, color, mode, friendly, createdAt: now, expiresAt: now + LINK_LIFETIME_MS, status: "open", guestUid: null, gameId: null, endedAt: null, result: null };
+    const link = { token, hostUid: req.uid, color, mode, friendly, requireGoogle, createdAt: now, expiresAt: now + LINK_LIFETIME_MS, status: "open", guestUid: null, gameId: null, endedAt: null, result: null };
     links.set(token, link);
     res.set("Cache-Control", "no-store").json({ link: linkView(link) });
   });
@@ -635,7 +636,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     const status = linkStatus(l);
     const me = readGuest(req);
     const you = !!((me && l.guestUid === me.uid) || (req.uid && l.guestUid === req.uid));
-    const out = { status, expiresAt: l.expiresAt, you, mode: l.mode || "quick", friendly: l.friendly === true };
+    const out = { status, expiresAt: l.expiresAt, you, mode: l.mode || "quick", friendly: l.friendly === true, requireGoogle: l.requireGoogle === true };
     if (status === "finished") out.result = l.result;
     if (status === "open" || (status === "playing" && you)) {
       try {
@@ -660,6 +661,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     const l = links.get(String(req.params.token || ""));
     if (!l) return res.status(404).json({ error: "This game session has ended.", code: "ended" });
     const status = linkStatus(l);
+    if (l.requireGoogle === true) return res.status(403).json({ error: "This invitation requires Google sign-in.", code: "google_sign_in_required" });
     const existing = readGuest(req);
     if (existing && l.guestUid === existing.uid && status === "playing") return res.json({ ok: true });
     if (status !== "open") return res.status(409).json({ error: status === "playing" ? "Someone is already playing on this link." : "This game session has ended.", code: status });

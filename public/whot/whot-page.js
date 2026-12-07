@@ -1346,7 +1346,7 @@ function tablePanel() {
 
 function guestLinkUrl(token) { return location.origin + "/whot/guest/" + token; }
 async function shareLink(url, fresh) {
-  const text = "Play Whot with me. No account needed.";
+  const text = "Play Whot with me.";
   if (navigator.share && !fresh) {
     try { await navigator.share({ title: "Whot", text, url }); return; }
     catch (e) { if (e && e.name === "AbortError") return; }
@@ -1356,10 +1356,11 @@ async function shareLink(url, fresh) {
 }
 function guestBox() {
   const box = h("div", { class: "cx-guestbox", id: "cxGuestBox" });
-  box.appendChild(h("div", { class: "cx-h", text: "Play with a guest" }));
+  box.appendChild(h("div", { class: "cx-h", text: "Create an invite link" }));
+  box.appendChild(h("label", { class: "cx-google-access", for: "cxRequireGoogle" }, [h("input", { type: "checkbox", id: "cxRequireGoogle" }), h("span", {}, [h("b", { text: "Require Google sign-in" }), h("small", { text: "When enabled, invitees must sign in with Google." })])]));
   box.appendChild(h("button", { type: "button", class: "cx-btn", id: "cxMakeLink", onclick: (e) => createLink(e.currentTarget) }, ["Create game link"]));
   box.appendChild(learnMore([
-    "Make a link for someone who does not have an account. They can play you straight away.",
+    "Guests can join without an account unless Google sign-in is required.",
     "A guest game is for two players. Pick a card within 30 seconds and keep playing until someone goes out.",
     "A link nobody plays on stops working after 24 hours, and it stops working when the game ends.",
   ]));
@@ -1372,11 +1373,11 @@ function guestBox() {
       const share = playing ? null : (() => { const b = h("button", { type: "button", class: "cx-vbtn sm on cx-link-share", "data-copy": l.token, "aria-label": "Share game link", onclick: () => shareLink(url, false) }); b.innerHTML = VI.share; return b; })();
       const status = h("span", { class: "cx-link-chip status" + (playing ? " is-playing" : " is-waiting"), text: playing ? "A guest is playing" : "Waiting for a guest" });
       const expiry = playing ? null : h("span", { class: "cx-link-expiry", "data-countdown-deadline": String(Date.now() + Math.max(0, l.expiresAt - serverNow())), text: "--:--:--" });
-      const rows = [h("div", { class: "cx-link-table-row", role: "row" }, [h("span", { class: "cx-link-table-label", role: "rowheader", text: "Status" }), h("span", { class: "cx-link-table-value", role: "cell" }, [status])])];
+      const rows = [h("div", { class: "cx-link-table-row", role: "row" }, [h("span", { class: "cx-link-table-label", role: "rowheader", text: "Access" }), h("span", { class: "cx-link-table-value", role: "cell", text: l.requireGoogle ? "Google sign-in required" : "Guests allowed" })]), h("div", { class: "cx-link-table-row", role: "row" }, [h("span", { class: "cx-link-table-label", role: "rowheader", text: "Status" }), h("span", { class: "cx-link-table-value", role: "cell" }, [status])])];
       if (expiry) rows.push(h("div", { class: "cx-link-table-row", role: "row" }, [h("span", { class: "cx-link-table-label", role: "rowheader", text: "Expire in" }), h("span", { class: "cx-link-table-value", role: "cell" }, [expiry])]));
       const details = h("div", { class: "cx-link-details" }, [h("div", { class: "cx-link-table", role: "table", "aria-label": "Guest link details" }, rows)]);
       list.appendChild(h("div", { class: "cx-linkrow", "data-link": l.token }, [
-        h("div", { class: "cx-link-main" }, [h("div", { class: "cx-link-title" }, [h("div", { class: "cx-link-title-main" }, [h("b", { text: "Guest game" }), end]), share]), details]),
+        h("div", { class: "cx-link-main" }, [h("div", { class: "cx-link-title" }, [h("div", { class: "cx-link-title-main" }, [h("b", { text: "Multiplayer game" }), end]), share]), details]),
       ]));
     }
     box.appendChild(list);
@@ -1394,7 +1395,7 @@ async function loadLinks() {
 async function createLink(btn) {
   busy(btn, true);
   try {
-    const d = await api("/api/whot/guest/links", {});
+    const d = await api("/api/whot/guest/links", { requireGoogle: $("cxRequireGoogle").checked });
     state.links = [d.link].concat(state.links || []);
     renderMenu();
     shareLink(guestLinkUrl(d.link.token), true);
@@ -1455,11 +1456,11 @@ function renderGuest() {
   const input = h("input", { class: "cx-field", id: "cxGuestName", type: "text", maxlength: "20", placeholder: "Your name", autocomplete: "off", value: keepName || "" });
   if (ACCOUNT_INVITE && state.guest.joiningAccount) { card([hostLine, h("h2", { text: "Joining as your account" }), h("p", { class: "cx-hint", text: "Connecting to your Whot account…" })]); return; }
   const choose = (choice) => { state.guest.choice = choice; renderGuest(); };
-  const kids = [hostLine, h("h2", { text: (host.name || host.username || "Someone") + " invited you to play Whot" }), h("p", { class: "cx-hint", style: "margin-top:8px", text: "Choose how you want to join." })];
-  if (!state.guest.choice) kids.push(
-    h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]),
-    h("a", { class: "cx-google-link", id: "cxContinueGoogle", href: "/login?next=" + encodeURIComponent("/whot/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1") }, ["Continue with Google"]),
-  );
+  const kids = [hostLine, h("h2", { text: (host.name || host.username || "Someone") + " invited you to play Whot" }), h("p", { class: "cx-hint", style: "margin-top:8px", text: info.requireGoogle ? "This invite requires Google sign-in." : "Choose how you want to join." })];
+  if (!state.guest.choice) {
+    if (!info.requireGoogle) kids.push(h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]));
+    kids.push(h("a", { class: "cx-google-link", id: "cxContinueGoogle", href: "/login?next=" + encodeURIComponent("/whot/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1") }, ["Continue with Google"]));
+  }
   else kids.push(input, h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"]));
   card(kids);
 }

@@ -57,6 +57,7 @@ function setup() {
       headers: {},
       status(code) { this.statusCode = code; return this; },
       set(name, value) { if (typeof name === "object") Object.assign(this.headers, name); else this.headers[name] = value; return this; },
+      cookie() { return this; },
       json(body) { this.body = body; return this; },
       end() { return this; },
     };
@@ -84,4 +85,27 @@ test("Ludo authenticated invitation joins the account with the link's chosen col
   const info = await request("GET", "/api/ludo/guest/info/" + token, { uid: "ACCOUNT" });
   assert.equal(info.body.status, "playing");
   assert.equal(info.body.you, true);
+});
+
+test("Ludo Google-required links reject guest joins while default links still allow them", async () => {
+  const { request } = setup();
+  const required = await request("POST", "/api/ludo/guest/links", { uid: "HOST", body: { requireGoogle: true } });
+  const requiredToken = required.body.link.token;
+  assert.equal(required.body.link.requireGoogle, true);
+  const restrictedInfo = await request("GET", "/api/ludo/guest/info/" + requiredToken);
+  assert.equal(restrictedInfo.body.requireGoogle, true);
+  const denied = await request("POST", "/api/ludo/guest/join/" + requiredToken, { body: { name: "Guest Player" } });
+  assert.equal(denied.statusCode, 403);
+  assert.equal(denied.body.code, "google_sign_in_required");
+  const account = await request("POST", "/api/ludo/guest/account/join/" + requiredToken, { uid: "ACCOUNT" });
+  assert.equal(account.statusCode, 200, JSON.stringify(account.body));
+
+  const openSetup = setup();
+  const open = await openSetup.request("POST", "/api/ludo/guest/links", { uid: "HOST", body: {} });
+  const openToken = open.body.link.token;
+  assert.equal(open.body.link.requireGoogle, false);
+  const openInfo = await openSetup.request("GET", "/api/ludo/guest/info/" + openToken);
+  assert.equal(openInfo.body.requireGoogle, false);
+  const guest = await openSetup.request("POST", "/api/ludo/guest/join/" + openToken, { body: { name: "Guest Player" } });
+  assert.equal(guest.statusCode, 200, JSON.stringify(guest.body));
 });

@@ -160,6 +160,11 @@
 .cx-av img.bot{padding:5px;background:linear-gradient(135deg,var(--accent),var(--accent2))}
 .cx-sub{font-size:.72rem;color:var(--muted)}
 .cx-guestbox{margin-top:16px;padding-top:4px;border-top:1px solid var(--border)}
+.cx-google-access{display:flex;align-items:flex-start;gap:10px;margin:10px 0 12px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--cx-glass);cursor:pointer;text-align:left}
+.cx-google-access input{margin:3px 0 0;accent-color:var(--accent);flex:0 0 auto}
+.cx-google-access span{display:grid;gap:2px}
+.cx-google-access b{font-size:.82rem}
+.cx-google-access small{color:var(--muted);font-size:.72rem;line-height:1.35}
 .cx-hint{font-size:.76rem;color:var(--muted);line-height:1.5;margin-bottom:10px}
 .cx-link-list{max-height:421px;overflow-y:auto;overscroll-behavior:contain;padding:0 5px 4px 0;scrollbar-gutter:stable}
 .cx-linkrow{position:relative;display:block;box-sizing:border-box;min-height:132px;padding:10px 12px;border-radius:14px;background:var(--cx-glass);border:1px solid var(--border);margin-top:7px}

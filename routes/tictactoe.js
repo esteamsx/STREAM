@@ -35,7 +35,7 @@ export function registerTttRoutes(router, { requireAuth, requireSiteOrigin, Simp
     if (l.status === "ended") return l.endedAt && Date.now() - l.endedAt <= LINK_AFTER_END_MS && l.result ? "finished" : "expired";
     return l.status;
   };
-  const linkView = (l) => ({ token: l.token, status: linkStatus(l), expiresAt: l.expiresAt, createdAt: l.createdAt });
+  const linkView = (l) => ({ token: l.token, status: linkStatus(l), expiresAt: l.expiresAt, createdAt: l.createdAt, requireGoogle: l.requireGoogle === true });
   const linkByGame = (gameId) => { for (const l of links.values()) if (l.gameId === gameId) return l; return null; };
   hub.setOnGameOver((game) => {
     const l = linkByGame(game.id);
@@ -128,8 +128,9 @@ export function registerTttRoutes(router, { requireAuth, requireSiteOrigin, Simp
     for (const l of links.values()) if (l.hostUid === req.uid && ["open", "playing"].includes(linkStatus(l))) open++;
     if (open >= MAX_OPEN_LINKS) return res.status(400).json({ error: "You already have " + MAX_OPEN_LINKS + " active guest links. Cancel one first." });
     const token = crypto.randomBytes(9).toString("base64url");
+    const requireGoogle = (req.body || {}).requireGoogle === true;
     const now = Date.now();
-    const link = { token, hostUid: req.uid, createdAt: now, expiresAt: now + LINK_LIFETIME_MS, status: "open", guestUid: null, gameId: null, endedAt: null, result: null };
+    const link = { token, hostUid: req.uid, requireGoogle, createdAt: now, expiresAt: now + LINK_LIFETIME_MS, status: "open", guestUid: null, gameId: null, endedAt: null, result: null };
     links.set(token, link);
     res.set("Cache-Control", "no-store").json({ link: linkView(link) });
   });
@@ -182,7 +183,7 @@ export function registerTttRoutes(router, { requireAuth, requireSiteOrigin, Simp
     const status = linkStatus(l);
     const guest = readGuest(req, l.token);
     const you = !!((guest && l.guestUid === guest.uid) || (req.uid && l.guestUid === req.uid));
-    const out = { status, expiresAt: l.expiresAt, you };
+    const out = { status, expiresAt: l.expiresAt, you, requireGoogle: l.requireGoogle === true };
     if (guest && you) out.youName = guest.name;
     if (status === "finished") out.result = l.result;
     if (status === "open" || (status === "playing" && you)) {
@@ -212,6 +213,7 @@ export function registerTttRoutes(router, { requireAuth, requireSiteOrigin, Simp
     const l = links.get(String(req.params.token || ""));
     if (!l) return res.status(404).json({ error: "This game session has ended.", code: "ended" });
     const status = linkStatus(l);
+    if (l.requireGoogle === true) return res.status(403).json({ error: "This invitation requires Google sign-in.", code: "google_sign_in_required" });
     const existing = readGuest(req, l.token);
     if (existing && l.guestUid === existing.uid && status === "playing") return res.json({ ok: true });
     if (status !== "open") return res.status(409).json({ error: status === "playing" ? "Someone is already playing on this link." : "This game session has ended.", code: status });
