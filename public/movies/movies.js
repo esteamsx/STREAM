@@ -59,9 +59,14 @@
     try { for (var i = 0; i < localStorage.length; i++) { var key = localStorage.key(i); if (key && key.indexOf("firebase:authUser:") === 0) { var auth = JSON.parse(localStorage.getItem(key) || "{}"); if (auth.uid) { uid = String(auth.uid); break; } } } } catch (e) { /* isolated guest history */ }
     return "moviebox-search-history:v1:" + encodeURIComponent(uid);
   }
-  var historyKey = searchHistoryKey();
-  function readSearchHistory() { try { var items = JSON.parse(localStorage.getItem(historyKey) || "[]"); return Array.isArray(items) ? items.filter(function (x) { return typeof x === "string" && x.trim(); }).slice(0, 20) : []; } catch (e) { return []; } }
-  function saveSearchHistory(items) { try { localStorage.setItem(historyKey, JSON.stringify(items.slice(0, 20))); } catch (e) { /* storage unavailable */ } }
+  function readSearchHistory() { try { var items = JSON.parse(localStorage.getItem(searchHistoryKey()) || "[]"); return Array.isArray(items) ? items.filter(function (x) { return typeof x === "string" && x.trim(); }).slice(0, 20) : []; } catch (e) { return []; } }
+  function saveSearchHistory(items) { try { localStorage.setItem(searchHistoryKey(), JSON.stringify(items.slice(0, 20))); } catch (e) { /* storage unavailable */ } }
+  function rememberSearch(query) {
+    var q = String(query || "").trim();
+    if (!q) return;
+    var previous = readSearchHistory().filter(function (item) { return item.toLowerCase() !== q.toLowerCase(); });
+    previous.unshift(q); saveSearchHistory(previous.slice(0, 20));
+  }
   function renderSearchHistory() {
     var items = readSearchHistory(); els.suggest.textContent = "";
     if (!items.length) { closeSuggest(); return; }
@@ -853,8 +858,7 @@
   function runSearch() {
     var q = els.input.value.trim();
     if (!q) return;
-    var previous = readSearchHistory().filter(function (item) { return item.toLowerCase() !== q.toLowerCase(); });
-    previous.unshift(q); saveSearchHistory(previous.slice(0, 20));
+    rememberSearch(q);
     closeSuggest();
     els.input.blur();
     els.nav.classList.remove("searching");
@@ -881,7 +885,11 @@
         var suggestions = d.suggestions || [];
         if (!suggestions.length) { showSearchFallback(q); return; }
         suggestions.forEach(function (s) {
-          els.suggest.appendChild(el("button", { type: "button", role: "option", text: s.title, onclick: function () { closeSuggest(); els.input.blur(); els.nav.classList.remove("searching"); go(detailUrl(s.slug)); } }));
+          var option = el("button", { type: "button", role: "option", text: s.title, onclick: function () {
+            rememberSearch(q);
+            closeSuggest(); els.input.blur(); els.nav.classList.remove("searching"); go(detailUrl(s.slug));
+          } });
+          els.suggest.appendChild(option);
         });
         els.suggest.classList.add("open");
       }, function () {

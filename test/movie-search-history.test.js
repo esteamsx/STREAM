@@ -8,8 +8,17 @@ const css = fs.readFileSync(new URL("../public/movies/movies.css", import.meta.u
 test("Moviebox recent searches are persisted per Firebase account and capped at twenty", () => {
   assert.match(js, /firebase:authUser:/);
   assert.match(js, /moviebox-search-history:v1:/);
+  assert.match(js, /localStorage\.getItem\(searchHistoryKey\(\)/);
+  assert.match(js, /localStorage\.setItem\(searchHistoryKey\(\)/);
+  assert.doesNotMatch(js, /var historyKey = searchHistoryKey\(\)/);
   assert.match(js, /items\.slice\(0, 20\)/);
   assert.match(js, /previous\.slice\(0, 20\)/);
+});
+
+test("submitted searches and autocomplete selections both save the typed query", () => {
+  assert.match(js, /function rememberSearch\(query\)/);
+  assert.match(js, /if \(!q\) return;\s*rememberSearch\(q\);\s*closeSuggest\(\);/);
+  assert.match(js, /onclick: function \(\) \{\s*rememberSearch\(q\);\s*closeSuggest\(\);/);
 });
 
 test("search dropdown renders selectable, individually removable recent items", () => {
