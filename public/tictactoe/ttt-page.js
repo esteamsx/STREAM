@@ -733,7 +733,16 @@ function guestLinkBox() {
   const box = h("div", { class: "cx-guestbox", id: "cxGuestBox" });
   box.appendChild(h("div", { class: "cx-h", text: "Create an invite link" }));
   box.appendChild(h("p", { class: "cx-sub", style: "margin:10px 0", text: "Invite a player. Guests are allowed unless Google sign-in is required." }));
-  box.appendChild(h("label", { class: "cx-google-access", for: "cxRequireGoogle" }, [h("input", { type: "checkbox", id: "cxRequireGoogle" }), h("span", {}, [h("b", { text: "Require Google sign-in" }), h("small", { text: "When enabled, invitees must sign in with Google." })])]));
+  box.appendChild(h("div", { class: "cx-google-access" }, [
+    h("label", { class: "cx-google-toggle", for: "cxRequireGoogle" }, [
+      h("input", { type: "checkbox", id: "cxRequireGoogle" }),
+      h("span", {}, [h("b", { text: "Require Google sign-in" })]),
+    ]),
+    h("details", { class: "cx-google-help" }, [
+      h("summary", { title: "About Google sign-in", "aria-label": "About Google sign-in" }, [h("span", { text: "?" })]),
+      h("div", { class: "cx-google-popover" }, [h("p", { text: "When enabled, invitees must sign in with Google." })]),
+    ]),
+  ]));
   box.appendChild(h("button", { type: "button", class: "cx-btn", id: "cxMakeLink", onclick: (e) => createGuestLink(e.currentTarget) }, ["Create game link"]));
   box.appendChild(learnMore([
     "The link can only be used once. Guests can join without an account unless Google sign-in is required.",

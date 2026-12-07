@@ -9,7 +9,7 @@ const RECENT_KEEP = 12;
 const GAME_KEYS = ["chess", "whot", "snakes", "ttt", "ludo"];
 
 const ABORT_REASONS = {
-  chess: { reasons: ["abandoned", "abandoned_both", "resign", "move_timeout", "timeout"], minLength: 6 },
+  chess: { reasons: ["abandoned", "abandoned_both", "resign"], minLength: 6 },
   whot: { reasons: ["left", "timeout", "resign", "abandoned"], minLength: 6 },
   snakes: { reasons: ["left", "timeout", "resign", "abandoned"], minLength: 6 },
   ttt: { reasons: ["left", "timeout", "resign", "abandoned"], minLength: 3 },

@@ -193,11 +193,18 @@ test("legacy all-win records exclusively against guests are recovered once", asy
   assert.equal((await stats.getStats("HOST", "chess")).rating, 5.8);
 });
 
-test("games abandoned almost at once are not counted, but real short wins are", async () => {
+test("short resigns and abandons are filtered, but completed timeout wins count", async () => {
   const { stats } = make();
   assert.equal((await stats.recordResult(duel("g1", "A", "B", "win", { reason: "resign", length: 2 }))).skipped, "aborted");
   assert.equal((await stats.recordResult(duel("g2", "A", "B", "win", { reason: "checkmate", length: 4 }))).counted, true);
+  const timeoutWin = await stats.recordResult(duel("g3", "C", "D", "win", { reason: "move_timeout", length: 1 }));
+  assert.equal(timeoutWin.counted, true);
+  assert.equal(timeoutWin.rated, true);
   assert.equal((await stats.getStats("A", "chess")).played, 1);
+  assert.equal((await stats.getStats("C", "chess")).wins, 1);
+  assert.equal(classifyEnding("chess", "move_timeout", 1), "counted");
+  assert.equal(classifyEnding("chess", "timeout", 1), "counted");
+  assert.equal(classifyEnding("chess", "abandoned", 1), "aborted");
   assert.equal(classifyEnding("ttt", "resign", 2), "aborted");
   assert.equal(classifyEnding("ttt", "resign", 5), "counted");
 });

@@ -525,7 +525,13 @@ function openCreateSheet() {
     h("p", { text: "Choose how this game is timed." }),
     h("div", { style: "margin-top:12px" }, [cards]),
     friendlyChoice(() => friendly, (v) => { friendly = v; }),
-    h("label", { class: "cx-google-access", for: "cxRequireGoogle" }, [requireGoogleInput, h("span", {}, [h("b", { text: "Require Google sign-in" }), h("small", { text: "When enabled, invitees must sign in with Google." })])]),
+    h("div", { class: "cx-google-access" }, [
+      h("label", { class: "cx-google-toggle", for: "cxRequireGoogle" }, [requireGoogleInput, h("span", {}, [h("b", { text: "Require Google sign-in" })])]),
+      h("details", { class: "cx-google-help" }, [
+        h("summary", { title: "About Google sign-in", "aria-label": "About Google sign-in" }, [h("span", { text: "?" })]),
+        h("div", { class: "cx-google-popover" }, [h("p", { text: "When enabled, invitees must sign in with Google." })]),
+      ]),
+    ]),
     h("div", { class: "row" }, [
       h("button", { type: "button", class: "cx-btn ghost", id: "cxCreateCancel", onclick: () => m.close() }, ["Cancel"]),
       h("button", { type: "button", class: "cx-btn", id: "cxCreateGo", onclick: async (e) => {
