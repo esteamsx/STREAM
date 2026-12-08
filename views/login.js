@@ -1094,6 +1094,9 @@ if (${JSON.stringify(!!cfg.googleClientId)}) {
       callback: window.handleGoogleCredential,
     });
     window.google.accounts.id.renderButton(document.getElementById('gsiWrap'), { type: 'icon', shape: 'square', theme: 'filled_black', size: 'large' });
+    if (new URLSearchParams(window.location.search).get('game') === '1') {
+      window.google.accounts.id.prompt();
+    }
   });
 }
 

@@ -609,7 +609,7 @@ async function backFromGame() {
     return;
   }
   const online = g.mode === "online";
-  const confirmed = await confirmModal(online ? "Leave this open game?" : "Leave this game?", online ? "Leaving now will forfeit this Whot match and return you to Whot settings." : "Leaving now will close your game and return you to Whot settings.", online ? "Forfeit and leave" : "Leave game", "Keep playing", true);
+  const confirmed = await confirmModal(online ? "Leave this open game?" : "Leave this game?", online ? "Leaving now will forfeit this Whot match and return you to Whot settings." : "Leaving now will close your game and return you to Whot settings.", online ? "Forfeit" : "Leave game", "Keep playing", true);
   if (!confirmed || state.game !== g) return;
   if (g.over) { leaveGame(); if (GUEST_TOKEN) location.assign("/whot"); return; }
   if (online) {
@@ -1468,7 +1468,7 @@ function renderGuest() {
   const kids = [hostLine, h("h2", { text: (host.name || host.username || "Someone") + " invited you to play Whot" }), h("p", { class: "cx-hint", style: "margin-top:8px", text: info.requireGoogle ? "This invite requires Google sign-in." : "Choose how you want to join." })];
   if (!state.guest.choice) {
     if (!info.requireGoogle) kids.push(h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]));
-    kids.push(h("a", { class: "cx-google-link", id: "cxContinueGoogle", href: "/login?next=" + encodeURIComponent("/whot/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1") }, ["Continue with Google"]));
+    kids.push(h("a", { class: "cx-google-link", id: "cxContinueGoogle", href: "/login?next=" + encodeURIComponent("/whot/guest/" + encodeURIComponent(GUEST_TOKEN) + "?account=1") + "&game=1" }, ["Continue with Google"]));
   }
   else kids.push(input, h("button", { type: "button", class: "cx-btn", id: "cxGuestJoin", onclick: (e) => joinGuest(e.currentTarget, input) }, ["Join game"]));
   card(kids);
