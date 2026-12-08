@@ -34,6 +34,26 @@ test("rated results store trend percentages independently for other games", asyn
   assert.ok(fake.raw("playerStats", "B").games.ludo.ratingChangePercent < 0);
 });
 
+test("rating-change percentages accumulate across all five games", async () => {
+  const { stats, fake } = make();
+  for (const kind of ["chess", "ludo", "snakes", "ttt", "whot"]) {
+    const base = { played: 10, wins: 6, losses: 4, draws: 0, rating: 5.4, ratedGames: 10, pairs: {}, recent: [] };
+    await fake.db.collection("playerStats").doc("A").set({ games: { [kind]: { ...base, ratingChangePercent: 8 } } });
+    await fake.db.collection("playerStats").doc("B").set({ games: { [kind]: { ...base, ratingChangePercent: -4 } } });
+    const gameId = `cumulative-${kind}`;
+    const result = kind === "chess"
+      ? duel(gameId, "A", "B", "win")
+      : outcomesFromSeats(kind, { id: gameId, seq: 24, result: { winner: 0 }, players: [{ uid: "A", seat: 0 }, { uid: "B", seat: 1 }] });
+
+    assert.equal((await stats.recordResult(result)).rated, true, `${kind} match is rated`);
+    for (const [uid, startingChange] of [["A", 8], ["B", -4]]) {
+      const game = fake.raw("playerStats", uid).games[kind];
+      const matchChangePercent = ((game.rating - base.rating) / base.rating) * 100;
+      assert.ok(Math.abs(game.ratingChangePercent - (startingChange + matchChangePercent)) < 1e-10, `${kind} preserves and adds the match change for ${uid}`);
+    }
+  }
+});
+
 test("friendly Chess results are not counted in competitive stats or ratings", async () => {
   const { stats } = make();
   await stats.recordResult(duel("rated-before-friendly", "A", "B", "win"));

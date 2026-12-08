@@ -54,8 +54,8 @@ test("only accepted Chess stat transactions feed all-time and weekly ranking met
   assert.equal(rating.entries[0].username, "alpha");
   assert.equal(rating.entries[0].name, "Alpha Player");
   assert.equal(rating.entries[0].losses, 1);
-  assert.ok(rating.entries[0].ratingChangePercent < 0);
-  assert.ok(fake.raw("playerStats", "account-b").games.chess.ratingChangePercent > 0);
+  assert.ok(rating.entries[0].ratingChangePercent > 0, "the cumulative change retains the two wins and the later loss");
+  assert.ok(fake.raw("playerStats", "account-b").games.chess.ratingChangePercent < 0, "the opponent's cumulative change retains both losses and the win");
   const streak = await readChessLeaderboard(fake.db, { period: "all-time", metric: "streak", limit: 100, now });
   assert.equal(streak.limit, 100);
   assert.equal(streak.entries[0].longestStreak, 2);
