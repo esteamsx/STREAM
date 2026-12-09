@@ -5,6 +5,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const ALL_TIME_COLLECTION = "chessLeaderboard";
 const RATED_COLLECTION = "chessLeaderboardRated";
 const PLAYER_STATS_COLLECTION = "playerStats";
+const MIN_CHESS_LEADERBOARD_RATING = 4.5;
 
 export function chessWatWeekKey(timestamp) {
   const local = new Date(Number(timestamp) + WAT_OFFSET_MS);
@@ -111,7 +112,7 @@ export async function readChessLeaderboard(db, { period = "all-time", metric, li
     const ranked = snapshot.docs
       .filter((doc) => !String(doc.id).startsWith("guest_"))
       .map(chessRatingEntry)
-      .filter((entry) => entry.ratedGames > 0 && entry.rating > RATING_START)
+      .filter((entry) => entry.ratedGames > 0 && entry.rating > MIN_CHESS_LEADERBOARD_RATING)
       .sort((a, b) => b.rating - a.rating || b.wins - a.wins || a.id.localeCompare(b.id))
       .slice(0, pageSize);
     const entries = await Promise.all(ranked.map(async (entry, index) => {

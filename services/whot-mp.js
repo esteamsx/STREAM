@@ -143,8 +143,21 @@ export function createWhotHub({ chess, now = () => Date.now(), randomHex = (n) =
     for (const p of game.players) emit(p.uid, "whot_room_update", { gameId: game.id, ...st, isHost: game.room.host === p.uid });
     for (const uid of game.spectators.keys()) emit(uid, "whot_room_update", { gameId: game.id, count: st.count, max: st.max, open: st.open, spectator: true });
   }
+  function captureReplayFrame(game, ev) {
+    if (!Array.isArray(game.replayFrames)) game.replayFrames = [];
+    const eventBySeat = {}, stateBySeat = {};
+    for (const player of game.players) {
+      eventBySeat[player.seat] = eventFor(ev, player.seat);
+      const view = viewOf(game.state, player.seat);
+      delete view.reveal;
+      stateBySeat[player.seat] = view;
+    }
+    const frame = JSON.parse(JSON.stringify({ index: game.replayFrames.length, eventBySeat, stateBySeat }));
+    game.replayFrames.push(frame);
+  }
   function broadcast(game, ev) {
     game.seq += 1;
+    captureReplayFrame(game, ev);
     toAll(game, "whot_state", (uid) => {
       const p = playerOf(game, uid);
       return { gameId: game.id, event: eventFor(ev, p ? p.seat : null), ...viewFor(game, uid) };
@@ -198,11 +211,12 @@ export function createWhotHub({ chess, now = () => Date.now(), randomHex = (n) =
     const game = {
       id, status: "active", seq: 0, createdAt: now(), endedAt: null, result: null, profiles,
       players: entries.map((e) => ({ uid: e.uid, seat: e.seat, key: randomHex(12), timeouts: 0, offlineSince: null, out: false })),
-      state: newState(entries.map((e) => e.seat), rng), deadline: 0,
+      state: newState(entries.map((e) => e.seat), rng), deadline: 0, replayFrames: [],
       room: { code: newRoomCode(), host: hostUid || entries[0].uid, open: false, pin: null, max: 5 },
       spectators: new Map(), offSpec: new Map(),
     };
     setDeadline(game);
+    captureReplayFrame(game, null);
     games.set(id, game);
     rooms.set(game.room.code, id);
     for (const e of entries) byUid.set(e.uid, id);

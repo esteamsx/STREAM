@@ -1,0 +1,128 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createGameReplayHistory } from "../services/game-replay-history.js";
+
+function memoryFirestore() {
+  const data = new Map();
+  const key = (collection, id) => `${collection}/${id}`;
+  function snapshot(path) {
+    const value = data.get(path);
+    return { id: path.split("/").at(-1), exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
+  }
+  function docRef(path) {
+    return {
+      id: path.split("/").at(-1),
+      async get() { return snapshot(path); },
+      async set(value, options = {}) {
+        data.set(path, options.merge ? { ...(data.get(path) || {}), ...structuredClone(value) } : structuredClone(value));
+      },
+      collection(name) { return collectionRef(`${path}/${name}`); },
+    };
+  }
+  function collectionRef(path) {
+    return {
+      doc(id) { return docRef(`${path}/${id}`); },
+      where(field, op, expected) { return query(path, [[field, op, expected]]); },
+      orderBy(field, direction) { return query(path, [], [[field, direction]]); },
+      limit(max) { return query(path, [], [], max); },
+    };
+  }
+  function query(path, filters = [], orders = [], max = Infinity) {
+    const q = {
+      where(field, op, expected) { return query(path, [...filters, [field, op, expected]], orders, max); },
+      orderBy(field, direction = "asc") { return query(path, filters, [...orders, [field, direction]], max); },
+      limit(nextMax) { return query(path, filters, orders, nextMax); },
+      async get() {
+        const prefix = `${path}/`;
+        const docs = [...data.entries()]
+          .filter(([docPath]) => docPath.startsWith(prefix) && !docPath.slice(prefix.length).includes("/"))
+          .map(([docPath]) => snapshot(docPath))
+          .filter((doc) => filters.every(([field, op, expected]) => {
+            const value = doc.data()?.[field];
+            if (op === "==") return value === expected;
+            if (op === "array-contains") return Array.isArray(value) && value.includes(expected);
+            return false;
+          }))
+          .sort((a, b) => {
+            for (const [field, direction] of orders) {
+              const av = a.data()?.[field] ?? 0;
+              const bv = b.data()?.[field] ?? 0;
+              if (av !== bv) return (av < bv ? -1 : 1) * (direction === "desc" ? -1 : 1);
+            }
+            return a.id.localeCompare(b.id);
+          }).slice(0, max);
+        return { docs, size: docs.length, empty: docs.length === 0 };
+      },
+    };
+    return q;
+  }
+  return { collection: collectionRef, raw: (path) => data.get(path) };
+}
+
+test("archives participant history once and refuses replay access by nonparticipants", async () => {
+  const db = memoryFirestore();
+  const history = createGameReplayHistory({ db, now: () => 2000 });
+  const game = {
+    id: "ttt-1", status: "over", createdAt: 1000, endedAt: 1900, result: { winner: 0 },
+    players: [{ uid: "alice", seat: 0 }, { uid: "bob", seat: 1 }],
+    replayFrames: [
+      { index: 0, event: { type: "initial" }, state: { board: Array(9).fill(null) } },
+      { index: 1, event: { type: "move", seat: 0, cell: 4 }, state: { board: [null, null, null, null, 0, null, null, null, null] } },
+    ],
+  };
+  assert.equal((await history.archive("ttt", game)).saved, true);
+  game.result = { winner: 1 };
+  game.replayFrames = [];
+  assert.equal((await history.archive("ttt", game)).saved, true);
+  const list = await history.list("alice", "ttt");
+  assert.equal(list.length, 1);
+  assert.deepEqual(list[0].result, { winner: 0 });
+  const replay = await history.get("alice", "ttt", "ttt-1");
+  assert.equal(replay.frames.length, 2);
+  assert.equal(replay.game.result.winner, 0);
+  assert.equal(await history.get("mallory", "ttt", "ttt-1"), null);
+  assert.deepEqual(await history.list("guest_123", "ttt"), []);
+});
+
+test("stores Whot frames per seat without exposing another player's cards or reveal data", async () => {
+  const history = createGameReplayHistory({ db: memoryFirestore(), now: () => 3000 });
+  const game = {
+    id: "whot-1", status: "over", createdAt: 1000, endedAt: 2900,
+    players: [{ uid: "alice", seat: 0 }, { uid: "bob", seat: 1 }],
+    replayFrames: [{
+      index: 0,
+      eventBySeat: { 0: { type: "initial", seat: 0 }, 1: { type: "initial", seat: 1 } },
+      stateBySeat: {
+        0: { seats: [0, 1], hand: [11], reveal: { 1: [22] } },
+        1: { seats: [0, 1], hand: [22], reveal: { 0: [11] } },
+      },
+    }],
+  };
+  await history.archive("whot", game);
+  const alice = await history.get("alice", "whot", "whot-1");
+  const bob = await history.get("bob", "whot", "whot-1");
+  assert.deepEqual(alice.frames[0].state.hand, [11]);
+  assert.equal("reveal" in alice.frames[0].state, false);
+  assert.equal(JSON.stringify(alice.frames).includes("22"), false);
+  assert.deepEqual(bob.frames[0].state.hand, [22]);
+  assert.equal(JSON.stringify(bob.frames).includes("11"), false);
+});
+
+test("serves surviving legacy Chess records and reconstructs FENs from UCI moves", async () => {
+  const db = memoryFirestore();
+  await db.collection("chessFairPlayGames").doc("legacy-1").set({
+    gameId: "legacy-1", playerUids: ["alice", "bob"],
+    players: { alice: { color: "w" }, bob: { color: "b" } },
+    result: { winner: "w" }, createdAt: 1000, endedAt: 1500,
+    moves: [{ san: "Nf3", uci: "g1f3", color: "w" }, { san: "Nf6", uci: "g8f6", color: "b" }],
+  });
+  const history = createGameReplayHistory({ db });
+  const list = await history.list("alice", "chess");
+  assert.equal(list.length, 1);
+  assert.equal(list[0].legacy, true);
+  const replay = await history.get("alice", "chess", "legacy-1");
+  assert.equal(replay.frames.length, 3);
+  assert.match(replay.frames[1].state.fen, /N/);
+  assert.match(replay.frames[2].state.fen, /n/);
+  assert.equal(await history.get("mallory", "chess", "legacy-1"), null);
+});

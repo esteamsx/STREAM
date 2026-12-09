@@ -35,6 +35,13 @@ export function attachMultiplayerExtras({
     });
   }
 
+  if (mpRuntime.gameReplayHistory && typeof hub.addGameOverListener === "function") {
+    hub.addGameOverListener((game) => {
+      mpRuntime.gameReplayHistory.archive(statsKey, game)
+        .catch((e) => console.error("[" + kind + "] replay archive", e && e.message));
+    });
+  }
+
   if (playerStats) {
     hub.addGameOverListener((game) => {
       const result = outcomesOf(game);
@@ -80,6 +87,35 @@ export function attachMultiplayerExtras({
 
   router.get("/api/" + kind + "/profile/:uid", requireAuth, readLimiter, (req, res) => sendCard(res, req.uid, false, req.params.uid));
   router.get("/api/" + kind + "/guest/profile/:uid", guestLimiter, requireGuest, (req, res) => sendCard(res, req.guest.uid, true, req.params.uid));
+
+  router.get("/api/" + kind + "/history", requireAuth, readLimiter, async (req, res) => {
+    const history = mpRuntime.gameReplayHistory;
+    if (!history) return res.status(503).set("Cache-Control", "no-store").json({ error: "Game history is temporarily unavailable." });
+    try {
+      const requested = Math.max(1, Math.min(50, Number.parseInt(req.query.limit, 10) || 30));
+      const result = await history.list(req.uid, statsKey, requested);
+      const games = Array.isArray(result) ? result : (Array.isArray(result?.games) ? result.games : []);
+      return res.set("Cache-Control", "no-store").json({ games });
+    } catch (e) {
+      console.error("[" + kind + "] replay history", e && e.message);
+      return res.status(500).set("Cache-Control", "no-store").json({ error: "Could not load saved games." });
+    }
+  });
+
+  router.get("/api/" + kind + "/history/:gameId", requireAuth, readLimiter, async (req, res) => {
+    const history = mpRuntime.gameReplayHistory;
+    const gameId = String(req.params.gameId || "");
+    if (!history) return res.status(503).set("Cache-Control", "no-store").json({ error: "Game history is temporarily unavailable." });
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(gameId)) return res.status(400).set("Cache-Control", "no-store").json({ error: "Invalid game ID." });
+    try {
+      const replay = await history.get(req.uid, statsKey, gameId);
+      if (!replay) return res.status(404).set("Cache-Control", "no-store").json({ error: "Saved game not found." });
+      return res.set("Cache-Control", "no-store").json(replay);
+    } catch (e) {
+      console.error("[" + kind + "] replay detail", e && e.message);
+      return res.status(500).set("Cache-Control", "no-store").json({ error: "Could not load this replay." });
+    }
+  });
 
   router.post("/api/" + kind + "/guest/claim", requireAuth, requireSiteOrigin, claimLimiter, requireGuest, async (req, res) => {
     const guest = req.guest;

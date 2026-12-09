@@ -63,6 +63,10 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     if (l) { l.status = "ended"; l.endedAt = Date.now(); l.result = { winner: game.result ? game.result.winner : null, reason: game.result ? game.result.reason : null }; }
   });
   if (typeof hub.addGameOverListener === "function") hub.addGameOverListener((game) => {
+    if (mpRuntime.gameReplayHistory) mpRuntime.gameReplayHistory.archive("chess", game)
+      .catch((e) => console.error("[chess] replay archive", e && e.message));
+  });
+  if (typeof hub.addGameOverListener === "function") hub.addGameOverListener((game) => {
     analyzeAndSaveChessGame(game).catch((e) => console.error("[chess-fairplay] post-game analysis failed:", e && e.message));
   });
   if (chessAnalysis && typeof hub.addGameOverListener === "function") {
@@ -102,6 +106,34 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
       res.status(500).json({ error: "Something went wrong. Please try again." });
     }
   };
+
+  router.get("/api/chess/history", requireAuth, readLimiter, async (req, res) => {
+    const history = mpRuntime.gameReplayHistory;
+    if (!history) return res.status(503).set("Cache-Control", "no-store").json({ error: "Game history is temporarily unavailable." });
+    try {
+      const limit = Math.max(1, Math.min(50, Number.parseInt(req.query.limit, 10) || 30));
+      const result = await history.list(req.uid, "chess", limit);
+      const games = Array.isArray(result) ? result : (Array.isArray(result?.games) ? result.games : []);
+      return res.set("Cache-Control", "no-store").json({ games });
+    } catch (e) {
+      console.error("[chess] replay history", e && e.message);
+      return res.status(500).set("Cache-Control", "no-store").json({ error: "Could not load saved games." });
+    }
+  });
+  router.get("/api/chess/history/:gameId", requireAuth, readLimiter, async (req, res) => {
+    const history = mpRuntime.gameReplayHistory;
+    const gameId = String(req.params.gameId || "");
+    if (!history) return res.status(503).set("Cache-Control", "no-store").json({ error: "Game history is temporarily unavailable." });
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(gameId)) return res.status(400).set("Cache-Control", "no-store").json({ error: "Invalid game ID." });
+    try {
+      const replay = await history.get(req.uid, "chess", gameId);
+      if (!replay) return res.status(404).set("Cache-Control", "no-store").json({ error: "Saved game not found." });
+      return res.set("Cache-Control", "no-store").json(replay);
+    } catch (e) {
+      console.error("[chess] replay detail", e && e.message);
+      return res.status(500).set("Cache-Control", "no-store").json({ error: "Could not load this replay." });
+    }
+  });
 
   function openStream(req, res, uid, profile, maxTabs, onOpen) {
     if (hub.connectionCount(uid) >= maxTabs) return res.status(429).json({ error: "Too many open chess tabs. Close one and try again." });

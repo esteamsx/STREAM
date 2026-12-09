@@ -429,6 +429,7 @@
 
 /* Leaderboard and post-game engine review */
 .cx-nav-action{border:1px solid var(--border-strong);background:linear-gradient(120deg,rgba(0,224,255,.15),rgba(124,92,255,.18));color:var(--text);border-radius:10px;padding:8px 11px;font-size:.72rem;font-weight:700;white-space:nowrap}
+.cx-history-link{text-decoration:none;display:inline-flex;align-items:center}
 .cx-nav-action:hover{border-color:var(--accent);color:var(--accent)}
 .cx-postgame{margin-top:12px;padding:16px;text-align:left;animation:cxToastIn .25s var(--ease)}
 .cx-postgame-head,.cx-leader-head{display:flex;align-items:center;justify-content:space-between;gap:12px}

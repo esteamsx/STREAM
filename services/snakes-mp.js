@@ -130,8 +130,14 @@ export function createSnakesHub({ chess, now = () => Date.now(), randomHex = (n)
     for (const p of game.players) emit(p.uid, "snakes_room_update", { gameId: game.id, ...st, isHost: game.room.host === p.uid });
     for (const uid of game.spectators.keys()) emit(uid, "snakes_room_update", { gameId: game.id, count: st.count, max: st.max, open: st.open, spectator: true });
   }
+  function captureReplayFrame(game, event) {
+    if (!Array.isArray(game.replayFrames)) game.replayFrames = [];
+    const frame = JSON.parse(JSON.stringify({ index: game.replayFrames.length, event, state: viewOf(game.state) }));
+    game.replayFrames.push(frame);
+  }
   function broadcast(game, ev) {
     game.seq += 1;
+    captureReplayFrame(game, ev);
     toAll(game, "snakes_state", (uid) => {
       return { gameId: game.id, event: ev, ...viewFor(game, uid) };
     });
@@ -184,11 +190,12 @@ export function createSnakesHub({ chess, now = () => Date.now(), randomHex = (n)
       id, status: "active", seq: 0, createdAt: now(), endedAt: null, result: null, profiles,
       manualRollCount: 0, manualRollsByUid: Object.fromEntries(entries.map((e) => [e.uid, 0])),
       players: entries.map((e) => ({ uid: e.uid, seat: e.seat, key: randomHex(12), timeouts: 0, offlineSince: null, out: false })),
-      state: newState(entries.map((e) => e.seat)), deadline: 0,
+      state: newState(entries.map((e) => e.seat)), deadline: 0, replayFrames: [],
       room: { code: newRoomCode(), host: hostUid || entries[0].uid, open: false, pin: null, max: 5 },
       spectators: new Map(), offSpec: new Map(),
     };
     setDeadline(game);
+    captureReplayFrame(game, { type: "initial" });
     games.set(id, game);
     rooms.set(game.room.code, id);
     for (const e of entries) byUid.set(e.uid, id);

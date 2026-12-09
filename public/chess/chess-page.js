@@ -1619,7 +1619,7 @@ function openChessLeaderboard() {
   };
   const closeButton = h("button", { type: "button", class: "cx-btn ghost sm", text: "Close" });
   const modalView = modal([
-    h("div", { class: "cx-leader-head" }, [h("div", {}, [h("h2", { text: "Chess Leaderboard" }), h("p", { text: "Chess ratings above 5.0, plus Chess results." })]), closeButton]),
+    h("div", { class: "cx-leader-head" }, [h("div", {}, [h("h2", { text: "Chess Leaderboard" }), h("p", { text: "Chess ratings above 4.5, plus Chess results." })]), closeButton]),
     filters, weekLabel, list, pageNav,
   ]);
   closeButton.addEventListener("click", () => modalView.close());
@@ -1657,7 +1657,7 @@ function openChessLeaderboard() {
     pageLabel.textContent = filtered.length ? `${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length} · Page ${page + 1} of ${pageCount}` : "0 players";
     list.textContent = "";
     if (!filtered.length) {
-      list.appendChild(h("p", { class: "cx-empty", text: query ? "No players match that search in this ranking." : metric === "rating" ? "No Chess players are rated above 5.0 yet." : "No ranked players yet. Finish a rated Chess game to appear here." }));
+      list.appendChild(h("p", { class: "cx-empty", text: query ? "No players match that search in this ranking." : metric === "rating" ? "No Chess players are rated above 4.5 yet." : "No ranked players yet. Finish a rated Chess game to appear here." }));
       return;
     }
     const metricHeading = metric === "rating" ? "Rating" : metric === "points" ? "Points" : metric === "wins" ? "Wins" : "Streak";
@@ -1720,7 +1720,7 @@ function openChessLeaderboard() {
     try {
       const data = await api("/api/chess/leaderboard?" + params.toString());
       if (currentRequest !== requestNo) return;
-      weekLabel.textContent = data.week ? `Week ${data.week} · Nigeria time (WAT, UTC+1)` : metric === "rating" ? "Chess ratings above 5.0" : "Verified all-time Chess results";
+      weekLabel.textContent = data.week ? `Week ${data.week} · Nigeria time (WAT, UTC+1)` : metric === "rating" ? "Chess ratings above 4.5" : "Verified all-time Chess results";
       rankedEntries = Array.isArray(data.entries) ? data.entries : [];
       renderEntries();
     } catch (error) {

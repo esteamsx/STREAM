@@ -102,6 +102,11 @@ export function createLudoHub({ chess, now = () => Date.now(), randomHex = (n) =
     const st = game.state;
     return { seats: st.seats, tokens: st.tokens, turn: colorOfTurn(st), roll: st.roll, sixes: st.sixes, winner: st.winner, lastMove: st.lastMove, out: st.out || [] };
   }
+  function captureReplayFrame(game, event) {
+    if (!Array.isArray(game.replayFrames)) game.replayFrames = [];
+    const frame = JSON.parse(JSON.stringify({ index: game.replayFrames.length, event, state: stateView(game) }));
+    game.replayFrames.push(frame);
+  }
   function playersView(game) {
     return game.players.map((p) => ({ color: p.color, ...profileOf(p.uid, game), online: isOnline(p.uid), out: !!p.out }));
   }
@@ -140,6 +145,7 @@ export function createLudoHub({ chess, now = () => Date.now(), randomHex = (n) =
   }
   function broadcast(game, event) {
     game.seq += 1;
+    captureReplayFrame(game, event);
     toAll(game, "ludo_state", (uid) => ({ gameId: game.id, event, ...viewFor(game, uid) }));
   }
   function dropSpectator(game, uid, reason) {
@@ -188,11 +194,12 @@ export function createLudoHub({ chess, now = () => Date.now(), randomHex = (n) =
       id, status: "active", seq: 0, createdAt: now(), endedAt: null, result: null, profiles,
       manualMoveCount: 0, manualMovesByUid: Object.fromEntries(entries.map((e) => [e.uid, 0])),
       players: entries.map((e) => ({ uid: e.uid, color: e.color, key: randomHex(12), timeouts: 0, offlineSince: null, out: false })),
-      state: newState(entries.map((e) => e.color)), deadline: 0,
+      state: newState(entries.map((e) => e.color)), deadline: 0, replayFrames: [],
       room: { code: newRoomCode(), host: hostUid || entries[0].uid, open: false, pin: null, max: 5 },
       spectators: new Map(), offSpec: new Map(),
     };
     setDeadline(game);
+    captureReplayFrame(game, { type: "initial" });
     games.set(id, game);
     rooms.set(game.room.code, id);
     for (const e of entries) byUid.set(e.uid, id);

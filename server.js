@@ -18,6 +18,7 @@ import { renderLudo } from "./views/ludo.js";
 import { renderWhot } from "./views/whot.js";
 import { renderSnakes } from "./views/snakes.js";
 import { renderTtt } from "./views/tictactoe.js";
+import { renderGameHistory } from "./views/game-history.js";
 import { renderMovies } from "./views/movies.js";
 import { renderHome } from "./views/home.js";
 import { readAndroidApkVersion } from "./services/android-apk-version.js";
@@ -395,6 +396,7 @@ import { registerTttRoutes } from "./routes/tictactoe.js";
 import { registerGameLeaderboardRoutes } from "./routes/game-leaderboard.js";
 import { createMpPersistence } from "./services/mp-persist.js";
 import { createPlayerStats } from "./services/player-stats.js";
+import { createGameReplayHistory } from "./services/game-replay-history.js";
 import { createChessPostGameAnalysis } from "./services/chess-postgame-analysis.js";
 import { mpRuntime } from "./services/mp-runtime.js";
 import { registerMovieRoutes } from "./routes/movies.js";
@@ -838,8 +840,10 @@ app.use(rewardsRouter);
 app.use(createGiveawayRouter({ verifyCaptcha }));
 const mpPersistence = createMpPersistence({ db });
 const playerStats = createPlayerStats({ db });
+const gameReplayHistory = createGameReplayHistory({ db });
 mpRuntime.persistence = mpPersistence;
 mpRuntime.playerStats = playerStats;
+mpRuntime.gameReplayHistory = gameReplayHistory;
 mpRuntime.recordMultiplayerStreakResult = recordMultiplayerStreakResult;
 app.get("/api/profile/game-stats", requireAuth, async (req, res) => {
   try {
@@ -1040,6 +1044,7 @@ const cachedLudoHtml = renderLudo(authPageConfig);
 const cachedWhotHtml = renderWhot(authPageConfig);
 const cachedSnakesHtml = renderSnakes(authPageConfig);
 const cachedTttHtml = renderTtt(authPageConfig);
+const cachedGameHistoryHtml = renderGameHistory(authPageConfig);
 const cachedAccountGuestHtml = wrapWithGuestBlur(cachedAccountHtml, "/account");
 const cachedProfileHtml = renderProfile(authPageConfig);
 const cachedAdminHtml = renderAdmin(authPageConfig);
@@ -1304,6 +1309,11 @@ app.get("/account", scrapeGate, async (req, res) => {
 
 app.get("/promote", scrapeGate, requireUser, (req, res) => {
   res.send(cachedPromoHtml);
+});
+
+app.get("/game-history", scrapeGate, requireUser, (req, res) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  res.send(cachedGameHistoryHtml);
 });
 
 app.get("/chess", scrapeGate, requireUser, (req, res) => {

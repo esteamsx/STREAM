@@ -49,8 +49,8 @@ test("only accepted Chess stat transactions feed all-time and weekly ranking met
     getProfile: async (uid) => ({ username: uid === "account-a" ? "alpha" : "beta", name: uid === "account-a" ? "Alpha Player" : "Beta Player" }),
   });
   assert.equal(rating.limit, 50);
-  assert.equal(rating.entries.length, 1);
-  assert.ok(rating.entries[0].rating > 5);
+  assert.equal(rating.entries.length, 2);
+  assert.ok(rating.entries.every((entry) => entry.rating > 4.5));
   assert.equal(rating.entries[0].username, "alpha");
   assert.equal(rating.entries[0].name, "Alpha Player");
   assert.equal(rating.entries[0].losses, 1);
@@ -70,7 +70,7 @@ test("only accepted Chess stat transactions feed all-time and weekly ranking met
   assert.equal(fake.log.gets, 4, "each leaderboard page performs one collection query, not per-player stats reads");
 });
 
-test("all-time rating leaderboard ranks Chess ratings above 5.0 and resolves names", async () => {
+test("all-time rating leaderboard includes rated Chess players above 4.5 and resolves names", async () => {
   const fake = createFakeFirestore();
   fake.stores.set("playerStats", new Map([
     ["site-top", { games: {
@@ -81,6 +81,8 @@ test("all-time rating leaderboard ranks Chess ratings above 5.0 and resolves nam
       chess: { rating: 5.6, ratedGames: 3, played: 4, wins: 2 },
       whot: { rating: 9.9, ratedGames: 20, played: 20, wins: 20 },
     } }],
+    ["site-loser", { games: { chess: { rating: 4.6, ratedGames: 2, played: 2, losses: 2 } } }],
+    ["site-floor", { games: { chess: { rating: 4.5, ratedGames: 2, played: 2, losses: 2 } } }],
     ["site-baseline", { games: { chess: { rating: 5, ratedGames: 0, played: 0 } } }],
     ["guest_anonymous", { games: { chess: { rating: 9.5, ratedGames: 2, wins: 2 } } }],
   ]));
@@ -88,7 +90,7 @@ test("all-time rating leaderboard ranks Chess ratings above 5.0 and resolves nam
     metric: "rating",
     getProfile: async (uid) => ({ username: uid, name: `Player ${uid}`, photo: "https://images.example/player.webp" }),
   });
-  assert.deepEqual(result.entries.map((entry) => [entry.username, entry.rating]), [["site-top", 6.2], ["site-next", 5.6]]);
+  assert.deepEqual(result.entries.map((entry) => [entry.username, entry.rating]), [["site-top", 6.2], ["site-next", 5.6], ["site-loser", 4.6]]);
   assert.equal(result.entries[0].name, "Player site-top");
   assert.equal(result.entries[0].photo, "https://images.example/player.webp");
   assert.equal(result.entries[0].wins, 2);
