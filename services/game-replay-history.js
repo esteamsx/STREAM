@@ -21,14 +21,31 @@ const safeResult = (result) => {
   }
   return out;
 };
-const safePlayer = (uid, role, source = {}, profile = {}) => ({
-  uid,
-  role: cleanText(role, 16),
-  seat: Number.isInteger(source.seat) ? source.seat : null,
-  color: cleanText(source.color || source.colorName || (Number.isInteger(source.seat) ? SEAT_COLORS[source.seat] : role), 16),
-  name: cleanText(profile.name || profile.displayName || profile.username || source.name || (Number.isInteger(source.seat) ? `Player ${source.seat + 1}` : role), 60),
-  username: cleanText(profile.username || source.username, 40),
-});
+const safePlayer = (uid, role, source = {}, profile = {}) => {
+  const guest = typeof uid === "string" && uid.startsWith("guest_");
+  const name = cleanText(profile.name || profile.displayName || profile.username || source.name || (guest ? "Guest" : (Number.isInteger(source.seat) ? `Player ${source.seat + 1}` : role)), 60);
+  return {
+    uid,
+    role: cleanText(role, 16),
+    seat: Number.isInteger(source.seat) ? source.seat : null,
+    color: cleanText(source.color || source.colorName || (Number.isInteger(source.seat) ? SEAT_COLORS[source.seat] : role), 16),
+    name,
+    username: guest ? "" : cleanText(profile.username || source.username, 40),
+    ...(guest ? { guest: true } : {}),
+  };
+};
+// Older saved chess records only kept the account players; add the guest seat back from participantUids.
+function legacyPlayers(record) {
+  const accounts = Array.isArray(record.playerUids) ? record.playerUids : [];
+  const everyone = Array.isArray(record.participantUids) && record.participantUids.length ? record.participantUids : accounts;
+  const taken = new Set(accounts.map((uid, i) => record.players?.[uid]?.color || (i === 0 ? "w" : "b")));
+  return everyone.map((uid, i) => {
+    let color = record.players?.[uid]?.color;
+    if (!color) color = !taken.has("w") ? "w" : !taken.has("b") ? "b" : (i === 0 ? "w" : "b");
+    if (!record.players?.[uid]?.color) taken.add(color);
+    return safePlayer(uid, color, { color }, {});
+  }).sort((a, b) => (a.color === "w" ? -1 : 1) - (b.color === "w" ? -1 : 1));
+}
 
 function playersFor(kind, game) {
   if (kind === "chess") {
@@ -192,10 +209,7 @@ export function createGameReplayHistory({ db, now = () => Date.now() } = {}) {
     const snapshot = await db.collection(LEGACY_CHESS).where("playerUids", "array-contains", uid).limit(Math.min(200, limit * 3)).get();
     return snapshot.docs.map((doc) => {
       const record = doc.data() || {};
-      const players = (Array.isArray(record.playerUids) ? record.playerUids : []).map((playerUid, i) => {
-        const color = record.players?.[playerUid]?.color || (i === 0 ? "w" : "b");
-        return safePlayer(playerUid, color, { color }, {});
-      });
+      const players = legacyPlayers(record);
       return {
         gameId: String(record.gameId || doc.id), kind: "chess", players,
         result: safeResult(record.result), createdAt: Number(record.createdAt) || 0,
@@ -242,10 +256,7 @@ export function createGameReplayHistory({ db, now = () => Date.now() } = {}) {
     if (!snapshot.exists) return null;
     const record = snapshot.data() || {};
     if (!Array.isArray(record.playerUids) || !record.playerUids.includes(uid)) return null;
-    const players = record.playerUids.map((playerUid) => {
-      const color = record.players?.[playerUid]?.color || (playerUid === record.playerUids[0] ? "w" : "b");
-      return safePlayer(playerUid, color, { color }, {});
-    });
+    const players = legacyPlayers(record);
     const frames = chessFrames(record);
     return {
       game: {

@@ -126,3 +126,25 @@ test("serves surviving legacy Chess records and reconstructs FENs from UCI moves
   assert.match(replay.frames[2].state.fen, /n/);
   assert.equal(await history.get("mallory", "chess", "legacy-1"), null);
 });
+
+test("restores guest seats in legacy Chess history and marks new guest players", async () => {
+  const db = memoryFirestore();
+  await db.collection("chessFairPlayGames").doc("legacy-guest").set({
+    gameId: "legacy-guest", playerUids: ["alice"], participantUids: ["alice", "guest_old"],
+    players: { alice: { color: "w" } }, result: { winner: "w" }, createdAt: 1000, endedAt: 1500, moves: [],
+  });
+  const history = createGameReplayHistory({ db });
+  const legacy = await history.list("alice", "chess");
+  assert.deepEqual(legacy[0].players.map((player) => ({ uid: player.uid, name: player.name, guest: player.guest })), [
+    { uid: "alice", name: "w", guest: undefined },
+    { uid: "guest_old", name: "Guest", guest: true },
+  ]);
+  const game = {
+    id: "new-guest", status: "over", createdAt: 1000, endedAt: 1600,
+    players: { w: "alice", b: "guest_new" }, profiles: { "guest_new": { name: "Quick Guest" } }, moves: [], result: { winner: "w" },
+  };
+  await history.archive("chess", game);
+  const saved = await history.get("alice", "chess", "new-guest");
+  const guest = saved.game.players.find((player) => player.uid === "guest_new");
+  assert.deepEqual({ name: guest.name, username: guest.username, guest: guest.guest }, { name: "Quick Guest", username: "", guest: true });
+});
