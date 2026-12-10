@@ -896,9 +896,24 @@ function leaveGame() {
 }
 
 let cells = {};
+let dropPoint = null;   // where a dragged piece was let go, so it lands from there
 const activePieceAnimations = new Map();
-const PIECE_MOVE_DURATION_MS = 240;
-const easePieceMove = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const PIECE_MOVE_DURATION_MS = 220;
+// chess.com-style glide: quick start, soft landing with a tiny settle
+const easePieceMove = (t) => {
+  const c = 1 - Math.pow(1 - t, 3.2);
+  return t < 0.82 ? c : c + Math.sin((t - 0.82) / 0.18 * Math.PI) * 0.012;
+};
+const prefs = {
+  anim: () => store("anim", "1") !== "0",
+  haptic: () => store("haptic", "1") !== "0",
+  autoq: () => store("autoq", "0") === "1",
+};
+function buzz(ms) {
+  if (!prefs.haptic()) return;
+  try { if (navigator.vibrate) navigator.vibrate(ms); } catch { /* unsupported */ }
+}
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function stopPieceAnimation(node) {
   const animation = activePieceAnimations.get(node);
@@ -906,27 +921,49 @@ function stopPieceAnimation(node) {
   activePieceAnimations.delete(node);
   node.classList.remove("cx-moving");
   node.style.removeProperty("transform");
+  if (node.parentElement) node.parentElement.classList.remove("cx-fly");
 }
 
-function animatePieceMove(node, fromX, fromY) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || Math.hypot(fromX, fromY) < 1) return;
+// opts.lift: raise + scale while travelling, opts.arc: knight hop, opts.fromScale: start size (dropped pieces)
+function animatePieceMove(node, fromX, fromY, opts = {}) {
+  if (!prefs.anim() || reduceMotion() || Math.hypot(fromX, fromY) < 1) return;
+  const dist = Math.hypot(fromX, fromY);
+  const duration = Math.min(300, PIECE_MOVE_DURATION_MS + dist * 0.12);
   const animation = { start: performance.now(), frame: 0 };
   activePieceAnimations.set(node, animation);
   node.classList.add("cx-moving");
-  node.style.transform = `translate3d(${fromX}px, ${fromY}px, 0)`;
+  if (node.parentElement) node.parentElement.classList.add("cx-fly");
+  node.style.transform = `translate3d(${fromX}px, ${fromY}px, 0) scale(${opts.fromScale || 1})`;
   const step = (now) => {
     if (activePieceAnimations.get(node) !== animation) return;
-    const progress = Math.min(1, Math.max(0, (now - animation.start) / PIECE_MOVE_DURATION_MS));
-    const remaining = 1 - easePieceMove(progress);
-    node.style.transform = `translate3d(${fromX * remaining}px, ${fromY * remaining}px, 0)`;
+    const progress = Math.min(1, Math.max(0, (now - animation.start) / duration));
+    const e = easePieceMove(progress);
+    const remaining = 1 - e;
+    const bell = Math.sin(Math.PI * progress);
+    const arc = opts.arc ? bell * Math.min(14, dist * 0.18) : 0;
+    const lift = opts.lift === false ? 1 : 1 + bell * 0.09;
+    const startScale = opts.fromScale || 1;
+    const scale = lift * (startScale + (1 - startScale) * Math.min(1, progress * 2));
+    node.style.transform = `translate3d(${fromX * remaining}px, ${fromY * remaining - arc}px, 0) scale(${scale})`;
     if (progress < 1) animation.frame = requestAnimationFrame(step);
     else {
       activePieceAnimations.delete(node);
       node.classList.remove("cx-moving");
       node.style.removeProperty("transform");
+      if (node.parentElement) node.parentElement.classList.remove("cx-fly");
     }
   };
   animation.frame = requestAnimationFrame(step);
+}
+
+function shakePiece(node) {
+  if (!node) return;
+  buzz([18, 40, 18]);
+  if (!prefs.anim() || reduceMotion()) return;
+  node.classList.remove("cx-shake");
+  void node.getBoundingClientRect();
+  node.classList.add("cx-shake");
+  setTimeout(() => node.classList.remove("cx-shake"), 460);
 }
 
 function setPieceCode(node, code) {
@@ -997,13 +1034,27 @@ function paintBoard(animationInfo = null) {
     if (!source) continue;
     used.add(source.node);
     const captured = dest.cell.querySelector(".cx-pc");
-    if (captured && captured !== source.node) captured.remove();
+    if (captured && captured !== source.node) {
+      if (prefs.anim() && !reduceMotion()) {
+        captured.classList.remove("cx-pc");
+        captured.classList.add("cx-pc-out");
+        setTimeout(() => captured.remove(), 320);
+      } else captured.remove();
+    }
     stopPieceAnimation(source.node);
     source.node.remove();
     setPieceCode(source.node, dest.code);
     dest.cell.insertBefore(source.node, dest.cell.firstChild);
     const targetRect = source.node.getBoundingClientRect();
-    moved.push({ node: source.node, dx: source.rect.left - targetRect.left, dy: source.rect.top - targetRect.top });
+    let dx = source.rect.left - targetRect.left, dy = source.rect.top - targetRect.top, fromScale = 1;
+    const isMover = animationInfo && source.square === animationInfo.from && dest.square === animationInfo.to;
+    if (isMover && dropPoint && Date.now() - dropPoint.at < 600) {
+      dx = dropPoint.x - (targetRect.left + targetRect.width / 2);
+      dy = dropPoint.y - (targetRect.top + targetRect.height / 2);
+      fromScale = Math.min(1.3, dropPoint.size / Math.max(1, targetRect.width));
+    }
+    if (isMover) dropPoint = null;
+    moved.push({ node: source.node, dx, dy, fromScale, knight: dest.code[1] === "n" });
   }
 
   for (const item of missing) if (!used.has(item.node)) {
@@ -1034,13 +1085,19 @@ function paintBoard(animationInfo = null) {
     }
   }
 
-  for (const item of moved) animatePieceMove(item.node, item.dx, item.dy);
+  for (const item of moved) animatePieceMove(item.node, item.dx, item.dy, { arc: item.knight, fromScale: item.fromScale });
   if (animationInfo && animationInfo.capture) {
     const landing = cells[animationInfo.to];
     if (landing) {
       landing.classList.add("cx-capture-hit");
       setTimeout(() => landing.classList.remove("cx-capture-hit"), 420);
     }
+  }
+  if (animationInfo) clearMarks();
+  else if (marks.squares.size || marks.arrows.size) renderMarks();
+  if (kingCheck && animationInfo && cells[kingCheck]) {
+    const kn = cells[kingCheck].querySelector(".cx-pc");
+    if (kn) setTimeout(() => shakePiece(kn), 170);
   }
   const think = $("cxThink");
   if (think) think.hidden = !(g.mode === "bot" && g.thinking);
@@ -1121,23 +1178,89 @@ function wireBoard() {
     if (!drag || drag.id !== e.pointerId) return;
     const d = drag;
     drag = null;
-    if (d.ghost) d.ghost.remove();
+    let ghostBox = null;
+    if (d.ghost) { ghostBox = d.ghost.getBoundingClientRect(); d.ghost.remove(); }
     if (d.hover && cells[d.hover]) cells[d.hover].classList.remove("hover");
     const origin = cells[d.from] && cells[d.from].querySelector(".cx-pc");
     if (origin) origin.classList.remove("ghosted");
     if (!d.started || e.type === "pointercancel") return;
     const to = squareAt(e.clientX, e.clientY);
     const g = state.game;
-    if (g && to && g.targets.has(to)) attemptMove(d.from, to);
+    if (g && to && g.targets.has(to)) {
+      if (ghostBox) dropPoint = { x: ghostBox.left + ghostBox.width / 2, y: ghostBox.top + ghostBox.height / 2, size: ghostBox.width * 0.82, at: Date.now() };
+      attemptMove(d.from, to);
+    } else if (g && origin && ghostBox) {
+      // illegal drop: glide back to its square, then shake
+      const r = origin.getBoundingClientRect();
+      animatePieceMove(origin, ghostBox.left + ghostBox.width / 2 - (r.left + r.width / 2), ghostBox.top + ghostBox.height / 2 - (r.top + r.height / 2), { lift: false, fromScale: 1.1 });
+      if (to && to !== d.from) setTimeout(() => shakePiece(origin), 250);
+    }
   };
   board.addEventListener("pointerup", end);
   board.addEventListener("pointercancel", end);
+  wireMarks();
+}
+
+// Right-click (or right-drag) to mark squares and draw arrows. Local only, nothing is sent or stored.
+const marks = { squares: new Set(), arrows: new Set() };
+function clearMarks() {
+  if (!marks.squares.size && !marks.arrows.size) return;
+  marks.squares.clear(); marks.arrows.clear();
+  renderMarks();
+}
+function renderMarks() {
+  const board = $("cxBoard");
+  if (!board) return;
+  let layer = board.parentElement.querySelector(".cx-marks");
+  if (!marks.squares.size && !marks.arrows.size) { if (layer) layer.innerHTML = ""; return; }
+  const ns = "http://www.w3.org/2000/svg";
+  if (!layer) {
+    layer = document.createElementNS(ns, "svg");
+    layer.setAttribute("class", "cx-marks");
+    layer.setAttribute("viewBox", "0 0 100 100");
+    layer.setAttribute("aria-hidden", "true");
+    board.parentElement.appendChild(layer);
+  }
+  const br = board.getBoundingClientRect();
+  if (!br.width) return;
+  const box = (sq) => { const r = cells[sq] && cells[sq].getBoundingClientRect(); return r ? { x: (r.left - br.left) / br.width * 100, y: (r.top - br.top) / br.height * 100, w: r.width / br.width * 100 } : null; };
+  let out = "";
+  for (const sq of marks.squares) { const b = box(sq); if (b) out += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.w}" fill="rgba(255,70,90,.5)"/>`; }
+  for (const key of marks.arrows) {
+    const a = box(key.slice(0, 2)), z = box(key.slice(2));
+    if (!a || !z) continue;
+    const x1 = a.x + a.w / 2, y1 = a.y + a.w / 2, x2 = z.x + z.w / 2, y2 = z.y + z.w / 2;
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    const head = 4.2, ex = x2 - ux * head, ey = y2 - uy * head;
+    out += `<g fill="rgba(255,170,32,.88)" stroke="none"><line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="rgba(255,170,32,.88)" stroke-width="2.1" stroke-linecap="round"/>`
+      + `<polygon points="${x2},${y2} ${ex - uy * 2.6},${ey + ux * 2.6} ${ex + uy * 2.6},${ey - ux * 2.6}"/></g>`;
+  }
+  layer.innerHTML = out;
+}
+function wireMarks() {
+  const board = $("cxBoard");
+  let start = null;
+  board.addEventListener("contextmenu", (e) => e.preventDefault());
+  board.addEventListener("pointerdown", (e) => {
+    if (e.button !== 2) { clearMarks(); return; }
+    start = squareAt(e.clientX, e.clientY);
+  });
+  board.addEventListener("pointerup", (e) => {
+    if (e.button !== 2 || !start) return;
+    const end = squareAt(e.clientX, e.clientY);
+    const from = start; start = null;
+    if (!end) return;
+    if (end === from) { marks.squares.has(from) ? marks.squares.delete(from) : marks.squares.add(from); }
+    else { const k = from + end; marks.arrows.has(k) ? marks.arrows.delete(k) : marks.arrows.add(k); }
+    renderMarks();
+  });
 }
 
 function attemptMove(from, to) {
   const g = state.game;
   const options = g.targets.get(to) || [];
   if (!options.length) return;
+  if (options.some((m) => m.promotion) && prefs.autoq()) return submitMove(from, to, "q");
   if (options.some((m) => m.promotion)) {
     const color = g.myColor;
     const m = modal([
@@ -1154,6 +1277,7 @@ function playMoveSound(info) {
   if (!g || !info) return;
   const kind = moveSoundKind(info, g.chess.isCheck());
   if (kind) sound[kind]();
+  buzz(kind === "capture" || kind === "knightCapture" ? 22 : kind === "check" ? [14, 50, 14] : 9);
 }
 
 function afterMove(info) {
@@ -1781,6 +1905,7 @@ function showResult() {
   }
 }
 
+let lowTickSec = 0;
 function tickClocks() {
   const g = state.game;
   updateGameTimer(g);
@@ -1813,6 +1938,10 @@ function tickClocks() {
     el.textContent = fmtClock(ms);
     el.classList.toggle("run", !g.over && !g.paused && turn === c);
     el.classList.toggle("low", ms < (g.gameMode === "standard" ? 60000 : 10000) && ms >= 0);
+    if (id === "cxMeClk" && !g.over && !g.paused && turn === c && ms > 0 && ms <= 10000) {
+      const sec = Math.ceil(ms / 1000);
+      if (sec !== lowTickSec) { lowTickSec = sec; sound.tick(); buzz(8); }
+    }
   };
   paint("cxOppClk", oppC);
   paint("cxMeClk", g.myColor);
@@ -2563,6 +2692,17 @@ function openSettings() {
       pc.appendChild(b);
     }
     box.appendChild(pc);
+    box.appendChild(h("div", { class: "cx-h", text: "Gameplay" }));
+    const pref = (label, sub, key, def, id) => {
+      const on = store(key, def) === "1";
+      const b = h("button", { type: "button", class: "cx-switch" + (on ? " on" : ""), role: "switch", "aria-checked": String(on), id });
+      b.appendChild(h("i"));
+      b.addEventListener("click", () => { save(key, on ? "0" : "1"); draw(); });
+      return h("div", { class: "cx-roomrow" }, [h("div", { class: "grow" }, [h("b", { text: label }), h("small", { text: sub })]), b]);
+    };
+    box.appendChild(pref("Piece animation", "Smooth gliding, lift and shake", "anim", "1", "cxPrefAnim"));
+    box.appendChild(pref("Vibration", "Light buzz on moves (phones)", "haptic", "1", "cxPrefHaptic"));
+    box.appendChild(pref("Auto-queen", "Promote to a queen without asking", "autoq", "0", "cxPrefAutoq"));
     if (!verified) {
       box.appendChild(h("div", { class: "cx-upsell" }, GUEST_TOKEN
         ? ["Board themes are for verified members."]
