@@ -31,7 +31,7 @@ export function pairDelta(me, opp, score) {
   return k * (score - expectedScore(me.rating, opp.rating));
 }
 
-export function rateMatch(players) {
+export function rateMatch(players, { deltaMultiplier = 1 } = {}) {
   const n = players.length;
   const out = new Map();
   if (n < 2) return out;
@@ -59,7 +59,9 @@ export function rateMatch(players) {
         count += 1;
       }
     }
-    const delta = count ? (sum / count) * damp : 0;
+    const multiplier = Number.isFinite(Number(deltaMultiplier)) ? Math.max(0, Number(deltaMultiplier)) : 1;
+    const outcomeMultiplier = me.outcome === "draw" ? 1 : multiplier;
+    const delta = count ? (sum / count) * damp * outcomeMultiplier : 0;
     out.set(me.uid, { before: me.rating, after: roundRating(me.rating + delta), delta });
   }
   return out;

@@ -2,6 +2,9 @@
 // Reuses the live Chess board, piece set, themes and move list styling. Only the move counter and back / play-pause / forward controls are added.
 import { Chess } from "/chess/chess-engine.js";
 import { pieceSymbols, PIECE_SETS } from "/chess/chess-pieces.js";
+import { sound } from "/chess/chess-sound.js";
+import { moveSoundKind } from "/chess/chess-effects.js";
+import { createActivityCrownBadge } from "/activity-crown.js";
 
 const $ = (id) => document.getElementById(id);
 const FILES = "abcdefgh";
@@ -10,7 +13,7 @@ const STEP_MS = 900;
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 001.5.86l10.5-6.5a1 1 0 000-1.72L9.5 4.64A1 1 0 008 5.5z"/></svg>';
 const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.4"/></svg>';
 
-const st = { replay: null, index: 0, timer: null, flipped: false, cells: {}, pieces: {}, moveEls: [] };
+const st = { replay: null, index: 0, timer: null, flipped: false, cells: {}, pieces: {}, moveEls: [], soundIndex: 0, resultSoundIndex: -1 };
 
 function h(tag, attrs, kids) {
   const el = document.createElement(tag);
@@ -154,13 +157,56 @@ function pbar(color) {
   const p = playerOf(color);
   const name = nameOf(p, colorName(color));
   const av = h("div", { class: "cx-av", text: name.trim().charAt(0).toUpperCase() || "?" });
-  return h("div", { class: "cx-pbar cx-rp-pbar" }, [av, h("div", { class: "who" }, [h("b", { text: name }), h("span", { class: "cx-pcol", text: colorName(color) })])]);
+  if (p?.photo) {
+    const img = h("img", { alt: "", referrerpolicy: "no-referrer" });
+    img.addEventListener("error", () => { img.remove(); av.insertBefore(document.createTextNode(name.trim().charAt(0).toUpperCase() || "?"), av.firstChild); }, { once: true });
+    img.src = p.photo;
+    av.textContent = "";
+    av.append(img);
+  }
+  const profile = p?.username
+    ? h("a", { class: "cx-rp-profile", href: `/u/${encodeURIComponent(p.username)}`, "aria-label": `Open ${name} profile` }, [av, h("span", { text: name })])
+    : h("span", { class: "cx-rp-profile" }, [av, h("span", { text: name })]);
+  const nameRow = h("div", { class: "cx-rp-name" }, [profile]);
+  if (p?.verified) nameRow.insertAdjacentHTML("beforeend", '<svg class="cx-rp-verified" viewBox="0 0 24 24" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>');
+  const crown = p?.uid ? createActivityCrownBadge(p.uid) : null;
+  if (crown) { crown.classList.add("cx-rp-crown"); nameRow.append(crown); }
+  return h("div", { class: "cx-pbar cx-rp-pbar" }, [nameRow, h("div", { class: "who" }, [h("span", { class: "cx-pcol", text: colorName(color) })])]);
 }
 
 /* ---- frame + playback ---- */
+function moveInfoAt(index) {
+  const frame = st.replay?.frames?.[index];
+  const previous = st.replay?.frames?.[index - 1];
+  const fen = previous?.state?.fen;
+  const uci = frame?.event?.uci || "";
+  if (!fen || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return null;
+  try {
+    const chess = new Chess(fen);
+    const info = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
+    return info ? { info, isCheck: chess.isCheck() } : null;
+  } catch { return null; }
+}
+function playFrameSound(index) {
+  if (!st.replay || index < 1 || index >= st.replay.frames.length || st.soundIndex === index) return;
+  const move = moveInfoAt(index);
+  const kind = move ? moveSoundKind(move.info, move.isCheck) : null;
+  if (kind) sound[kind]();
+  st.soundIndex = index;
+}
+function playResultSound(index) {
+  if (!st.replay || index !== st.replay.frames.length - 1 || st.resultSoundIndex === index) return;
+  const result = st.replay.game?.result || {};
+  if (result.winner === "w" || result.winner === "b") {
+    if (result.winner === st.replay.viewerColor) sound.win();
+    else sound.lose();
+  } else if (result.reason) sound.draw();
+  st.resultSoundIndex = index;
+}
 function show() {
   const { frames, game } = st.replay;
   st.index = Math.max(0, Math.min(frames.length - 1, st.index));
+  if (st.index < frames.length - 1) st.resultSoundIndex = -1;
   const frame = frames[st.index];
   const ok = paintBoard(frame, st.index > 0);
   const last = frames.length - 1;
@@ -191,12 +237,13 @@ function stop() {
 function step(delta) {
   st.index += delta;
   show();
+  if (delta > 0) { playFrameSound(st.index); playResultSound(st.index); }
   if (st.index >= st.replay.frames.length - 1) stop();
 }
 function togglePlay() {
   if (!st.replay || st.replay.frames.length < 2) return;
   if (st.timer) { stop(); return; }
-  if (st.index >= st.replay.frames.length - 1) { st.index = 0; show(); }
+  if (st.index >= st.replay.frames.length - 1) { st.index = 0; st.soundIndex = 0; st.resultSoundIndex = -1; show(); }
   setPlayIcon(true);
   st.timer = setInterval(() => step(1), STEP_MS);
 }
@@ -230,6 +277,8 @@ async function load() {
   $("rpGame").hidden = false;
   setPlayIcon(false);
   st.index = 0;
+  st.soundIndex = 0;
+  st.resultSoundIndex = -1;
   show();
 }
 
@@ -239,13 +288,13 @@ $("rpPlay").addEventListener("click", togglePlay);
 $("rpMoves").addEventListener("click", (e) => {
   const el = e.target.closest && e.target.closest(".m");
   if (!el || !st.replay) return;
-  stop(); st.index = Number(el.getAttribute("data-i")) || 0; show();
+  stop(); st.index = Number(el.getAttribute("data-i")) || 0; show(); playFrameSound(st.index); playResultSound(st.index);
 });
 $("rpMoves").addEventListener("keydown", (e) => {
   if (e.key !== "Enter" && e.key !== " ") return;
   const el = e.target.closest && e.target.closest(".m");
   if (!el || !st.replay) return;
-  e.preventDefault(); stop(); st.index = Number(el.getAttribute("data-i")) || 0; show();
+  e.preventDefault(); stop(); st.index = Number(el.getAttribute("data-i")) || 0; show(); playFrameSound(st.index); playResultSound(st.index);
 });
 document.addEventListener("keydown", (e) => {
   if (!st.replay || e.target.closest("input,textarea,.m")) return;

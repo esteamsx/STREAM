@@ -98,7 +98,9 @@ export function replayRatingChanges(matches) {
       rating: isGuestUid(entry.uid) ? entry.state.guestRating : entry.state.rating,
       ratedGames: entry.state.ratedGames,
       outcome: entry.outcome,
-    }))) : null;
+    })), {
+      deltaMultiplier: Number.isFinite(Number(match.ratingMultiplier)) ? Number(match.ratingMultiplier) : 1,
+    }) : null;
 
     for (const entry of entries) {
       const state = entry.state;

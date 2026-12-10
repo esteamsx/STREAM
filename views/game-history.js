@@ -53,14 +53,14 @@ button{cursor:pointer}
 <link rel="stylesheet" href="/game-history.css">
 <script nonce="__CSP_NONCE__" src="/interactive.js" defer></script>
 </head>
-<body>
+<body class="gh-page">
 <div class="aurora"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
 <nav class="cx-nav">
   <a class="cx-back" href="/chess" id="ghBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/></svg>Back</a>
   <div class="cx-nav-title">Game history</div>
 </nav>
 <main class="cx-wrap gh-wrap" id="gameHistory">
-  <header class="gh-head"><h1>Game history</h1><p>Open a saved match to review it move by move.</p></header>
+  <header class="gh-head"><h1>Game history</h1><p>Open a saved match to review it move by move. Player photos, badges and ratings are available from each profile.</p></header>
   <div class="gh-tabs" role="tablist" aria-label="Choose a game">
     <button class="gh-tab" type="button" role="tab" data-kind="chess">Chess</button><button class="gh-tab" type="button" role="tab" data-kind="ludo">Ludo</button><button class="gh-tab" type="button" role="tab" data-kind="snakes">Snakes and Ladders</button><button class="gh-tab" type="button" role="tab" data-kind="ttt">Tic-Tac-Toe</button><button class="gh-tab" type="button" role="tab" data-kind="whot">Whot</button>
   </div>

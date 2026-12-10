@@ -109,18 +109,24 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
 
   // Saved games only keep a role ("w"/"b") when the player had no name at the time, so look up the real name (cached) for those.
   const historyNames = new Map();
-  const isRoleName = (p) => !p.name || p.name === p.role || p.name === p.color || /^(w|b|white|black)$/i.test(String(p.name));
   async function withRealNames(players) {
     return Promise.all((Array.isArray(players) ? players : []).map(async (p) => {
-      if (!p || !p.uid || String(p.uid).startsWith("guest_") || !isRoleName(p)) return p;
+      if (!p || !p.uid || String(p.uid).startsWith("guest_")) return p;
       let hit = historyNames.get(p.uid);
       if (!hit || Date.now() - hit.at > 10 * 60 * 1000) {
         const prof = await getUserProfile(p.uid).catch(() => null);
-        hit = { at: Date.now(), name: prof ? ([prof.firstName, prof.lastName].filter(Boolean).join(" ") || prof.username || "") : "", username: prof?.username || "" };
+        hit = { at: Date.now(), profile: prof ? profileFor(p.uid, prof) : null };
         if (historyNames.size > 500) historyNames.clear();
         historyNames.set(p.uid, hit);
       }
-      return hit.name ? { ...p, name: hit.name, username: p.username || hit.username } : p;
+      const profile = hit.profile;
+      return profile ? {
+        ...p,
+        name: profile.name || p.name,
+        username: profile.username || p.username || "",
+        photo: profile.photo || null,
+        verified: !!profile.verified,
+      } : p;
     }));
   }
 

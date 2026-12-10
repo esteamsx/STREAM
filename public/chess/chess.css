@@ -549,3 +549,15 @@
 .cx-rp-pbar .cx-pcol{font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .cx-rp-wrap .cx-moves{position:relative}
 @media(max-width:520px){.cx-nav .cx-conn span{display:none}.cx-nav .cx-conn{gap:0}.cx-wm-pawn{width:21px;height:27px}}
+
+/* saved replay player identity uses the same live-game glass language */
+.cx-rp-pbar{gap:8px}
+.cx-rp-name{display:flex;align-items:center;gap:4px;min-width:0;flex:1}
+.cx-rp-profile{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--text);text-decoration:none;border-radius:999px;padding:2px 5px 2px 2px}
+.cx-rp-profile:hover,.cx-rp-profile:focus-visible{color:var(--accent);background:rgba(0,224,255,.08)}
+.cx-rp-profile>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:clamp(100px,28vw,240px);font-size:.84rem;font-weight:700}
+.cx-rp-verified{width:15px;height:15px;flex:0 0 15px}
+.cx-rp-crown.ac-trigger{top:0;width:20px;height:20px;margin-left:0}
+.cx-rp-pbar .who{flex:0 0 auto}
+.cx-rp-pbar .cx-pcol{font-size:.7rem;color:var(--muted);white-space:nowrap}
+@media(max-width:480px){.cx-rp-profile>span:last-child{max-width:145px}.cx-rp-pbar{padding-left:5px;padding-right:5px}}

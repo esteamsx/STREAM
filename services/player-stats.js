@@ -53,6 +53,8 @@ export function outcomesFromChess(game) {
     gameId: game.id,
     reason: game.result ? game.result.reason : null,
     length: game.moves ? game.moves.length : 0,
+    gameMode: game.gameMode === "quick" ? "quick" : "standard",
+    ratingMultiplier: game.gameMode === "quick" ? 1.1 : 1,
     friendly: game.friendly === true,
     players: ["w", "b"].map((color) => {
       const uid = game.players[color];
@@ -170,7 +172,9 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         }
       }
       if (!counted) return { skipped: "pair_limit" };
-      const rating = rated ? rateMatch(entries.map((e) => ({ uid: e.uid, rating: isGuestUid(e.uid) ? e.g.guestRating : e.g.rating, ratedGames: e.g.ratedGames, outcome: e.outcome }))) : null;
+      const rating = rated ? rateMatch(entries.map((e) => ({ uid: e.uid, rating: isGuestUid(e.uid) ? e.g.guestRating : e.g.rating, ratedGames: e.g.ratedGames, outcome: e.outcome })), {
+        deltaMultiplier: Number.isFinite(Number(result.ratingMultiplier)) ? Number(result.ratingMultiplier) : 1,
+      }) : null;
       const recordedRatings = {};
       for (const e of entries) {
         e.g.played += 1;

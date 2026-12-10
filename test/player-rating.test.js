@@ -11,6 +11,17 @@ test("a win raises the rating and a loss lowers it, equally for equal players", 
   assert.ok(Math.abs((r.get("a").after - 5) + (r.get("b").after - 5)) < 0.011);
 });
 
+test("quick-play multiplier increases wins and losses by 10% but not draws", () => {
+  const standard = rateMatch([P("a", 5, 20, "win"), P("b", 5, 20, "loss")]);
+  const quick = rateMatch([P("a", 5, 20, "win"), P("b", 5, 20, "loss")], { deltaMultiplier: 1.1 });
+  assert.ok(Math.abs(quick.get("a").delta - standard.get("a").delta * 1.1) < 1e-9);
+  assert.ok(Math.abs(quick.get("b").delta - standard.get("b").delta * 1.1) < 1e-9);
+  const standardDraw = rateMatch([P("a", 4, 20, "draw"), P("b", 7, 20, "draw")]);
+  const quickDraw = rateMatch([P("a", 4, 20, "draw"), P("b", 7, 20, "draw")], { deltaMultiplier: 1.1 });
+  assert.equal(quickDraw.get("a").delta, standardDraw.get("a").delta);
+  assert.equal(quickDraw.get("b").delta, standardDraw.get("b").delta);
+});
+
 test("beating a stronger opponent is worth more than beating a weaker one", () => {
   const strong = rateMatch([P("a", 5, 20, "win"), P("b", 8, 20, "loss")]).get("a").delta;
   const weak = rateMatch([P("a", 5, 20, "win"), P("b", 2, 20, "loss")]).get("a").delta;

@@ -1,4 +1,5 @@
 import { cardOf } from "/whot/whot-engine.js";
+import { createActivityCrownBadge } from "/activity-crown.js";
 
 const ROUTES = {
   chess: { api: "/api/chess", page: "/chess", label: "Chess" },
@@ -83,6 +84,56 @@ function outcomeClass(game) {
   if (game?.result?.winner == null) return game?.result?.reason === "draw" ? "draw" : "";
   return "";
 }
+const VERIFIED_BADGE = '<svg class="gh-verified" viewBox="0 0 24 24" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
+function playerAvatar(player) {
+  const avatar = document.createElement("span");
+  avatar.className = "gh-player-avatar";
+  const label = nameOf(player).trim().charAt(0).toUpperCase() || "?";
+  if (player?.photo) {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.referrerPolicy = "no-referrer";
+    img.src = player.photo;
+    img.addEventListener("error", () => { img.remove(); avatar.append(document.createTextNode(label)); }, { once: true });
+    avatar.append(img);
+  } else avatar.textContent = label;
+  return avatar;
+}
+function playerNode(player) {
+  const username = String(player?.username || "").trim();
+  const node = document.createElement(username ? "a" : "span");
+  node.className = username ? "gh-player-profile" : "gh-player-identity";
+  if (username) {
+    node.href = `/u/${encodeURIComponent(username)}`;
+    node.setAttribute("aria-label", `Open ${nameOf(player)} profile`);
+  }
+  node.append(playerAvatar(player));
+  const name = document.createElement("span");
+  name.className = "gh-player-name";
+  name.textContent = nameOf(player);
+  node.append(name);
+  const badges = document.createElement("span");
+  badges.className = "gh-player-badges";
+  if (player?.verified) badges.insertAdjacentHTML("beforeend", VERIFIED_BADGE);
+  if (player?.uid) {
+    const crown = createActivityCrownBadge(player.uid);
+    if (crown) { crown.classList.add("gh-crown"); badges.append(crown); }
+  }
+  node.append(badges);
+  return node;
+}
+function renderPlayers(parent, players) {
+  const list = Array.isArray(players) ? players : [];
+  list.forEach((player, index) => {
+    if (index) {
+      const vs = document.createElement("span");
+      vs.className = "gh-vs";
+      vs.textContent = "vs";
+      parent.append(vs);
+    }
+    parent.append(playerNode(player));
+  });
+}
 function renderGameList() {
   const box = $("ghGames");
   box.replaceChildren();
@@ -91,15 +142,22 @@ function renderGameList() {
   $("ghMessage").hidden = true;
   for (const game of state.games) {
     const isChess = state.kind === "chess" && /^[A-Za-z0-9_-]{1,100}$/.test(String(game.gameId || ""));
-    const button = document.createElement(isChess ? "a" : "button");
-    if (isChess) button.href = `/game-history/chess/${encodeURIComponent(String(game.gameId))}`;
-    else button.type = "button";
+    const button = document.createElement(isChess ? "div" : "button");
+    if (isChess) {
+      button.setAttribute("role", "link");
+      button.tabIndex = 0;
+      button.dataset.href = `/game-history/chess/${encodeURIComponent(String(game.gameId))}`;
+    } else button.type = "button";
     button.className = "gh-game";
     button.dataset.gameId = String(game.gameId || "");
     button.setAttribute("aria-current", String(button.dataset.gameId === state.selectedId));
     const title = document.createElement("div");
     title.className = "gh-game-title";
-    title.append(document.createTextNode((game.players || []).map(nameOf).join(" vs ") || ROUTES[state.kind].label));
+    const players = document.createElement("span");
+    players.className = "gh-players";
+    if ((game.players || []).length) renderPlayers(players, game.players);
+    else players.textContent = ROUTES[state.kind].label;
+    title.append(players);
     const outcome = document.createElement("span");
     outcome.className = `result ${outcomeClass(game)}`;
     outcome.textContent = winnerName(game);
@@ -114,6 +172,11 @@ function renderGameList() {
     if (game.friendly) { const badge = document.createElement("span"); badge.className = "gh-badge"; badge.textContent = "Friendly"; meta.append(badge); }
     if (game.legacy) { const badge = document.createElement("span"); badge.className = "gh-badge"; badge.textContent = "Existing record"; meta.append(badge); }
     button.append(title, meta);
+    if (isChess) {
+      const open = () => { window.location.href = button.dataset.href; };
+      button.addEventListener("click", (event) => { if (!event.target.closest(".gh-player-profile")) open(); });
+      button.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } });
+    }
     if (!isChess) button.addEventListener("click", () => void loadReplay(game));
     box.append(button);
   }
