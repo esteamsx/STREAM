@@ -561,3 +561,6 @@
 .cx-rp-pbar .who{flex:0 0 auto}
 .cx-rp-pbar .cx-pcol{font-size:.7rem;color:var(--muted);white-space:nowrap}
 @media(max-width:480px){.cx-rp-profile>span:last-child{max-width:145px}.cx-rp-pbar{padding-left:5px;padding-right:5px}}
+
+.cx-av.is-guest{background:var(--card2,#1B1B27);color:var(--muted);border:1px solid var(--border-strong)}
+.cx-av.is-guest svg{width:60%;height:60%}

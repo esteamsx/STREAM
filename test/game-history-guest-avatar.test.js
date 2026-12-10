@@ -4,21 +4,23 @@ import { readFileSync } from "node:fs";
 
 const history = readFileSync(new URL("../public/game-history.js", import.meta.url), "utf8");
 const replay = readFileSync(new URL("../public/chess/chess-replay.js", import.meta.url), "utf8");
+const profileHead = /<circle cx="12" cy="8" r="4"\/><path d="M4 21c0-4\.4 3\.6-7 8-7s8 2\.6 8 7"\/>/;
 
-test("game history guest avatars keep the historical photo-or-initial treatment", () => {
+test("game history uses the historical profile-head icon for guests", () => {
   const avatar = history.match(/function playerAvatar\(player\) \{[\s\S]*?\n\}/)?.[0];
   assert.ok(avatar);
-  assert.match(avatar, /const label = nameOf\(player\).*?\n/);
-  assert.match(avatar, /if \(player\?\.photo\)/);
-  assert.match(avatar, /else avatar\.textContent = label/);
-  assert.doesNotMatch(avatar, /GUEST_ICON|is-guest/);
+  assert.match(history, /const GUEST_ICON = '<svg/);
+  assert.match(history, profileHead);
+  assert.match(avatar, /if \(isGuest\(player\)\)/);
+  assert.match(avatar, /insertAdjacentHTML\("beforeend", GUEST_ICON\)/);
+  assert.doesNotMatch(history, /gh-guest-tag/);
 });
 
-test("chess replay guests keep the historical photo-or-initial treatment and guest tag", () => {
+test("chess replay uses the same historical guest icon without duplicating Guest labels", () => {
   const bar = replay.match(/function pbar\(color\) \{[\s\S]*?\n\}/)?.[0];
   assert.ok(bar);
-  assert.match(bar, /const av = h\("div", \{ class: "cx-av", text: name\.trim\(\)\.charAt\(0\)/);
-  assert.match(bar, /if \(p\?\.photo\)/);
-  assert.match(bar, /if \(isGuest\(p\)\) nameRow\.appendChild/);
-  assert.doesNotMatch(bar, /GUEST_ICON|is-guest/);
+  assert.match(replay, /const GUEST_ICON = '<svg/);
+  assert.match(replay, profileHead);
+  assert.match(bar, /if \(isGuest\(p\)\).*?GUEST_ICON/s);
+  assert.doesNotMatch(replay, /cx-guest-tag/);
 });
