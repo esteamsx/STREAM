@@ -51,9 +51,12 @@ function applyTheme() {
 
 /* ---- text helpers ---- */
 const colorName = (c) => (c === "b" ? "Black" : "White");
+const isGuest = (p) => !!p && (p.guest === true || String(p.uid || "").startsWith("guest_"));
+const GUEST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 function nameOf(p, fallback) {
   const n = p && (p.name || p.username);
-  return n && !/^(w|b|white|black)$/i.test(String(n)) ? n : fallback;
+  if (n && !/^(w|b|white|black)$/i.test(String(n))) return n;
+  return isGuest(p) ? "Guest" : fallback;
 }
 function playerOf(color) { return (st.replay.game.players || []).find((p) => p.color === color || p.role === color) || null; }
 function reasonText(reason) {
@@ -164,10 +167,12 @@ function pbar(color) {
     av.textContent = "";
     av.append(img);
   }
-  const profile = p?.username
+  if (isGuest(p)) { av.textContent = ""; av.classList.add("is-guest"); av.insertAdjacentHTML("beforeend", GUEST_ICON); }
+  const profile = p?.username && !isGuest(p)
     ? h("a", { class: "cx-rp-profile", href: `/u/${encodeURIComponent(p.username)}`, "aria-label": `Open ${name} profile` }, [av, h("span", { text: name })])
     : h("span", { class: "cx-rp-profile" }, [av, h("span", { text: name })]);
   const nameRow = h("div", { class: "cx-rp-name" }, [profile]);
+  if (isGuest(p)) nameRow.appendChild(h("span", { class: "cx-guest-tag", text: "Guest" }));
   if (p?.verified) nameRow.insertAdjacentHTML("beforeend", '<svg class="cx-rp-verified" viewBox="0 0 24 24" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>');
   const crown = p?.uid ? createActivityCrownBadge(p.uid) : null;
   if (crown) { crown.classList.add("cx-rp-crown"); nameRow.append(crown); }
