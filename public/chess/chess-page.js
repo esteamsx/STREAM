@@ -908,7 +908,7 @@ function stopPieceAnimation(node) {
   node.style.removeProperty("transform");
 }
 
-function animatePieceMove(node, fromX, fromY, onStart = null) {
+function animatePieceMove(node, fromX, fromY, onComplete = null) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches || Math.hypot(fromX, fromY) < 1) return false;
   const animation = { start: performance.now(), frame: 0 };
   activePieceAnimations.set(node, animation);
@@ -919,12 +919,12 @@ function animatePieceMove(node, fromX, fromY, onStart = null) {
     const progress = Math.min(1, Math.max(0, (now - animation.start) / PIECE_MOVE_DURATION_MS));
     const remaining = 1 - easePieceMove(progress);
     node.style.transform = `translate3d(${fromX * remaining}px, ${fromY * remaining}px, 0)`;
-    if (onStart) { const callback = onStart; onStart = null; callback(); }
     if (progress < 1) animation.frame = requestAnimationFrame(step);
     else {
       activePieceAnimations.delete(node);
       node.classList.remove("cx-moving");
       node.style.removeProperty("transform");
+      if (onComplete) { const callback = onComplete; onComplete = null; callback(); }
     }
   };
   animation.frame = requestAnimationFrame(step);
@@ -956,7 +956,7 @@ function buildBoard() {
   }
 }
 
-function paintBoard(animationInfo = null, onAnimationStart = null) {
+function paintBoard(animationInfo = null, onAnimationComplete = null) {
   const g = state.game;
   if (!g) return;
   const displayChess = g.analysisReviewChess || g.chess;
@@ -1038,16 +1038,16 @@ function paintBoard(animationInfo = null, onAnimationStart = null) {
 
   let soundAttached = false;
   let soundPlayed = false;
-  const startSound = () => {
-    if (soundPlayed || !onAnimationStart) return;
+  const playLandingSound = () => {
+    if (soundPlayed || !onAnimationComplete) return;
     soundPlayed = true;
-    onAnimationStart();
+    onAnimationComplete();
   };
   for (const item of moved) {
-    const onStart = !soundAttached && onAnimationStart ? startSound : null;
-    if (animatePieceMove(item.node, item.dx, item.dy, onStart) && onStart) soundAttached = true;
+    const onComplete = !soundAttached && onAnimationComplete ? playLandingSound : null;
+    if (animatePieceMove(item.node, item.dx, item.dy, onComplete) && onComplete) soundAttached = true;
   }
-  if (onAnimationStart && !soundAttached) requestAnimationFrame(startSound);
+  if (onAnimationComplete && !soundAttached) requestAnimationFrame(playLandingSound);
   if (animationInfo && animationInfo.capture) {
     const landing = cells[animationInfo.to];
     if (landing) {

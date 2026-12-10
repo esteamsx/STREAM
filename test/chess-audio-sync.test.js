@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../public/chess/chess-page.js", import.meta.url), "utf8");
 
-test("local move sound starts from the first paint animation frame", () => {
+test("local move sound is tied to the animation landing frame", () => {
   const afterMove = source.match(/function afterMove\(info\) \{[\s\S]*?\n\}/)?.[0];
   assert.ok(afterMove);
   assert.doesNotMatch(afterMove, /playMoveSound\(info\);\s*g\.last/);
@@ -23,10 +23,14 @@ test("opponent and one-step spectator move sounds are tied to board painting", (
   assert.match(syncSpectatorView, /added\.length === 1 && animationInfo \? \(\) => playMoveSound\(animationInfo\) : null/);
 });
 
-test("the animation invokes its sound callback only once on its first frame", () => {
-  const animation = source.match(/function animatePieceMove\(node, fromX, fromY, onStart = null\) \{[\s\S]*?\n\}/)?.[0];
+test("the animation invokes its sound callback once after reaching and clearing the final transform", () => {
+  const animation = source.match(/function animatePieceMove\(node, fromX, fromY, onComplete = null\) \{[\s\S]*?\n\}/)?.[0];
   assert.ok(animation);
-  assert.match(animation, /if \(onStart\) \{ const callback = onStart; onStart = null; callback\(\); \}/);
+  assert.doesNotMatch(animation, /onComplete\(\)/);
+  const cleanup = animation.lastIndexOf('node.style.removeProperty("transform")');
+  const callback = animation.indexOf("callback();", cleanup);
+  assert.ok(cleanup >= 0 && callback > cleanup, "sound must wait until the animation's final transform is cleared");
+  assert.match(animation, /if \(onComplete\) \{ const callback = onComplete; onComplete = null; callback\(\); \}/);
   assert.match(animation, /return false;/);
   assert.match(animation, /return true;/);
 });
