@@ -52,7 +52,6 @@ function applyTheme() {
 /* ---- text helpers ---- */
 const colorName = (c) => (c === "b" ? "Black" : "White");
 const isGuest = (p) => !!p && (p.guest === true || String(p.uid || "").startsWith("guest_"));
-const GUEST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 function nameOf(p, fallback) {
   const n = p && (p.name || p.username);
   if (n && !/^(w|b|white|black)$/i.test(String(n))) return n;
@@ -167,7 +166,6 @@ function pbar(color) {
     av.textContent = "";
     av.append(img);
   }
-  if (isGuest(p)) { av.textContent = ""; av.classList.add("is-guest"); av.insertAdjacentHTML("beforeend", GUEST_ICON); }
   const profile = p?.username && !isGuest(p)
     ? h("a", { class: "cx-rp-profile", href: `/u/${encodeURIComponent(p.username)}`, "aria-label": `Open ${name} profile` }, [av, h("span", { text: name })])
     : h("span", { class: "cx-rp-profile" }, [av, h("span", { text: name })]);
