@@ -908,8 +908,8 @@ function stopPieceAnimation(node) {
   node.style.removeProperty("transform");
 }
 
-function animatePieceMove(node, fromX, fromY) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || Math.hypot(fromX, fromY) < 1) return;
+function animatePieceMove(node, fromX, fromY, onStart = null) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || Math.hypot(fromX, fromY) < 1) return false;
   const animation = { start: performance.now(), frame: 0 };
   activePieceAnimations.set(node, animation);
   node.classList.add("cx-moving");
@@ -919,6 +919,7 @@ function animatePieceMove(node, fromX, fromY) {
     const progress = Math.min(1, Math.max(0, (now - animation.start) / PIECE_MOVE_DURATION_MS));
     const remaining = 1 - easePieceMove(progress);
     node.style.transform = `translate3d(${fromX * remaining}px, ${fromY * remaining}px, 0)`;
+    if (onStart) { const callback = onStart; onStart = null; callback(); }
     if (progress < 1) animation.frame = requestAnimationFrame(step);
     else {
       activePieceAnimations.delete(node);
@@ -927,6 +928,7 @@ function animatePieceMove(node, fromX, fromY) {
     }
   };
   animation.frame = requestAnimationFrame(step);
+  return true;
 }
 
 function setPieceCode(node, code) {
@@ -954,7 +956,7 @@ function buildBoard() {
   }
 }
 
-function paintBoard(animationInfo = null) {
+function paintBoard(animationInfo = null, onAnimationStart = null) {
   const g = state.game;
   if (!g) return;
   const displayChess = g.analysisReviewChess || g.chess;
@@ -1034,7 +1036,18 @@ function paintBoard(animationInfo = null) {
     }
   }
 
-  for (const item of moved) animatePieceMove(item.node, item.dx, item.dy);
+  let soundAttached = false;
+  let soundPlayed = false;
+  const startSound = () => {
+    if (soundPlayed || !onAnimationStart) return;
+    soundPlayed = true;
+    onAnimationStart();
+  };
+  for (const item of moved) {
+    const onStart = !soundAttached && onAnimationStart ? startSound : null;
+    if (animatePieceMove(item.node, item.dx, item.dy, onStart) && onStart) soundAttached = true;
+  }
+  if (onAnimationStart && !soundAttached) requestAnimationFrame(startSound);
   if (animationInfo && animationInfo.capture) {
     const landing = cells[animationInfo.to];
     if (landing) {
@@ -1158,12 +1171,11 @@ function playMoveSound(info) {
 
 function afterMove(info) {
   const g = state.game;
-  playMoveSound(info);
   g.last = { from: info.from, to: info.to };
   g.selected = null;
   g.targets = new Map();
   g.legal = g.chess.moves();
-  paintBoard(info);
+  paintBoard(info, () => playMoveSound(info));
   renderGameInfo();
 }
 
@@ -2132,7 +2144,6 @@ function onServerMove(ev) {
     const info = g.chess.move({ from: ev.move.from, to: ev.move.to, promotion: ev.move.promotion || undefined });
     if (!info) { connect(); return; }
     animationInfo = info;
-    playMoveSound(info);
     g.last = { from: ev.move.from, to: ev.move.to };
     g.selected = null; g.targets = new Map();
     g.legal = g.chess.moves();
@@ -2142,7 +2153,7 @@ function onServerMove(ev) {
   g.paused = !!ev.paused;
   if (ev.drawOfferCleared) g.drawOffer = null;
   if (g.chess.fen().split(" ").slice(0, 4).join(" ") !== ev.fen.split(" ").slice(0, 4).join(" ")) { connect(); return; }
-  paintBoard(animationInfo);
+  paintBoard(animationInfo, animationInfo ? () => playMoveSound(animationInfo) : null);
   renderGameInfo();
   ackMove(g);
 }
@@ -2427,8 +2438,7 @@ function syncSpectatorView(v, code) {
   if (added.length === 1) {
     const move = added[0];
     animationInfo = g.chess.move({ from: move.uci.slice(0, 2), to: move.uci.slice(2, 4), promotion: move.uci[4] });
-    if (animationInfo) playMoveSound(animationInfo);
-    else g.chess = new Chess(v.fen);
+    if (!animationInfo) g.chess = new Chess(v.fen);
   } else if (added.length > 1 || moves.length < localPlies) {
     const updated = new Chess();
     let valid = true;
@@ -2453,7 +2463,8 @@ function syncSpectatorView(v, code) {
   g.result = v.result;
   if (v.serverTime) state.offset = v.serverTime - Date.now();
   if (added.length || moves.length < localPlies) {
-    paintBoard(added.length === 1 ? animationInfo : null);
+    paintBoard(added.length === 1 ? animationInfo : null,
+      added.length === 1 && animationInfo ? () => playMoveSound(animationInfo) : null);
     renderGameInfo();
   } else tickClocks();
 }
