@@ -602,6 +602,7 @@ async function requireRecentAuthentication(req, res, next) {
 const resetLimiter = new DurableRateLimiter(5, 15 * 60 * 1000, undefined, undefined, { bucket: "reset", getDb: () => db }).middleware();
 const dmcaLimiter = new SimpleRateLimiter(5, 60 * 60 * 1000).middleware();
 const usernameCheckLimiter = new SimpleRateLimiter(40, 60 * 1000).middleware();
+const profileGameStatsLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.uid).middleware();
 const channelApiLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.uid).middleware();
 const botDeployLimiter = new SimpleRateLimiter(5, 60 * 60 * 1000, (req) => req.uid).middleware();
 const botActionLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.uid).middleware();
@@ -853,6 +854,30 @@ app.get("/api/profile/game-stats", requireAuth, async (req, res) => {
   } catch (err) {
     console.error("[profile-game-stats]", err && err.message);
     res.status(500).json({ error: "Could not load your game stats." });
+  }
+});
+app.get("/api/profile/game-stats/:uid", requireAuth, profileGameStatsLimiter, async (req, res) => {
+  const targetUid = String(req.params.uid || "");
+  if (!targetUid || targetUid.length > 128) return res.status(400).set("Cache-Control", "no-store").json({ error: "Invalid player." });
+  try {
+    const profile = await getUserProfile(targetUid);
+    if (!profile || profile.pendingDeletion) return res.status(404).set("Cache-Control", "no-store").json({ error: "Player not found." });
+    const stats = await playerStats.getOverallStats(targetUid);
+    res.set("Cache-Control", "no-store").json({
+      profile: {
+        uid: targetUid,
+        username: profile.username || "",
+        name: [profile.firstName, profile.lastName].filter(Boolean).join(" "),
+        photo: profile.showProfilePhoto === false ? null : (profile.photoURL || null),
+        verified: !!(profile.isAdmin || profile.verified),
+      },
+      stats,
+      self: targetUid === req.uid,
+      viewerIsGuest: false,
+    });
+  } catch (err) {
+    console.error("[profile-game-stats]", err && err.message);
+    res.status(500).set("Cache-Control", "no-store").json({ error: "Could not load this player's game stats." });
   }
 });
 app.get("/api/profile/crown/:uid", (req, res, next) => {

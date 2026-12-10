@@ -131,9 +131,11 @@ function avatar(p, status) {
     box.appendChild(img);
   } else box.appendChild(document.createTextNode(letter));
   if (status) box.appendChild(h("i", { class: "st " + status }));
-  if (!p.bot && p.uid && state.game && (state.game.mode === "online" || (state.game.mode === "bot" && state.me && p.uid === state.me.uid))) {
-    const base = GUEST_TOKEN ? "/api/ludo/guest" : "/api/ludo";
-    attachPlayerCard(box, p, { base, photoSrc, signupNext: GUEST_TOKEN ? "/ludo/guest/" + GUEST_TOKEN + "?claim=1" : "" });
+  if (p && p.uid && !p.bot && (state.me && state.me.uid || (state.game && state.game.mode === "online")) && (!(p.guest || String(p.uid).startsWith("guest_")) || (state.game && state.game.mode === "online"))) {
+    const context = state.game && state.game.mode === "online"
+      ? { base: GUEST_TOKEN ? "/api/ludo/guest" : "/api/ludo", photoSrc, signupNext: GUEST_TOKEN ? "/ludo/guest/" + GUEST_TOKEN + "?claim=1" : "" }
+      : { url: (profile) => "/api/profile/game-stats/" + encodeURIComponent(profile.uid), photoSrc };
+    attachPlayerCard(box, p, context);
   }
   return box;
 }

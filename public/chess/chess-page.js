@@ -105,11 +105,11 @@ function photoSrc(url) {
   return url;
 }
 
-const pcCtx = () => ({ base: BASE, query: "", photoSrc, signupNext: GUEST_TOKEN ? "/chess/guest/" + GUEST_TOKEN + "?claim=1" : "" });
+const pcCtx = () => state.game && state.game.mode === "online"
+  ? ({ base: BASE, query: "", photoSrc, signupNext: GUEST_TOKEN ? "/chess/guest/" + GUEST_TOKEN + "?claim=1" : "" })
+  : ({ url: (profile) => "/api/profile/game-stats/" + encodeURIComponent(profile.uid), photoSrc });
 function pcAvatar(p, status) {
-  const box = avatar(p, status);
-  if (state.game && state.game.mode === "online") attachPlayerCard(box, p, pcCtx);
-  return box;
+  return avatar(p, status);
 }
 function avatar(p, status) {
   const letter = (p && (p.name || p.username) || "?").trim().charAt(0).toUpperCase() || "?";
@@ -123,6 +123,7 @@ function avatar(p, status) {
     box.appendChild(img);
   } else box.appendChild(document.createTextNode(letter));
   if (status) box.appendChild(h("i", { class: "st " + status }));
+  if (p && p.uid && !p.bot && (state.me && state.me.uid || (state.game && state.game.mode === "online")) && (!(p.guest || String(p.uid).startsWith("guest_")) || (state.game && state.game.mode === "online"))) attachPlayerCard(box, p, pcCtx);
   return box;
 }
 

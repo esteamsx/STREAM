@@ -2769,9 +2769,33 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     document.getElementById('pfWrap').style.display = 'block';
     setAvatar(user);
     setProfileAvatarCrown(user.uid, !!user.isSelf);
+    const statsHitArea = user.isViewerLoggedIn && user.uid ? document.createElement('button') : null;
+    if (statsHitArea) {
+      statsHitArea.type = 'button';
+      statsHitArea.className = 'pf-avatar-stats-hitarea';
+      statsHitArea.setAttribute('aria-label', 'View ' + (user.username || 'player') + ' game rating breakdown');
+      statsHitArea.title = 'Tap to view this player’s game rating breakdown';
+      document.getElementById('pfAvatarWrap').appendChild(statsHitArea);
+      statsHitArea.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          const { openPlayerCard } = await import('/player-card.js');
+          openPlayerCard({
+            uid: user.uid,
+            name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username,
+            username: user.username,
+            photo: user.showProfilePhoto === false ? null : (user.photoURL || null),
+            verified: !!(user.isAdmin || user.verified),
+          }, { url: '/api/profile/game-stats/' + encodeURIComponent(user.uid), editUrl: user.isSelf ? '/account' : undefined });
+        } catch (err) {
+          showToast('Could not open this player’s game stats. Please try again.');
+        }
+      });
+    }
     if (window.EsStatus) {
       EsStatus.init();
-      EsStatus.ring(document.getElementById('pfAvatar'), user.uid, document.getElementById('pfAvatarWrap'));
+      EsStatus.ring(document.getElementById('pfAvatar'), user.uid, statsHitArea || document.getElementById('pfAvatarWrap'));
     }
     document.getElementById('pfName').innerHTML =
       (((user.firstName || '') + ' ' + (user.lastName || '')).trim() || ('@' + user.username)) +
