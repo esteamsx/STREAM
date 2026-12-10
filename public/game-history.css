@@ -87,7 +87,3 @@
 .gh-count-player.active{border-color:var(--accent);color:var(--accent)}
 @media(max-width:800px){.gh-grid.has-replay{grid-template-columns:1fr;max-width:920px}.gh-grid.has-replay .gh-list{max-height:34dvh;flex:0 1 34dvh}.gh-stage{min-height:240px}.gh-replay{padding:13px;overflow-y:auto}}
 @media(max-width:480px){.gh-panel-head{padding:13px}.gh-token-row{gap:6px}.gh-token-card{padding:7px}}
-
-.gh-player-avatar.is-guest{background:var(--card2,#1B1B27);color:var(--muted);border-color:var(--border-strong)}
-.gh-player-avatar.is-guest svg{width:62%;height:62%}
-.gh-guest-tag{font-size:.58rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 6px;border-radius:999px;border:1px solid var(--border-strong);color:var(--muted)}

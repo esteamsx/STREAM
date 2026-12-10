@@ -34,7 +34,7 @@ ${cfg.protectionCSS || ""}
   --nav-bg:rgba(255,255,255,.92);
 }
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{min-height:100%;overscroll-behavior-y:none}
+html,body{min-height:100%}
 body{background:var(--dark);color:var(--text);font-family:var(--font-body);overflow-x:hidden;position:relative}
 button,input,select,textarea{font-family:inherit;color:inherit}
 button{cursor:pointer}
