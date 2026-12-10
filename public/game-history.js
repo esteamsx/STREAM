@@ -63,7 +63,9 @@ async function api(url) {
 }
 
 function nameOf(player) {
-  return player?.name || player?.username || COLOR_LABELS[player?.color] || (player?.seat != null ? `Player ${Number(player.seat) + 1}` : "Player");
+  const own = player?.name || player?.username;
+  if (own && !/^(w|b|white|black)$/i.test(String(own))) return own;
+  return COLOR_LABELS[player?.color] || (player?.seat != null ? `Player ${Number(player.seat) + 1}` : "Player");
 }
 function whenOf(value) {
   const n = Number(value) || 0;

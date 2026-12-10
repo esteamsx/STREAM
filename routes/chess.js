@@ -107,6 +107,23 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     }
   };
 
+  // Saved games only keep a role ("w"/"b") when the player had no name at the time, so look up the real name (cached) for those.
+  const historyNames = new Map();
+  const isRoleName = (p) => !p.name || p.name === p.role || p.name === p.color || /^(w|b|white|black)$/i.test(String(p.name));
+  async function withRealNames(players) {
+    return Promise.all((Array.isArray(players) ? players : []).map(async (p) => {
+      if (!p || !p.uid || String(p.uid).startsWith("guest_") || !isRoleName(p)) return p;
+      let hit = historyNames.get(p.uid);
+      if (!hit || Date.now() - hit.at > 10 * 60 * 1000) {
+        const prof = await getUserProfile(p.uid).catch(() => null);
+        hit = { at: Date.now(), name: prof ? ([prof.firstName, prof.lastName].filter(Boolean).join(" ") || prof.username || "") : "", username: prof?.username || "" };
+        if (historyNames.size > 500) historyNames.clear();
+        historyNames.set(p.uid, hit);
+      }
+      return hit.name ? { ...p, name: hit.name, username: p.username || hit.username } : p;
+    }));
+  }
+
   router.get("/api/chess/history", requireAuth, readLimiter, async (req, res) => {
     const history = mpRuntime.gameReplayHistory;
     if (!history) return res.status(503).set("Cache-Control", "no-store").json({ error: "Game history is temporarily unavailable." });
@@ -114,6 +131,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
       const limit = Math.max(1, Math.min(50, Number.parseInt(req.query.limit, 10) || 30));
       const result = await history.list(req.uid, "chess", limit);
       const games = Array.isArray(result) ? result : (Array.isArray(result?.games) ? result.games : []);
+      for (const g of games) g.players = await withRealNames(g.players);
       return res.set("Cache-Control", "no-store").json({ games });
     } catch (e) {
       console.error("[chess] replay history", e && e.message);
@@ -128,6 +146,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     try {
       const replay = await history.get(req.uid, "chess", gameId);
       if (!replay) return res.status(404).set("Cache-Control", "no-store").json({ error: "Saved game not found." });
+      if (replay.game) replay.game.players = await withRealNames(replay.game.players);
       const mine = (replay.game?.players || []).find((p) => p && p.uid === req.uid);
       return res.set("Cache-Control", "no-store").json({ ...replay, viewerColor: mine && (mine.color === "b" || mine.role === "b") ? "b" : "w" });
     } catch (e) {

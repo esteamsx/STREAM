@@ -48,7 +48,10 @@ function applyTheme() {
 
 /* ---- text helpers ---- */
 const colorName = (c) => (c === "b" ? "Black" : "White");
-function nameOf(p, fallback) { return (p && (p.name || p.username)) || fallback; }
+function nameOf(p, fallback) {
+  const n = p && (p.name || p.username);
+  return n && !/^(w|b|white|black)$/i.test(String(n)) ? n : fallback;
+}
 function playerOf(color) { return (st.replay.game.players || []).find((p) => p.color === color || p.role === color) || null; }
 function reasonText(reason) {
   const r = String(reason || "").replace(/_/g, " ").trim();

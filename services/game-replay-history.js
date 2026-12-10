@@ -49,18 +49,19 @@ function chessFrames(game) {
   const frames = [{ index: 0, event: { type: "start" }, state: { fen: position.fen() || STANDARD_FEN } }];
   for (let i = 0; i < moves.length && i < MAX_FRAMES - 1; i++) {
     const move = moves[i] || {};
-    let fen = typeof move.fen === "string" ? cleanText(move.fen, 120) : "";
-    if (fen) {
-      try { position = new Chess(fen); } catch { fen = ""; }
-    }
-    if (!fen) {
-      try {
-        const uci = String(move.uci || "");
-        const replayMove = /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)
-          ? { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined }
-          : String(move.san || "");
-        if (replayMove && position.move(replayMove)) fen = position.fen();
-      } catch { /* retain a null frame when an older record has no replayable move */ }
+    let fen = "";
+    // Replay the recorded move itself so every frame is the position AFTER that move, through to the final (mating) move.
+    // Older saved records can carry a fen from the analysis step that is the position BEFORE the move, so a stored fen is only a fallback.
+    try {
+      const uci = String(move.uci || "");
+      const replayMove = /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)
+        ? { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined }
+        : String(move.san || "");
+      if (replayMove && position.move(replayMove)) fen = position.fen();
+    } catch { /* fall back to the stored position below */ }
+    if (!fen && typeof move.fen === "string" && move.fen) {
+      const stored = cleanText(move.fen, 120);
+      try { position = new Chess(stored); fen = stored; } catch { fen = ""; }
     }
     frames.push({
       index: i + 1,
