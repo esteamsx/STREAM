@@ -25,10 +25,11 @@
 .gh-players{display:flex;align-items:center;gap:6px;flex:1;min-width:0;flex-wrap:wrap}
 .gh-player-profile,.gh-player-identity{display:inline-flex;align-items:center;gap:6px;min-width:0;color:var(--text);text-decoration:none;border-radius:999px;padding:2px 4px 2px 2px}
 .gh-player-profile:hover,.gh-player-profile:focus-visible{color:var(--accent);background:rgba(0,224,255,.08)}
-.gh-player-profile .gh-player-name{max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gh-player-profile .gh-player-name,.gh-player-identity .gh-player-name{max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gh-player-avatar{width:26px;height:26px;flex:0 0 26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#04141a;font-size:.68rem;font-weight:800;border:1px solid var(--border-strong)}
 .gh-player-avatar img{width:100%;height:100%;object-fit:cover}
 .gh-player-badges{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}
+.gh-guest-badge{flex:0 0 auto;color:var(--muted);font-size:.58rem;padding:2px 6px}
 .gh-verified{width:14px;height:14px;display:inline-block;vertical-align:middle}
 .gh-crown.ac-trigger{top:0;width:19px;height:19px;margin-left:0;padding:1px}
 .gh-vs{color:var(--muted2);font-size:.72rem;font-weight:600}

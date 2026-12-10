@@ -8,6 +8,8 @@ import { createActivityCrownBadge } from "/activity-crown.js";
 
 const $ = (id) => document.getElementById(id);
 const FILES = "abcdefgh";
+const CAPTURE_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const CAPTURE_START_COUNT = { p: 8, n: 2, b: 2, r: 2, q: 1 };
 const BOARD_IDS = ["classic", "ocean", "royal", "sunset", "wood", "mono", "midnight"];
 const STEP_MS = 900;
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 001.5.86l10.5-6.5a1 1 0 000-1.72L9.5 4.64A1 1 0 008 5.5z"/></svg>';
@@ -36,6 +38,38 @@ function pieceSvg(code) {
   use.setAttribute("href", "#" + code);
   svg.appendChild(use);
   return svg;
+}
+function capturedAt(frame) {
+  const lost = { w: [], b: [] };
+  const fen = frame?.state?.fen;
+  if (!fen) return { lost, score: 0 };
+  let position;
+  try { position = new Chess(fen); } catch { return { lost, score: 0 }; }
+  const have = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
+  for (const row of position.grid()) for (const piece of row) if (piece && have[piece.color]?.[piece.type] !== undefined) have[piece.color][piece.type]++;
+  let score = 0;
+  for (const color of ["w", "b"]) {
+    for (const type of ["q", "r", "b", "n", "p"]) {
+      const count = Math.max(0, CAPTURE_START_COUNT[type] - have[color][type]);
+      for (let i = 0; i < count; i++) lost[color].push(type);
+      score += (color === "w" ? -1 : 1) * count * CAPTURE_VALUE[type];
+    }
+  }
+  return { lost, score };
+}
+function renderCapturedMaterial(frame) {
+  const cap = capturedAt(frame);
+  const fill = (color, takerColor) => {
+    const box = document.querySelector('[data-cap="' + takerColor + '"]');
+    if (!box) return;
+    box.replaceChildren();
+    const taken = cap.lost[color === "w" ? "b" : "w"];
+    for (const type of taken) box.appendChild(pieceSvg((color === "w" ? "b" : "w") + type));
+    const advantage = takerColor === "w" ? cap.score : -cap.score;
+    if (advantage > 0) box.appendChild(h("em", { text: "+" + advantage }));
+  };
+  fill("b", "w");
+  fill("w", "b");
 }
 function store(key, fallback) {
   try { const v = localStorage.getItem("cx_" + key); return v == null ? fallback : v; } catch { return fallback; }
@@ -175,7 +209,8 @@ function pbar(color) {
   if (p?.verified) nameRow.insertAdjacentHTML("beforeend", '<svg class="cx-rp-verified" viewBox="0 0 24 24" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>');
   const crown = p?.uid ? createActivityCrownBadge(p.uid) : null;
   if (crown) { crown.classList.add("cx-rp-crown"); nameRow.append(crown); }
-  return h("div", { class: "cx-pbar cx-rp-pbar" }, [nameRow, h("div", { class: "who" }, [h("span", { class: "cx-pcol", text: colorName(color) })])]);
+  const who = h("div", { class: "who cx-rp-who" }, [nameRow, h("div", { class: "cx-cap", "data-cap": color })]);
+  return h("div", { class: "cx-pbar cx-rp-pbar" }, [who, h("span", { class: "cx-pcol", text: colorName(color) })]);
 }
 
 /* ---- frame + playback ---- */
@@ -213,6 +248,7 @@ function show() {
   if (st.index < frames.length - 1) st.resultSoundIndex = -1;
   const frame = frames[st.index];
   const ok = paintBoard(frame, st.index > 0);
+  if (ok) renderCapturedMaterial(frame);
   const last = frames.length - 1;
   const ev = frame.event || {};
   let status;

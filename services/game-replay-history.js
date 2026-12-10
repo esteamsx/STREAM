@@ -23,7 +23,8 @@ const safeResult = (result) => {
 };
 const safePlayer = (uid, role, source = {}, profile = {}) => {
   const guest = typeof uid === "string" && uid.startsWith("guest_");
-  const name = cleanText(profile.name || profile.displayName || profile.username || source.name || (guest ? "Guest" : (Number.isInteger(source.seat) ? `Player ${source.seat + 1}` : role)), 60);
+  const nameCandidates = [profile.name, profile.displayName, profile.username, source.displayName, source.name].map((value) => cleanText(value, 60)).filter(Boolean);
+  const name = nameCandidates.find((value) => !/^(w|b|white|black|guest)$/i.test(value)) || nameCandidates[0] || (guest ? "Guest" : (Number.isInteger(source.seat) ? `Player ${source.seat + 1}` : role));
   return {
     uid,
     role: cleanText(role, 16),
@@ -43,7 +44,7 @@ function legacyPlayers(record) {
     let color = record.players?.[uid]?.color;
     if (!color) color = !taken.has("w") ? "w" : !taken.has("b") ? "b" : (i === 0 ? "w" : "b");
     if (!record.players?.[uid]?.color) taken.add(color);
-    return safePlayer(uid, color, { color }, {});
+    return safePlayer(uid, color, { color, name: record.guestNames?.[uid] }, {});
   }).sort((a, b) => (a.color === "w" ? -1 : 1) - (b.color === "w" ? -1 : 1));
 }
 

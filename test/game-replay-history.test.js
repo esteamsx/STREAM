@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createGameReplayHistory } from "../services/game-replay-history.js";
+
+const chessReplaySource = readFileSync(new URL("../public/chess/chess-replay.js", import.meta.url), "utf8");
 
 function memoryFirestore() {
   const data = new Map();
@@ -147,4 +150,26 @@ test("restores guest seats in legacy Chess history and marks new guest players",
   const saved = await history.get("alice", "chess", "new-guest");
   const guest = saved.game.players.find((player) => player.uid === "guest_new");
   assert.deepEqual({ name: guest.name, username: guest.username, guest: guest.guest }, { name: "Quick Guest", username: "", guest: true });
+});
+
+test("restores stored guest names from legacy Chess records", async () => {
+  const db = memoryFirestore();
+  await db.collection("chessFairPlayGames").doc("legacy-named-guest").set({
+    gameId: "legacy-named-guest", playerUids: ["alice"], participantUids: ["alice", "guest_theodora"],
+    players: { alice: { color: "w" } }, guestNames: { guest_theodora: "Theodora" }, moves: [],
+  });
+  const replay = await createGameReplayHistory({ db }).get("alice", "chess", "legacy-named-guest");
+  const guest = replay.game.players.find((player) => player.uid === "guest_theodora");
+  assert.equal(guest.name, "Theodora");
+  assert.equal(guest.guest, true);
+});
+
+test("saved Chess replay renders captured pieces and material advantage beneath player names", () => {
+  assert.match(chessReplaySource, /function capturedAt\(frame\)/);
+  assert.match(chessReplaySource, /CAPTURE_VALUE = \{ p: 1, n: 3, b: 3, r: 5, q: 9 \}/);
+  assert.match(chessReplaySource, /function renderCapturedMaterial\(frame\)/);
+  assert.match(chessReplaySource, /box\.appendChild\(pieceSvg\(/);
+  assert.match(chessReplaySource, /h\("em", \{ text: "\+" \+ advantage \}\)/);
+  assert.match(chessReplaySource, /class: "cx-cap", "data-cap": color/);
+  assert.match(chessReplaySource, /if \(ok\) renderCapturedMaterial\(frame\)/);
 });

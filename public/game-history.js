@@ -118,6 +118,12 @@ function playerNode(player) {
   name.className = "gh-player-name";
   name.textContent = nameOf(player);
   node.append(name);
+  if (isGuest(player)) {
+    const guestBadge = document.createElement("span");
+    guestBadge.className = "gh-badge gh-guest-badge";
+    guestBadge.textContent = "Guest";
+    node.append(guestBadge);
+  }
   const badges = document.createElement("span");
   badges.className = "gh-player-badges";
   if (player?.verified) badges.insertAdjacentHTML("beforeend", VERIFIED_BADGE);

@@ -10,6 +10,12 @@ const AUDIT = "chessFairPlayAudit";
 const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const MAX_EVENTS_PER_GAME = 80;
 const activityWindows = new Map();
+function guestDisplayName(profile = {}) {
+  const values = [profile.name, profile.displayName, profile.username]
+    .map((value) => String(value || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60))
+    .filter(Boolean);
+  return values.find((value) => !/^guest$/i.test(value)) || values[0] || "";
+}
 
 export async function recordChessActivity({ uid, gameId, event, durationMs = 0 }) {
   if (!process.env.FIREBASE_SERVICE_ACCOUNT_KEY || !uid || !gameId || !["away", "return"].includes(event)) return { recorded: false };
@@ -35,7 +41,14 @@ export async function analyzeAndSaveChessGame(game) {
   const moves = (game.moves || []).map((m) => m.uci);
   const activitySnap = await db.collection(ACTIVITY).where("gameId", "==", String(game.id)).get().catch(() => null);
   const activities = activitySnap ? activitySnap.docs.map((d) => d.data()) : [];
-  const record = { gameId: String(game.id), status: "over", participantUids: [...new Set([game.players?.w, game.players?.b].filter((uid) => typeof uid === "string" && uid.length > 0))], playerUids: [], players: {}, moves: (game.moves || []).map((m) => ({ uci: m.uci, san: m.san, color: m.color || null, fen: m.fen || null, at: Number(m.at) || null, thinkMs: Number(m.thinkMs) || 0, clockMs: Number(m.clockMs) || 0 })), gameMode: game.gameMode || "quick", friendly: game.friendly === true, result: game.result || null, createdAt: Number(game.createdAt) || Date.now(), endedAt: Number(game.endedAt) || Date.now(), expiresAt: Date.now() + RETENTION_MS, reviewed: false, decision: null };
+  const participantUids = [...new Set([game.players?.w, game.players?.b].filter((uid) => typeof uid === "string" && uid.length > 0))];
+  const guestNames = {};
+  for (const uid of participantUids) {
+    if (!uid.startsWith("guest_")) continue;
+    const name = guestDisplayName(game.profiles?.[uid]);
+    if (name) guestNames[uid] = name;
+  }
+  const record = { gameId: String(game.id), status: "over", participantUids, guestNames, playerUids: [], players: {}, moves: (game.moves || []).map((m) => ({ uci: m.uci, san: m.san, color: m.color || null, fen: m.fen || null, at: Number(m.at) || null, thinkMs: Number(m.thinkMs) || 0, clockMs: Number(m.clockMs) || 0 })), gameMode: game.gameMode || "quick", friendly: game.friendly === true, result: game.result || null, createdAt: Number(game.createdAt) || Date.now(), endedAt: Number(game.endedAt) || Date.now(), expiresAt: Date.now() + RETENTION_MS, reviewed: false, decision: null };
   for (const color of ["w", "b"]) {
     const uid = String(game.players?.[color] || "");
     if (!uid || uid.startsWith("guest_")) continue;

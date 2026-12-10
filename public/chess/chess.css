@@ -558,7 +558,7 @@
 .cx-rp-profile>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:clamp(100px,28vw,240px);font-size:.84rem;font-weight:700}
 .cx-rp-verified{width:15px;height:15px;flex:0 0 15px}
 .cx-rp-crown.ac-trigger{top:0;width:20px;height:20px;margin-left:0}
-.cx-rp-pbar .who{flex:0 0 auto}
+.cx-rp-pbar .who{flex:1;min-width:0}
 .cx-rp-pbar .cx-pcol{font-size:.7rem;color:var(--muted);white-space:nowrap}
 @media(max-width:480px){.cx-rp-profile>span:last-child{max-width:145px}.cx-rp-pbar{padding-left:5px;padding-right:5px}}
 
