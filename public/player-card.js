@@ -8,8 +8,10 @@ const CSS = `
 .pc-ov.in{opacity:1}
 .pc-card{position:relative;width:100%;max-width:340px;border-radius:30px;padding:26px 22px 22px;text-align:center;color:var(--text,#F3F3FA);font-family:var(--font-body,Inter,-apple-system,sans-serif);background:linear-gradient(150deg,rgba(255,255,255,.17),rgba(255,255,255,.05) 55%,rgba(124,92,255,.10));border:1px solid rgba(255,255,255,.2);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.05);-webkit-backdrop-filter:blur(34px) saturate(1.7);backdrop-filter:blur(34px) saturate(1.7);transform:translateY(18px) scale(.92);opacity:0;transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .28s ease}
 .pc-ov.in .pc-card{transform:none;opacity:1}
+.pc-card:focus{outline:none}
 :root[data-theme="light"] .pc-card{color:#14141c;background:linear-gradient(150deg,rgba(255,255,255,.78),rgba(255,255,255,.5));border-color:rgba(20,20,40,.1);box-shadow:0 30px 70px rgba(30,30,60,.25),inset 0 1px 0 rgba(255,255,255,.9)}
-.pc-x{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.pc-x{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;outline:none}
+.pc-x:focus-visible{box-shadow:0 0 0 2px currentColor}
 .pc-x svg{width:14px;height:14px}
 .pc-av{width:92px;height:92px;margin:2px auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 2.2rem var(--font-display,'Space Grotesk',Inter,sans-serif);color:#fff;background:linear-gradient(135deg,var(--accent2,#7c5cff),var(--accent,#00E0FF));box-shadow:0 0 0 3px rgba(255,255,255,.16),0 14px 34px rgba(0,0,0,.4);overflow:hidden}
 .pc-av img{width:100%;height:100%;object-fit:cover;display:block}
@@ -140,6 +142,7 @@ export function openPlayerCard(profile, ctx) {
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-label", "Player profile");
+  card.setAttribute("tabindex", "-1");
   const x = el("button", "pc-x");
   x.type = "button";
   x.setAttribute("aria-label", "Close");
@@ -163,7 +166,7 @@ export function openPlayerCard(profile, ctx) {
   ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
   document.addEventListener("keydown", onKey);
   requestAnimationFrame(() => ov.classList.add("in"));
-  x.focus({ preventScroll: true });
+  card.focus({ preventScroll: true });
 
   const skel = el("div", "pc-skel");
   for (const [w, h2, r] of [[92, 92, "50%"], [140, 16, "8px"], [100, 12, "8px"], [220, 44, "14px"]]) {

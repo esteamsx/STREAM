@@ -38,3 +38,12 @@ test("all five game pages attach player cards to account avatars beyond active b
     assert.match(source, /\/api\/profile\/game-stats\//);
   }
 });
+
+test("ratings overlay opens on the dialog and keeps a circular keyboard focus cue", () => {
+  const playerCard = read("../public/player-card.js");
+  assert.match(playerCard, /card\.setAttribute\("tabindex", "-1"\)/);
+  assert.match(playerCard, /\.pc-card:focus\{outline:none\}/);
+  assert.match(playerCard, /\.pc-x:focus-visible\{box-shadow:0 0 0 2px currentColor\}/);
+  assert.match(playerCard, /card\.focus\(\{ preventScroll: true \}\)/);
+  assert.doesNotMatch(playerCard, /x\.focus\(/);
+});
