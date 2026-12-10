@@ -19,6 +19,7 @@ import { renderWhot } from "./views/whot.js";
 import { renderSnakes } from "./views/snakes.js";
 import { renderTtt } from "./views/tictactoe.js";
 import { renderGameHistory } from "./views/game-history.js";
+import { renderChessReplay } from "./views/chess-replay.js";
 import { renderMovies } from "./views/movies.js";
 import { renderHome } from "./views/home.js";
 import { readAndroidApkVersion } from "./services/android-apk-version.js";
@@ -1045,6 +1046,7 @@ const cachedWhotHtml = renderWhot(authPageConfig);
 const cachedSnakesHtml = renderSnakes(authPageConfig);
 const cachedTttHtml = renderTtt(authPageConfig);
 const cachedGameHistoryHtml = renderGameHistory(authPageConfig);
+const cachedChessReplayHtml = renderChessReplay(authPageConfig);
 const cachedAccountGuestHtml = wrapWithGuestBlur(cachedAccountHtml, "/account");
 const cachedProfileHtml = renderProfile(authPageConfig);
 const cachedAdminHtml = renderAdmin(authPageConfig);
@@ -1314,6 +1316,12 @@ app.get("/promote", scrapeGate, requireUser, (req, res) => {
 app.get("/game-history", scrapeGate, requireUser, (req, res) => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
   res.send(cachedGameHistoryHtml);
+});
+
+app.get("/game-history/chess/:gameId", scrapeGate, requireUser, (req, res) => {
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(String(req.params.gameId || ""))) return res.redirect(302, "/game-history?kind=chess");
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  res.send(cachedChessReplayHtml);
 });
 
 app.get("/chess", scrapeGate, requireUser, (req, res) => {

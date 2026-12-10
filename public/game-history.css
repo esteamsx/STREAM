@@ -1,0 +1,78 @@
+/* Saved game history list. Built on the site variables and the Chess glass cards so it matches the rest of ES TEAMS TV. */
+.gh-wrap{max-width:1040px;margin-left:auto;margin-right:auto}
+.gh-head{margin:6px 0 16px;text-align:center}
+.gh-head h1{font-family:var(--font-display);font-size:clamp(1.5rem,5vw,2rem);letter-spacing:-.02em}
+.gh-head p{color:var(--muted);font-size:.85rem;margin-top:6px;line-height:1.5}
+.gh-tabs{display:flex;gap:6px;padding:5px;border-radius:14px;background:var(--cx-glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--border);margin-bottom:14px;overflow-x:auto;scrollbar-width:none}
+.gh-tabs::-webkit-scrollbar{display:none}
+.gh-tab{flex:1 0 auto;padding:11px 14px;border-radius:10px;border:none;background:transparent;color:var(--muted);font-weight:700;font-size:.85rem;white-space:nowrap;transition:background .2s var(--ease),color .2s var(--ease)}
+.gh-tab[aria-selected="true"]{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#04141a}
+.gh-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:560px;margin:0 auto}
+.gh-grid.has-replay{max-width:1040px;grid-template-columns:minmax(255px,.78fr) minmax(0,1.55fr);align-items:start}
+.gh-panel{min-width:0;padding:0;overflow:hidden}
+.gh-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:15px 18px;border-bottom:1px solid var(--border)}
+.gh-panel-head h2{font:700 1rem var(--font-display)}
+.gh-count{color:var(--muted);font-size:.75rem}
+.gh-message{padding:22px 18px;color:var(--muted);font-size:.84rem;line-height:1.5;text-align:center}
+.gh-message[data-kind="error"]{color:#ff6b7d}
+.gh-list{display:flex;flex-direction:column;max-height:640px;overflow-y:auto;overscroll-behavior:contain;padding:8px;gap:7px}
+.gh-game{display:block;width:100%;text-align:left;text-decoration:none;color:var(--text);border:1px solid var(--border);border-radius:14px;background:var(--cx-glass);padding:12px 14px;transition:border-color .2s var(--ease),transform .2s var(--ease),background .2s var(--ease)}
+.gh-game:hover,.gh-game:focus-visible,.gh-game[aria-current="true"]{border-color:var(--accent);background:rgba(0,224,255,.07)}
+.gh-game:active{transform:scale(.985)}
+.gh-game-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:.85rem}
+.gh-game-title .result{margin-left:auto;color:var(--green);font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.gh-game-title .result.draw{color:#ffb020}
+.gh-game-meta{display:flex;gap:7px;flex-wrap:wrap;color:var(--muted);font-size:.72rem;margin-top:6px}
+.gh-badge{font-size:.62rem;border:1px solid var(--border-strong);border-radius:999px;padding:2px 7px}
+.gh-empty-view{min-height:320px;display:grid;place-items:center;text-align:center;padding:28px;color:var(--muted);font-size:.85rem}
+.gh-empty-view strong{display:block;color:var(--text);margin-bottom:7px;font-family:var(--font-display)}
+.gh-replay{padding:18px}
+.gh-replay-top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.gh-replay-top h2{margin:0 0 4px;font:700 1.05rem var(--font-display)}
+.gh-sub{color:var(--muted);font-size:.78rem}
+.gh-status{color:var(--muted);font-size:.75rem;text-align:right}
+.gh-stage{min-height:260px;border-radius:15px;border:1px solid var(--border);background:var(--cx-glass);display:grid;place-items:center;padding:16px;overflow:hidden}
+.gh-event{min-height:30px;margin:12px 2px;color:var(--muted);font-size:.82rem;text-align:center}
+.gh-controls{display:flex;align-items:center;justify-content:center;gap:10px}
+.gh-control{width:46px;height:42px;border:1px solid var(--border-strong);border-radius:12px;background:var(--cx-glass);font-size:1.08rem;font-weight:800;transition:transform .2s var(--ease),border-color .2s var(--ease)}
+.gh-control:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.gh-control:active:not(:disabled){transform:scale(.92)}
+.gh-control.play{width:90px;background:linear-gradient(90deg,var(--accent),var(--accent2));color:#04141a;border:0;font-size:.78rem}
+.gh-control:disabled{opacity:.4;cursor:not-allowed}
+.gh-progress{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--muted);font-size:.72rem}
+.gh-progress input{flex:1;accent-color:var(--accent)}
+.gh-back-game{display:inline-block;margin-top:15px;color:var(--muted);font-size:.78rem;text-decoration:none}
+.gh-back-game:hover{color:var(--accent)}
+.gh-chess{width:min(100%,460px);aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);border-radius:12px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.4)}
+.gh-square{display:grid;place-items:center;font-family:serif;font-size:clamp(1.45rem,6vw,3.25rem);line-height:1}
+.gh-square.light{background:#3d4d69;color:#f2f6ff}.gh-square.dark{background:#25314a;color:#f2f6ff}
+.gh-ludo{width:min(100%,430px);display:grid;gap:9px}
+.gh-turn{display:flex;justify-content:center;gap:8px;align-items:center;color:var(--muted);font-size:.82rem}
+.gh-die{font-size:1rem;color:var(--text);font-weight:800;border-radius:8px;padding:4px 10px;background:var(--cx-glass);border:1px solid var(--border)}
+.gh-token-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.gh-token-card{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--cx-glass);font-size:.75rem}
+.gh-token-card b{display:block;text-transform:capitalize;margin-bottom:6px}
+.gh-token-list{display:flex;flex-wrap:wrap;gap:5px}
+.gh-token{padding:3px 7px;border-radius:999px;background:var(--cx-glass);border:1px solid var(--border);font:600 .67rem var(--font-mono)}
+.gh-token.red{color:#ff7588}.gh-token.green{color:#55d8aa}.gh-token.yellow{color:#f1d46e}.gh-token.blue{color:#70caff}
+.gh-snakes{width:min(100%,430px);aspect-ratio:1;display:grid;grid-template-columns:repeat(10,1fr);border-radius:10px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.4)}
+.gh-cell{position:relative;display:grid;place-items:center;background:#d8e5d7;color:#253045;font-size:clamp(.42rem,1.25vw,.72rem);font-weight:700;border:1px solid rgba(0,0,0,.08)}
+.gh-cell:nth-child(4n+1),.gh-cell:nth-child(4n){background:#c4d9c9}
+.gh-markers{position:absolute;left:1px;right:1px;bottom:1px;display:flex;justify-content:center;gap:1px}
+.gh-marker{width:9px;height:9px;border-radius:50%;border:1px solid rgba(255,255,255,.75)}
+.gh-marker.red{background:#ed4059}.gh-marker.green{background:#12a777}.gh-marker.yellow{background:#eabf25}.gh-marker.blue{background:#259fe2}
+.gh-tick{position:absolute;top:0;right:1px;color:#8b6a2e;font-size:.52rem}
+.gh-ttt{width:min(100%,360px);aspect-ratio:1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gh-ttt-cell{display:grid;place-items:center;border-radius:15px;background:var(--cx-glass);border:1px solid var(--border-strong);font:700 clamp(2rem,8vw,4rem) var(--font-display)}
+.gh-ttt-cell.x{color:var(--accent)}.gh-ttt-cell.o{color:#b39aff}
+.gh-whot{width:min(100%,460px);display:grid;gap:12px}
+.gh-whot-center{display:flex;justify-content:center;align-items:center;gap:15px}
+.gh-card-face{width:82px;height:110px;border:2px solid var(--border-strong);border-radius:12px;display:grid;place-items:center;background:linear-gradient(145deg,#fff,#dce4ef);color:#222;font-weight:800;font-size:1.25rem;box-shadow:0 8px 20px rgba(0,0,0,.2)}
+.gh-card-face.top{background:linear-gradient(145deg,#c7f8ff,#b6a7ff);font-size:1.05rem}
+.gh-whot-hand{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
+.gh-card-small{width:46px;height:66px;border-radius:8px;background:linear-gradient(145deg,#fff,#dce4ef);color:#222;display:grid;place-items:center;font-size:.75rem;font-weight:800;border:1px solid rgba(0,0,0,.15)}
+.gh-counts{display:flex;justify-content:center;flex-wrap:wrap;gap:7px}
+.gh-count-player{border:1px solid var(--border);border-radius:999px;padding:5px 9px;color:var(--muted);font-size:.7rem}
+.gh-count-player.active{border-color:var(--accent);color:var(--accent)}
+@media(max-width:800px){.gh-grid.has-replay{grid-template-columns:1fr;max-width:560px}.gh-list{max-height:300px}.gh-stage{min-height:240px}.gh-replay{padding:13px}}
+@media(max-width:480px){.gh-panel-head{padding:13px}.gh-token-row{gap:6px}.gh-token-card{padding:7px}}

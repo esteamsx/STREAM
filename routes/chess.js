@@ -128,7 +128,8 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     try {
       const replay = await history.get(req.uid, "chess", gameId);
       if (!replay) return res.status(404).set("Cache-Control", "no-store").json({ error: "Saved game not found." });
-      return res.set("Cache-Control", "no-store").json(replay);
+      const mine = (replay.game?.players || []).find((p) => p && p.uid === req.uid);
+      return res.set("Cache-Control", "no-store").json({ ...replay, viewerColor: mine && (mine.color === "b" || mine.role === "b") ? "b" : "w" });
     } catch (e) {
       console.error("[chess] replay detail", e && e.message);
       return res.status(500).set("Cache-Control", "no-store").json({ error: "Could not load this replay." });

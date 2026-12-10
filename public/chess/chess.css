@@ -519,3 +519,33 @@
 .cx-leader-page-label{min-width:145px;text-align:center;color:var(--muted);font-size:.68rem;font-variant-numeric:tabular-nums}
 @media(max-width:520px){.cx-nav{gap:8px;padding:0 10px}.cx-nav-title{min-width:0}.cx-nav-action{padding:7px 8px;font-size:.65rem}.cx-analysis-summary{grid-template-columns:1fr}.cx-postgame{padding:12px}.cx-analysis-nav{gap:5px}.cx-analysis-nav-status{order:-1;flex-basis:100%}.cx-analysis-nav .cx-btn{padding:7px 9px;font-size:.64rem}.cx-ov:has(.cx-leader-head){align-items:flex-start;padding:8px}.cx-modal:has(.cx-leader-head){max-height:94vh;padding:15px}.cx-leader-filters{grid-template-columns:1fr 1fr;gap:8px}.cx-leader-filter:last-child{grid-column:1/-1}.cx-leader-list{max-height:min(300px,58vh)}.cx-leader-pagination{gap:8px}.cx-leader-page-label{min-width:130px}}
 @media(max-width:520px){.cx-link-list{max-height:421px}.cx-link-list-chess{max-height:625px}.cx-linkrow{min-height:132px;padding:10px}.cx-linkrow-chess{min-height:200px}.cx-linkrow-chess.is-playing{min-height:170px}.cx-link-table-row{grid-template-columns:76px minmax(0,1fr);gap:6px;padding:0 7px}}
+
+/* ---- Chess wordmark (pawn + "C" + "hess") and icon-only nav buttons ---- */
+.cx-wordmark{display:flex;align-items:center;min-width:0;font-size:1.05rem;letter-spacing:-.01em;white-space:nowrap}
+.cx-wm-pawn{width:20px;height:26px;flex:0 0 auto;filter:drop-shadow(0 0 8px rgba(0,224,255,.35))}
+.cx-wm-c{margin-left:-3px;font-weight:800;font-size:1.4rem;line-height:1;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+.cx-wm-rest{font-weight:700;color:var(--text)}
+.cx-nav-icon{width:34px;height:34px;border-radius:10px;border:1px solid var(--border-strong);background:var(--cx-glass);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;text-decoration:none;transition:color .2s var(--ease),border-color .2s var(--ease),transform .2s var(--ease)}
+.cx-nav-icon svg{width:18px;height:18px}
+.cx-nav-icon:hover,.cx-nav-icon:focus-visible{color:var(--accent);border-color:var(--accent)}
+.cx-nav-icon:active{transform:scale(.92)}
+@media(max-width:520px){.cx-nav-icon{width:32px;height:32px}.cx-nav-icon svg{width:17px;height:17px}.cx-wm-c{font-size:1.3rem}}
+
+/* ---- Saved chess game replay page: same board column as the live game, only move counter and playback icons ---- */
+.cx-rp-status{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.84rem;font-weight:700;margin-bottom:8px;min-height:20px}
+.cx-rp-count{font-family:var(--font-mono);font-size:.78rem;font-weight:600;color:var(--muted);white-space:nowrap}
+.cx-rp-controls{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px}
+.cx-rp-btn{width:50px;height:46px;border-radius:14px;border:1px solid var(--border-strong);background:var(--cx-glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--text);display:inline-flex;align-items:center;justify-content:center;transition:transform .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease),opacity .2s}
+.cx-rp-btn svg{width:22px;height:22px}
+.cx-rp-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.cx-rp-btn:active:not(:disabled){transform:scale(.92)}
+.cx-rp-btn:disabled{opacity:.35;cursor:not-allowed}
+.cx-rp-btn.play{width:68px;border:0;background:linear-gradient(90deg,var(--accent),var(--accent2));color:#04141a}
+.cx-rp-btn.play:hover:not(:disabled){color:#04141a;filter:brightness(1.08)}
+.cx-moves .m{cursor:pointer}
+.cx-rp-state{text-align:center;color:var(--muted);font-size:.86rem;line-height:1.5;padding:30px 10px}
+.cx-rp-state a{color:var(--accent)}
+.cx-rp-wrap .cx-moves{max-height:132px}
+.cx-rp-pbar .cx-pcol{font-size:.66rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.cx-rp-wrap .cx-moves{position:relative}
+@media(max-width:520px){.cx-nav .cx-conn span{display:none}.cx-nav .cx-conn{gap:0}.cx-wm-pawn{width:21px;height:27px}}

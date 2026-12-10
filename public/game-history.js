@@ -9,7 +9,6 @@ const ROUTES = {
 };
 const COLOR_NAMES = ["red", "green", "yellow", "blue"];
 const COLOR_LABELS = { w: "White", b: "Black", red: "Red", green: "Green", yellow: "Yellow", blue: "Blue" };
-const PIECES = { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙", k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const $ = (id) => document.getElementById(id);
 const state = { kind: "chess", games: [], replay: null, index: 0, timer: null, selectedId: null };
 let listRequest = 0;
@@ -19,6 +18,10 @@ function stopPlayback() {
   state.timer = null;
   $("ghPlay").textContent = "Play";
   $("ghPlay").setAttribute("aria-label", "Play replay");
+}
+function setViewer(open) {
+  $("ghViewer").hidden = !open;
+  $("ghGrid").classList.toggle("has-replay", open);
 }
 function setMessage(text, kind = "info") {
   const el = $("ghMessage");
@@ -39,7 +42,9 @@ function setKind(kind, replace = false) {
   $("ghListTitle").textContent = `${ROUTES[kind].label} matches`;
   $("ghEmpty").hidden = false;
   $("ghReplay").hidden = true;
+  setViewer(false);
   $("ghBackGame").href = ROUTES[kind].page;
+  $("ghBack").href = ROUTES[kind].page;
   for (const tab of document.querySelectorAll(".gh-tab")) tab.setAttribute("aria-selected", String(tab.dataset.kind === kind));
   if (replace) history.replaceState(null, "", `/game-history?kind=${encodeURIComponent(kind)}`);
   void loadGames();
@@ -83,8 +88,10 @@ function renderGameList() {
   if (!state.games.length) { setMessage("No saved multiplayer matches yet. New completed matches will appear here."); return; }
   $("ghMessage").hidden = true;
   for (const game of state.games) {
-    const button = document.createElement("button");
-    button.type = "button";
+    const isChess = state.kind === "chess" && /^[A-Za-z0-9_-]{1,100}$/.test(String(game.gameId || ""));
+    const button = document.createElement(isChess ? "a" : "button");
+    if (isChess) button.href = `/game-history/chess/${encodeURIComponent(String(game.gameId))}`;
+    else button.type = "button";
     button.className = "gh-game";
     button.dataset.gameId = String(game.gameId || "");
     button.setAttribute("aria-current", String(button.dataset.gameId === state.selectedId));
@@ -105,7 +112,7 @@ function renderGameList() {
     if (game.friendly) { const badge = document.createElement("span"); badge.className = "gh-badge"; badge.textContent = "Friendly"; meta.append(badge); }
     if (game.legacy) { const badge = document.createElement("span"); badge.className = "gh-badge"; badge.textContent = "Existing record"; meta.append(badge); }
     button.append(title, meta);
-    button.addEventListener("click", () => void loadReplay(game));
+    if (!isChess) button.addEventListener("click", () => void loadReplay(game));
     box.append(button);
   }
 }
@@ -138,6 +145,7 @@ async function loadReplay(summary) {
   const gameId = String(summary.gameId || "");
   state.selectedId = gameId;
   renderGameList();
+  setViewer(true);
   $("ghEmpty").hidden = true;
   $("ghReplay").hidden = false;
   $("ghMatchTitle").textContent = "Loading replay…";
@@ -150,7 +158,7 @@ async function loadReplay(summary) {
     state.replay = data;
     state.index = 0;
     $("ghMatchTitle").textContent = `${ROUTES[state.kind].label} replay`;
-    $("ghMatchMeta").textContent = `${(data.game.players || []).map(nameOf).join(" vs ") || "Match"} · ${whenOf(data.game.endedAt)}${data.game.legacy ? " · existing Chess record" : ""}`;
+    $("ghMatchMeta").textContent = `${(data.game.players || []).map(nameOf).join(" vs ") || "Match"} · ${whenOf(data.game.endedAt)}`;
     $("ghBackGame").href = ROUTES[state.kind].page;
     showFrame();
   } catch (error) {
@@ -171,26 +179,6 @@ function appendText(parent, tag, text, className) {
   el.textContent = text;
   parent.append(el);
   return el;
-}
-function renderChess(stage, frame) {
-  const fen = frame?.state?.fen;
-  if (typeof fen !== "string" || !fen) return appendText(stage, "div", "This older move has no saved board position.", "gh-sub");
-  const ranks = fen.split(" ")[0].split("/");
-  const board = document.createElement("div"); board.className = "gh-chess"; board.setAttribute("role", "grid"); board.setAttribute("aria-label", "Chess replay board");
-  for (let row = 0; row < 8; row++) {
-    const chars = [];
-    for (const c of ranks[row] || "") if (/^[1-8]$/.test(c)) for (let n = 0; n < Number(c); n++) chars.push(""); else chars.push(c);
-    while (chars.length < 8) chars.push("");
-    for (let col = 0; col < 8; col++) {
-      const square = document.createElement("div");
-      square.className = `gh-square ${(row + col) % 2 ? "dark" : "light"}`;
-      square.setAttribute("role", "gridcell");
-      square.setAttribute("aria-label", `${String.fromCharCode(97 + col)}${8 - row}${chars[col] ? " " + chars[col] : " empty"}`);
-      square.textContent = PIECES[chars[col]] || "";
-      board.append(square);
-    }
-  }
-  stage.append(board);
 }
 function renderLudo(stage, frame, game) {
   const s = frame?.state || {};
@@ -305,8 +293,7 @@ function showFrame() {
   state.index = Math.max(0, Math.min(frames.length - 1, state.index));
   const frame = frames[state.index];
   const stage = $("ghStage"); stage.replaceChildren();
-  if (state.kind === "chess") renderChess(stage, frame);
-  else if (state.kind === "ludo") renderLudo(stage, frame, replay.game);
+  if (state.kind === "ludo") renderLudo(stage, frame, replay.game);
   else if (state.kind === "snakes") renderSnakes(stage, frame, replay.game);
   else if (state.kind === "ttt") renderTtt(stage, frame);
   else renderWhot(stage, frame, replay.game);

@@ -1,0 +1,255 @@
+// Saved Chess game on its own link: /game-history/chess/:gameId
+// Reuses the live Chess board, piece set, themes and move list styling. Only the move counter and back / play-pause / forward controls are added.
+import { Chess } from "/chess/chess-engine.js";
+import { pieceSymbols, PIECE_SETS } from "/chess/chess-pieces.js";
+
+const $ = (id) => document.getElementById(id);
+const FILES = "abcdefgh";
+const BOARD_IDS = ["classic", "ocean", "royal", "sunset", "wood", "mono", "midnight"];
+const STEP_MS = 900;
+const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 001.5.86l10.5-6.5a1 1 0 000-1.72L9.5 4.64A1 1 0 008 5.5z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.4"/></svg>';
+
+const st = { replay: null, index: 0, timer: null, flipped: false, cells: {}, pieces: {}, moveEls: [] };
+
+function h(tag, attrs, kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "text") el.textContent = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of [].concat(kids || [])) if (c != null && c !== false) el.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+  return el;
+}
+function pieceSvg(code) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 45 45");
+  svg.setAttribute("class", "cx-pc");
+  svg.setAttribute("data-piece", code);
+  const use = document.createElementNS(ns, "use");
+  use.setAttribute("href", "#" + code);
+  svg.appendChild(use);
+  return svg;
+}
+function store(key, fallback) {
+  try { const v = localStorage.getItem("cx_" + key); return v == null ? fallback : v; } catch { return fallback; }
+}
+
+/* ---- theme: same saved board and piece choice as the live Chess page ---- */
+function applyTheme() {
+  const pieces = PIECE_SETS[store("pieces", "glass")] ? store("pieces", "glass") : "glass";
+  $("cxSymbols").innerHTML = pieceSymbols(pieces);
+  const board = store("board", "es");
+  if (BOARD_IDS.includes(board)) $("rpBoard").setAttribute("data-board", board);
+}
+
+/* ---- text helpers ---- */
+const colorName = (c) => (c === "b" ? "Black" : "White");
+function nameOf(p, fallback) { return (p && (p.name || p.username)) || fallback; }
+function playerOf(color) { return (st.replay.game.players || []).find((p) => p.color === color || p.role === color) || null; }
+function reasonText(reason) {
+  const r = String(reason || "").replace(/_/g, " ").trim();
+  return r ? r.charAt(0).toUpperCase() + r.slice(1) : "";
+}
+function resultText(game) {
+  const res = game.result || {};
+  const reason = reasonText(res.reason);
+  if (res.winner === "w" || res.winner === "b") {
+    const name = nameOf(playerOf(res.winner), colorName(res.winner));
+    return `${name} won${reason ? " · " + reason : ""}`;
+  }
+  return reason ? `Draw · ${reason}` : (res.reason === "draw" ? "Draw" : "Game over");
+}
+function showState(message, linkText, linkHref) {
+  const box = $("rpState");
+  box.textContent = message;
+  if (linkText) { box.append(document.createTextNode(" "), h("a", { href: linkHref, text: linkText })); }
+  box.hidden = false;
+  $("rpGame").hidden = true;
+}
+
+/* ---- board ---- */
+function buildBoard() {
+  const board = $("rpBoard");
+  board.textContent = "";
+  st.cells = {};
+  st.pieces = {};
+  for (let i = 0; i < 64; i++) {
+    const r = Math.floor(i / 8), c = i % 8;
+    const file = st.flipped ? 7 - c : c;
+    const rank = st.flipped ? r + 1 : 8 - r;
+    const name = FILES[file] + rank;
+    const light = (file + rank) % 2 === 1;
+    const el = h("div", { class: "cx-sq " + (light ? "l" : "d"), "data-sq": name });
+    if (c === 0) el.appendChild(h("span", { class: "cx-co r", text: String(rank) }));
+    if (r === 7) el.appendChild(h("span", { class: "cx-co f", text: FILES[file] }));
+    board.appendChild(el);
+    st.cells[name] = el;
+  }
+}
+function paintBoard(frame, prevFrame) {
+  const fen = frame && frame.state && frame.state.fen;
+  let pos = null;
+  if (fen) { try { pos = new Chess(fen); } catch { pos = null; } }
+  if (!pos) return false;
+  const grid = pos.grid();
+  const uci = frame.event && frame.event.uci;
+  const from = /^[a-h][1-8][a-h][1-8]/.test(uci || "") ? uci.slice(0, 2) : "";
+  const to = from ? uci.slice(2, 4) : "";
+  let checkSq = "";
+  const turn = pos.turnColor();
+  if (pos.isCheck()) {
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const p = grid[r][f];
+      if (p && p.type === "k" && p.color === turn) checkSq = FILES[f] + (8 - r);
+    }
+  }
+  for (const [name, cell] of Object.entries(st.cells)) {
+    const piece = grid[8 - Number(name[1])][FILES.indexOf(name[0])];
+    const code = piece ? piece.color + piece.type : "";
+    const had = st.pieces[name] || "";
+    if (code !== had) {
+      const old = cell.querySelector(".cx-pc");
+      if (old) old.remove();
+      if (code) cell.insertBefore(pieceSvg(code), cell.firstChild);
+      if (code && had && prevFrame) { cell.classList.remove("cx-capture-hit"); void cell.offsetWidth; cell.classList.add("cx-capture-hit"); }
+      st.pieces[name] = code;
+    }
+    cell.classList.toggle("last", name === from || name === to);
+    cell.classList.toggle("chk", name === checkSq);
+  }
+  return true;
+}
+
+/* ---- move list ---- */
+function buildMoves() {
+  const box = $("rpMoves");
+  box.textContent = "";
+  st.moveEls = [];
+  const frames = st.replay.frames;
+  for (let i = 1; i < frames.length; i++) {
+    const ev = frames[i].event || {};
+    if (i % 2 === 1) box.appendChild(h("span", { class: "n", text: String((i + 1) / 2) }));
+    const m = h("span", { class: "m", text: ev.san || ev.uci || "…", "data-i": String(i), role: "button", tabindex: "0" });
+    box.appendChild(m);
+    st.moveEls[i] = m;
+  }
+}
+function markMove() {
+  st.moveEls.forEach((el, i) => { if (el) el.classList.toggle("cur", i === st.index); });
+  const cur = st.moveEls[st.index];
+  const box = $("rpMoves");
+  if (cur) box.scrollTop = Math.max(0, cur.offsetTop - box.clientHeight / 2 + cur.offsetHeight / 2);
+  else box.scrollTop = 0;
+}
+
+/* ---- player bars (same markup as the live game) ---- */
+function pbar(color) {
+  const p = playerOf(color);
+  const name = nameOf(p, colorName(color));
+  const av = h("div", { class: "cx-av", text: name.trim().charAt(0).toUpperCase() || "?" });
+  return h("div", { class: "cx-pbar cx-rp-pbar" }, [av, h("div", { class: "who" }, [h("b", { text: name }), h("span", { class: "cx-pcol", text: colorName(color) })])]);
+}
+
+/* ---- frame + playback ---- */
+function show() {
+  const { frames, game } = st.replay;
+  st.index = Math.max(0, Math.min(frames.length - 1, st.index));
+  const frame = frames[st.index];
+  const ok = paintBoard(frame, st.index > 0);
+  const last = frames.length - 1;
+  const ev = frame.event || {};
+  let status;
+  if (!ok) status = "No saved position for this move";
+  else if (st.index === 0) status = "Starting position";
+  else if (st.index === last) status = resultText(game);
+  else status = `${ev.san || ev.uci || "Move"} · ${colorName(ev.color || (st.index % 2 ? "w" : "b"))}`;
+  $("rpStatus").textContent = status;
+  $("rpCount").textContent = `Move ${st.index} / ${last}`;
+  $("rpPrev").disabled = st.index === 0;
+  $("rpNext").disabled = st.index >= last;
+  $("rpPlay").disabled = last < 1;
+  markMove();
+}
+function setPlayIcon(playing) {
+  const btn = $("rpPlay");
+  btn.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+  btn.setAttribute("aria-label", playing ? "Pause replay" : "Play replay");
+  btn.title = playing ? "Pause" : "Play";
+}
+function stop() {
+  if (st.timer) clearInterval(st.timer);
+  st.timer = null;
+  setPlayIcon(false);
+}
+function step(delta) {
+  st.index += delta;
+  show();
+  if (st.index >= st.replay.frames.length - 1) stop();
+}
+function togglePlay() {
+  if (!st.replay || st.replay.frames.length < 2) return;
+  if (st.timer) { stop(); return; }
+  if (st.index >= st.replay.frames.length - 1) { st.index = 0; show(); }
+  setPlayIcon(true);
+  st.timer = setInterval(() => step(1), STEP_MS);
+}
+
+/* ---- load ---- */
+async function load() {
+  const m = location.pathname.match(/^\/game-history\/chess\/([A-Za-z0-9_-]{1,100})\/?$/);
+  if (!m) return showState("This replay link is not valid.", "Back to history", "/game-history?kind=chess");
+  try {
+    const res = await fetch(`/api/chess/history/${encodeURIComponent(m[1])}`, { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } });
+    let data = {};
+    try { data = await res.json(); } catch { /* handled below */ }
+    if (res.status === 401) return showState("Sign in to view your saved games.", "Sign in", "/login");
+    if (!res.ok) return showState(data.error || "Could not open this saved game.", "Back to history", "/game-history?kind=chess");
+    if (!data.game || !Array.isArray(data.frames) || !data.frames.length) return showState("This saved game has no replay frames.", "Back to history", "/game-history?kind=chess");
+    st.replay = data;
+  } catch {
+    return showState("Could not open this saved game. Check your connection and try again.", "Back to history", "/game-history?kind=chess");
+  }
+  st.flipped = st.replay.viewerColor === "b";
+  const top = st.flipped ? "w" : "b";
+  const bottom = st.flipped ? "b" : "w";
+  $("rpTop").replaceChildren(pbar(top));
+  $("rpBottom").replaceChildren(pbar(bottom));
+  const names = (st.replay.game.players || []).map((p) => nameOf(p, "")).filter(Boolean);
+  if (names.length) document.title = `${names.join(" vs ")} | Chess Replay | ES TEAMS TV`;
+  applyTheme();
+  buildBoard();
+  buildMoves();
+  $("rpState").hidden = true;
+  $("rpGame").hidden = false;
+  setPlayIcon(false);
+  st.index = 0;
+  show();
+}
+
+$("rpPrev").addEventListener("click", () => { stop(); step(-1); });
+$("rpNext").addEventListener("click", () => { stop(); step(1); });
+$("rpPlay").addEventListener("click", togglePlay);
+$("rpMoves").addEventListener("click", (e) => {
+  const el = e.target.closest && e.target.closest(".m");
+  if (!el || !st.replay) return;
+  stop(); st.index = Number(el.getAttribute("data-i")) || 0; show();
+});
+$("rpMoves").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const el = e.target.closest && e.target.closest(".m");
+  if (!el || !st.replay) return;
+  e.preventDefault(); stop(); st.index = Number(el.getAttribute("data-i")) || 0; show();
+});
+document.addEventListener("keydown", (e) => {
+  if (!st.replay || e.target.closest("input,textarea,.m")) return;
+  if (e.key === "ArrowLeft") { e.preventDefault(); stop(); step(-1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); stop(); step(1); }
+  else if (e.code === "Space" && e.target.tagName !== "BUTTON") { e.preventDefault(); togglePlay(); }
+});
+window.addEventListener("pagehide", stop);
+document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+void load();
