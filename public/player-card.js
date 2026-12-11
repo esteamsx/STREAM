@@ -58,8 +58,8 @@ const CSS = `
 
 @media (min-width:600px) and (orientation:landscape){
   .pc-ov{padding:16px}
-  .pc-card{max-height:calc(100dvh - 32px);overflow:hidden}
-  .pc-body{display:grid;grid-template-columns:minmax(250px,.78fr) minmax(360px,1.22fr);grid-template-rows:auto auto 1fr;column-gap:20px;row-gap:12px;align-items:start;text-align:center}
+  .pc-card{max-height:calc(100dvh - 24px);padding:18px 20px 14px;overflow:hidden}
+  .pc-body{display:grid;grid-template-columns:minmax(250px,.78fr) minmax(360px,1.22fr);grid-template-rows:auto auto auto auto;column-gap:20px;row-gap:8px;align-items:start;text-align:center}
   .pc-body>.pc-profile-head{grid-column:1;grid-row:1;flex-direction:row;justify-content:center;gap:12px;text-align:left}
   .pc-body>.pc-profile-head .pc-av{width:68px;height:68px;flex-basis:68px;font-size:1.7rem}
   .pc-profile-meta{align-items:flex-start}
@@ -67,7 +67,10 @@ const CSS = `
   .pc-body>.pc-rank .pc-badge .rb svg{width:84px;height:84px}
   .pc-body>.pc-note{grid-column:1;grid-row:3;margin-top:0}
   .pc-body>.pc-grid{grid-column:2;grid-row:1;margin-top:0}
-  .pc-body>.pc-breakdown{grid-column:2;grid-row:2 / span 2;margin-top:0}
+  .pc-body>.pc-breakdown{grid-column:2;grid-row:2;margin-top:0}
+  .pc-body>.pc-btn{grid-column:2;grid-row:3;margin-top:0;padding:10px 14px}
+  .pc-body>.pc-hint{grid-column:2;grid-row:4;margin-top:0}
+  .pc-body>.pc-breakdown th,.pc-body>.pc-breakdown td{padding-top:6px;padding-bottom:6px}
 }
 
 .pc-name-row{display:flex;align-items:center;justify-content:center;gap:2px;flex-wrap:wrap}
