@@ -9,19 +9,18 @@ const CSS = `
 .pc-tap:focus-visible{outline:2px solid var(--accent,#00E0FF);outline-offset:2px}
 .pc-ov{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,7,14,.5);-webkit-backdrop-filter:blur(10px) saturate(1.2);backdrop-filter:blur(10px) saturate(1.2);opacity:0;transition:opacity .22s ease}
 .pc-ov.in{opacity:1}
-.pc-card{position:relative;width:100%;max-width:340px;border-radius:30px;padding:26px 22px 22px;text-align:center;color:var(--text,#F3F3FA);font-family:var(--font-body,Inter,-apple-system,sans-serif);background:linear-gradient(150deg,rgba(255,255,255,.17),rgba(255,255,255,.05) 55%,rgba(124,92,255,.10));border:1px solid rgba(255,255,255,.2);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.05);-webkit-backdrop-filter:blur(34px) saturate(1.7);backdrop-filter:blur(34px) saturate(1.7);transform:translateY(18px) scale(.92);opacity:0;transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .28s ease}
+.pc-card{position:relative;width:100%;max-width:760px;border-radius:24px;padding:24px 24px 20px;text-align:center;color:var(--text,#F3F3FA);font-family:var(--font-body,Inter,-apple-system,sans-serif);background:linear-gradient(150deg,rgba(255,255,255,.17),rgba(255,255,255,.05) 55%,rgba(124,92,255,.10));border:1px solid rgba(255,255,255,.2);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.05);-webkit-backdrop-filter:blur(34px) saturate(1.7);backdrop-filter:blur(34px) saturate(1.7);transform:translateY(18px) scale(.92);opacity:0;transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .28s ease}
 .pc-ov.in .pc-card{transform:none;opacity:1}
 .pc-card:focus{outline:none}
 :root[data-theme="light"] .pc-card{color:#14141c;background:linear-gradient(150deg,rgba(255,255,255,.78),rgba(255,255,255,.5));border-color:rgba(20,20,40,.1);box-shadow:0 30px 70px rgba(30,30,60,.25),inset 0 1px 0 rgba(255,255,255,.9)}
 .pc-x{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;outline:none}
 .pc-x:focus-visible{box-shadow:0 0 0 2px currentColor}
 .pc-x svg{width:14px;height:14px}
-.pc-profile-header{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 34px 8px 0;text-align:left}
-.pc-av{width:54px;height:54px;flex:0 0 54px;margin:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 1.45rem var(--font-display,'Space Grotesk',Inter,sans-serif);color:#fff;background:linear-gradient(135deg,var(--accent2,#7c5cff),var(--accent,#00E0FF));box-shadow:0 0 0 2px rgba(255,255,255,.16),0 10px 24px rgba(0,0,0,.35);overflow:hidden}
+.pc-av{width:92px;height:92px;margin:2px auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 2.2rem var(--font-display,'Space Grotesk',Inter,sans-serif);color:#fff;background:linear-gradient(135deg,var(--accent2,#7c5cff),var(--accent,#00E0FF));box-shadow:0 0 0 3px rgba(255,255,255,.16),0 14px 34px rgba(0,0,0,.4);overflow:hidden}
 .pc-av img{width:100%;height:100%;object-fit:cover;display:block}
-.pc-name{font:700 1.05rem var(--font-display,'Space Grotesk',Inter,sans-serif);letter-spacing:-.01em;word-break:break-word}
-.pc-user{margin:0;font:700 1.05rem var(--font-display,'Space Grotesk',Inter,sans-serif;color:var(--text,#F3F3FA);word-break:break-word}
-.pc-tag{display:none}
+.pc-name{font:700 1.2rem var(--font-display,'Space Grotesk',Inter,sans-serif);letter-spacing:-.01em;word-break:break-word}
+.pc-user{margin-top:2px;font-size:.82rem;color:var(--muted,rgba(255,255,255,.55))}
+.pc-tag{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;font-size:.68rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);color:var(--muted,rgba(255,255,255,.65))}
 .pc-rate{display:flex;align-items:center;justify-content:center;gap:8px;margin:16px 0 4px}
 .pc-rate svg{width:30px;height:30px;filter:drop-shadow(0 2px 8px rgba(255,190,60,.45))}
 .pc-rate b{font:700 2rem var(--font-display,'Space Grotesk',Inter,sans-serif);line-height:1}
@@ -31,7 +30,10 @@ const CSS = `
 .pc-note{font-size:.72rem;color:var(--muted,rgba(255,255,255,.5));min-height:1em}
 .pc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
 .pc-breakdown{margin-top:14px;overflow-x:auto;border:1px solid rgba(255,255,255,.1);border-radius:12px;text-align:left}
-.pc-card{max-height:calc(100dvh - 40px);overflow-y:auto}
+.pc-card{max-height:calc(100dvh - 32px);overflow-y:auto}
+.pc-body{display:block}
+.pc-profile-head{display:flex;flex-direction:column;align-items:center}
+.pc-profile-meta{display:flex;flex-direction:column;align-items:center}
 .pc-breakdown table{width:100%;min-width:286px;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
 .pc-breakdown th,.pc-breakdown td{padding:8px 5px;border-bottom:1px solid rgba(255,255,255,.07);white-space:nowrap}
 .pc-breakdown th{font-size:.58rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,rgba(255,255,255,.55));font-weight:700;text-align:right}
@@ -54,26 +56,40 @@ const CSS = `
 .pc-toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:2147483001;max-width:88vw;padding:11px 16px;border-radius:14px;font:600 .85rem var(--font-body,Inter,sans-serif);color:#fff;background:rgba(20,22,34,.92);border:1px solid rgba(255,255,255,.16);box-shadow:0 14px 40px rgba(0,0,0,.4)}
 @media (prefers-reduced-motion:reduce){.pc-ov,.pc-card,.pc-bar i{transition:none}}
 
+@media (min-width:600px) and (orientation:landscape){
+  .pc-ov{padding:16px}
+  .pc-card{max-height:calc(100dvh - 32px);overflow:hidden}
+  .pc-body{display:grid;grid-template-columns:minmax(250px,.78fr) minmax(360px,1.22fr);grid-template-rows:auto auto 1fr;column-gap:20px;row-gap:12px;align-items:start;text-align:center}
+  .pc-body>.pc-profile-head{grid-column:1;grid-row:1;flex-direction:row;justify-content:center;gap:12px;text-align:left}
+  .pc-body>.pc-profile-head .pc-av{width:68px;height:68px;flex-basis:68px;font-size:1.7rem}
+  .pc-profile-meta{align-items:flex-start}
+  .pc-body>.pc-rank{grid-column:1;grid-row:2;margin-top:0;padding:10px 10px 8px}
+  .pc-body>.pc-rank .pc-badge .rb svg{width:84px;height:84px}
+  .pc-body>.pc-note{grid-column:1;grid-row:3;margin-top:0}
+  .pc-body>.pc-grid{grid-column:2;grid-row:1;margin-top:0}
+  .pc-body>.pc-breakdown{grid-column:2;grid-row:2 / span 2;margin-top:0}
+}
+
 .pc-name-row{display:flex;align-items:center;justify-content:center;gap:2px;flex-wrap:wrap}
-.pc-rank{position:relative;margin:8px 0 2px;padding:12px 10px 10px;border-radius:24px;overflow:hidden;isolation:isolate;background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.025) 60%),radial-gradient(120% 90% at 50% 0%,var(--rt-glow),transparent 70%);border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.25)}
+.pc-rank{position:relative;margin:14px 0 2px;padding:16px 10px 12px;border-radius:24px;overflow:hidden;isolation:isolate;background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.025) 60%),radial-gradient(120% 90% at 50% 0%,var(--rt-glow),transparent 70%);border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.25)}
 .pc-badge{display:flex;justify-content:center;animation:pcBadgeIn .75s cubic-bezier(.34,1.56,.64,1) both}
 .pc-badge .rb{filter:drop-shadow(0 8px 18px var(--rt-glow))}
 .pc-badge .rb-diamond{animation:rbPulse 3.2s ease-in-out infinite}
 @keyframes pcBadgeIn{from{transform:scale(.55) translateY(12px);opacity:0}to{transform:none;opacity:1}}
-.pc-tier-name{display:none}
-.pc-rating{display:flex;align-items:flex-end;justify-content:center;gap:6px;margin:0}
+.pc-tier-name{margin-top:6px;font:800 .74rem var(--font-body,Inter,sans-serif);letter-spacing:.26em;text-transform:uppercase;color:var(--rt-main);background:linear-gradient(90deg,var(--rt-main),var(--rt-light),var(--rt-main));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.pc-rating{display:flex;align-items:flex-end;justify-content:center;gap:6px;margin:2px 0 0}
 .pc-rating b{font:700 2.5rem var(--font-display,'Space Grotesk',Inter,sans-serif);line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--rt-main);background:linear-gradient(180deg,var(--rt-light) 0%,var(--rt-main) 72%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 10px var(--rt-glow))}
 .pc-rating span{font-size:.95rem;color:var(--muted,rgba(255,255,255,.55));padding-bottom:6px}
 :root[data-theme="light"] .pc-rating b,:root[data-theme="light"] .pc-tier-name{background-image:linear-gradient(180deg,var(--rt-main),var(--rt-dark))}
-.pc-rank .pc-bar{max-width:none;height:8px;margin:8px 4px 4px;background:rgba(255,255,255,.12);box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+.pc-rank .pc-bar{max-width:none;height:8px;margin:10px 4px 4px;background:rgba(255,255,255,.12);box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
 .pc-rank .pc-bar i{background:linear-gradient(90deg,var(--rt-dark),var(--rt-main) 55%,var(--rt-light));box-shadow:0 0 12px var(--rt-glow)}
 .pc-bar-ends{display:flex;justify-content:space-between;margin:0 4px;font-size:.62rem;letter-spacing:.03em;color:var(--muted,rgba(255,255,255,.5));font-variant-numeric:tabular-nums}
-.pc-next{margin:3px 0 0;font-size:.76rem;font-weight:600;min-height:1em}
+.pc-next{margin-top:7px;font-size:.78rem;font-weight:600}
 .pc-next em{font-style:normal;color:var(--rt-main)}
 .pc-max{margin:8px auto 0;display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;font:800 .7rem var(--font-body,Inter,sans-serif);letter-spacing:.14em;text-transform:uppercase;color:#04141a;background:linear-gradient(110deg,var(--rt-light),var(--rt-main),var(--rt-light));background-size:200% 100%;box-shadow:0 6px 20px var(--rt-glow);animation:pcSheen 3.4s linear infinite}
 .pc-max svg{width:13px;height:13px}
 .pc-reward{margin-top:7px;font-size:.72rem;color:var(--muted,rgba(255,255,255,.6))}
-.pc-ladder{display:flex;justify-content:center;gap:6px;margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.1)}
+.pc-ladder{display:flex;justify-content:center;gap:6px;margin-top:13px;padding-top:11px;border-top:1px solid rgba(255,255,255,.1)}
 .pc-pip{position:relative;flex:0 1 38px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;opacity:.38;filter:grayscale(.85)}
 .pc-pip.on{opacity:1;filter:none}
 .pc-pip.now::after{content:"";position:absolute;left:50%;bottom:-6px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--rt-main);box-shadow:0 0 8px var(--rt-glow)}
@@ -190,7 +206,7 @@ export function openPlayerCard(profile, ctx) {
   x.setAttribute("aria-label", "Close");
   x.appendChild(closeSvg());
   card.appendChild(x);
-  const body = el("div");
+  const body = el("div", "pc-body");
   card.appendChild(body);
   ov.appendChild(card);
   document.body.appendChild(ov);
@@ -234,10 +250,8 @@ export function openPlayerCard(profile, ctx) {
     .catch((err) => {
       if (closed) return;
       body.textContent = "";
-      const profileHeader = el("div", "pc-profile-header");
-      profileHeader.appendChild(avatarNode(profile, ctx.photoSrc));
-      profileHeader.appendChild(el("div", "pc-user", profile.username ? "@" + profile.username : (profile.guest ? "Playing as a guest" : "Player")));
-      body.appendChild(profileHeader);
+      body.appendChild(avatarNode(profile, ctx.photoSrc));
+      body.appendChild(el("div", "pc-name", profile.name || profile.username || "Player"));
       body.appendChild(el("p", "pc-hint", (err && err.message) || "Could not load this profile."));
     });
   return { close };
@@ -296,18 +310,12 @@ function appendRankSection(body, stats) {
   art.innerHTML = badgeSvg(tier.id, { size: 104 });
   badge.appendChild(art);
   rank.appendChild(badge);
+  rank.appendChild(el("div", "pc-tier-name", tier.name));
 
   const rating = el("div", "pc-rating");
   rating.appendChild(el("b", "", formatRating(exact)));
   rating.appendChild(el("span", "", "/ 10"));
   rank.appendChild(rating);
-
-  if (!prog.maxRank) {
-    const next = el("div", "pc-next");
-    next.appendChild(el("em", "", prog.remaining.toFixed(2)));
-    next.appendChild(document.createTextNode(" rating points to " + prog.next.name + (prog.next.coins ? " (+" + prog.next.coins + " coins)" : "")));
-    rank.appendChild(next);
-  }
 
   const bar = el("div", "pc-bar");
   bar.setAttribute("role", "progressbar");
@@ -331,6 +339,10 @@ function appendRankSection(body, stats) {
     ends.appendChild(el("span", "", tier.id === "at_risk" ? "0.00" : tier.name + " " + formatRating(tier.min)));
     ends.appendChild(el("span", "", prog.next.name + " " + formatRating(prog.next.rating)));
     rank.appendChild(ends);
+    const next = el("div", "pc-next");
+    next.appendChild(el("em", "", prog.remaining.toFixed(2)));
+    next.appendChild(document.createTextNode(" rating points to " + prog.next.name + (prog.next.coins ? " (+" + prog.next.coins + " coins)" : "")));
+    rank.appendChild(next);
   }
 
   const unlocked = new Set(Array.isArray(stats.milestones) ? stats.milestones : []);
@@ -370,17 +382,22 @@ function render(body, data, fallback, ctx, close) {
   body.textContent = "";
   const p = { ...fallback, ...(data.profile || {}) };
   const stats = data.stats || {};
-  const profileHeader = el("div", "pc-profile-header");
-  profileHeader.appendChild(avatarNode(p, ctx.photoSrc));
+  const profileHead = el("div", "pc-profile-head");
+  profileHead.appendChild(avatarNode(p, ctx.photoSrc));
+  const profileMeta = el("div", "pc-profile-meta");
   const nameRow = el("div", "pc-name-row");
-  nameRow.appendChild(el("div", "pc-user", p.username ? "@" + p.username : (p.guest ? "Playing as a guest" : "Player")));
+  nameRow.appendChild(el("div", "pc-name", p.name || p.username || "Player"));
   if (stats.byGame && stats.diamond) {
     const gem = el("span");
     gem.innerHTML = diamondProfileBadgeHtml(22);
     if (gem.firstElementChild) nameRow.appendChild(gem.firstElementChild);
   }
-  profileHeader.appendChild(nameRow);
-  body.appendChild(profileHeader);
+  profileMeta.appendChild(nameRow);
+  if (p.username) profileMeta.appendChild(el("div", "pc-user", "@" + p.username));
+  else if (p.guest) profileMeta.appendChild(el("div", "pc-user", "Playing as a guest"));
+  if (data.self) profileMeta.appendChild(el("span", "pc-tag", "You"));
+  profileHead.appendChild(profileMeta);
+  body.appendChild(profileHead);
 
   if (stats.byGame) appendRankSection(body, stats);
   else appendGameRating(body, stats);
