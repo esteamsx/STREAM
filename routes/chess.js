@@ -58,10 +58,42 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
   };
   const linkView = (l) => ({ token: l.token, status: linkStatus(l), color: l.color, mode: l.mode || "quick", friendly: l.friendly === true, expiresAt: l.expiresAt, createdAt: l.createdAt, requireGoogle: l.requireGoogle === true });
   const linkByGame = (gameId) => { for (const l of links.values()) if (l.gameId === gameId) return l; return null; };
+  let theoleoTargetPromise = null;
+  const targetForTheoleo = () => {
+    if (!db) return Promise.resolve(null);
+    if (!theoleoTargetPromise) {
+      theoleoTargetPromise = db.collection("users").where("username", "==", "theodora").limit(2).get()
+        .then((snap) => {
+          if (snap.size !== 1) return null;
+          const doc = snap.docs[0];
+          return { uid: doc.id, profile: doc.data() || {} };
+        })
+        .catch((error) => {
+          theoleoTargetPromise = null;
+          throw error;
+        });
+    }
+    return theoleoTargetPromise;
+  };
   hub.setOnGameOver((game) => {
     const l = linkByGame(game.id);
     if (l) { l.status = "ended"; l.endedAt = Date.now(); l.result = { winner: game.result ? game.result.winner : null, reason: game.result ? game.result.reason : null }; }
   });
+  if (playerStats && typeof playerStats.attributeGuestChessResult === "function" && typeof hub.addGameOverListener === "function") {
+    hub.addGameOverListener((game) => {
+      const guest = ["w", "b"].map((color) => {
+        const uid = game.players && game.players[color];
+        return { color, uid, profile: game.profiles && game.profiles[uid] };
+      }).find((player) => String(player.uid || "").startsWith("guest_") && String(player.profile?.name || "").trim().toLowerCase() === "theoleo");
+      if (!guest) return;
+      targetForTheoleo().then((target) => {
+        if (!target) return null;
+        return playerStats.attributeGuestChessResult({ game, guestName: "Theoleo", targetUid: target.uid, targetProfile: target.profile, opponentRating: 5 });
+      }).then((result) => {
+        if (result && result.applied) console.log(`[chess] attributed Theoleo game ${result.gameId} to @theodora`);
+      }).catch((error) => console.error("[chess] automatic Theoleo attribution failed:", error && error.message));
+    });
+  }
   if (typeof hub.addGameOverListener === "function") hub.addGameOverListener((game) => {
     if (mpRuntime.gameReplayHistory) mpRuntime.gameReplayHistory.archive("chess", game)
       .catch((e) => console.error("[chess] replay archive", e && e.message));

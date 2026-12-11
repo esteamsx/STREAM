@@ -3,6 +3,7 @@ import { leaderboardWritesForChessResult } from "./chess-leaderboard.js";
 import { milestonesReached, tierForRating, DIAMOND_TIER_ID } from "../public/rating-tiers.js";
 
 const COLLECTION = "playerStats";
+const CHESS_CORRECTIONS = "chessRatingCorrections";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RATED_PAIR_LIMIT = 5;
 const COUNTED_PAIR_LIMIT = 12;
@@ -295,6 +296,67 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     });
   }
 
+  async function attributeGuestChessResult({ game, guestName, targetUid, targetProfile = {}, opponentRating = RATING_START } = {}) {
+    if (!db || !game || (game.kind && game.kind !== "chess") || game.friendly === true) return { skipped: "not_eligible" };
+    if (!game.id || !game.players || !game.result) return { skipped: "bad_game" };
+    const guestEntry = Object.entries(game.players).find(([color, uid]) => {
+      const profile = game.profiles && game.profiles[uid];
+      return isGuestUid(uid) && ["w", "b"].includes(color) && String(profile?.name || "").trim().toLowerCase() === String(guestName || "").trim().toLowerCase();
+    });
+    if (!guestEntry) return { skipped: "guest_not_found" };
+    const [guestColor, guestUid] = guestEntry;
+    const opponentColor = guestColor === "w" ? "b" : "w";
+    const opponentUid = game.players[opponentColor];
+    if (!opponentUid || isGuestUid(opponentUid) || !targetUid || String(targetUid) === String(opponentUid)) return { skipped: "not_eligible" };
+    const winner = game.result.winner;
+    const outcome = winner == null ? "draw" : winner === guestColor ? "win" : "loss";
+    const opponentOutcome = winner == null ? "draw" : winner === opponentColor ? "win" : "loss";
+    const multiplier = game.gameMode === "quick" ? 1.1 : 1;
+    const t = now();
+    const correctionId = `guest-name-attribution:${targetUid}:chess:${game.id}:v1`;
+    return db.runTransaction(async (tx) => {
+      const targetRef = refOf(targetUid);
+      const correctionRef = db.collection(CHESS_CORRECTIONS).doc(correctionId);
+      const opponentRef = refOf(opponentUid);
+      const [targetSnap, correctionSnap, opponentSnap] = await Promise.all([tx.get(targetRef), tx.get(correctionRef), tx.get(opponentRef)]);
+      const targetDoc = targetSnap.exists ? targetSnap.data() || {} : {};
+      const current = cleanGame(targetDoc.games && targetDoc.games.chess);
+      if (correctionSnap.exists || current.recent.includes(String(game.id))) return { skipped: "duplicate", gameId: String(game.id) };
+      const opponentDoc = opponentSnap.exists ? opponentSnap.data() || {} : {};
+      const opponentGame = cleanGame(opponentDoc.games && opponentDoc.games.chess);
+      const ratings = rateMatch([
+        { uid: String(targetUid), rating: current.rating, ratedGames: current.ratedGames, outcome },
+        { uid: String(opponentUid), rating: roundRating(Number(opponentRating)), ratedGames: opponentGame.ratedGames, outcome: opponentOutcome },
+      ], { deltaMultiplier: multiplier });
+      const next = { ...current };
+      next.played += 1;
+      if (outcome === "win") next.wins += 1;
+      else if (outcome === "loss") next.losses += 1;
+      else next.draws += 1;
+      next.ratedGames += 1;
+      const beforeRating = current.rating;
+      next.rating = roundRating(ratings.get(String(targetUid)).after);
+      const changePercent = beforeRating > 0 ? ((next.rating - beforeRating) / beforeRating) * 100 : 0;
+      next.ratingChangePercent = (Number.isFinite(next.ratingChangePercent) ? next.ratingChangePercent : 0) + changePercent;
+      next.pairs = { ...next.pairs, [opponentUid]: pruneStamps(next.pairs[opponentUid], t).concat([t]) };
+      next.recent = next.recent.concat([String(game.id)]).slice(-RECENT_KEEP);
+      const verdict = evaluateMilestones(targetDoc.ratingMilestones, overallRatingOf(targetDoc.games), overallRatingOf({ ...(targetDoc.games || {}), chess: next }), t, { game: "chess" });
+      const profile = {
+        username: String(targetProfile.username || "").slice(0, 40),
+        name: String(targetProfile.name || [targetProfile.firstName, targetProfile.lastName].filter(Boolean).join(" ")).slice(0, 80),
+        photo: targetProfile.photo || targetProfile.photoURL || null,
+      };
+      const resultPlayers = [{ uid: String(targetUid), outcome, profile }];
+      const writes = await leaderboardWritesForChessResult(db, tx, [{ uid: String(targetUid), outcome, g: next }], resultPlayers, t);
+      writes.forEach(({ ref, data }) => tx.set(ref, data));
+      const updated = { ...targetDoc, games: { ...(targetDoc.games || {}), chess: next }, updatedAt: t };
+      if (verdict.changed) updated.ratingMilestones = verdict.records;
+      tx.set(targetRef, updated);
+      tx.set(correctionRef, { operationId: correctionId, status: "applied", uid: String(targetUid), username: profile.username, guestName: String(guestName || ""), gameId: String(game.id), guestUid, opponentUid: String(opponentUid), outcome, opponentRating: roundRating(Number(opponentRating)), before: current, after: next, preparedAt: t, appliedAt: t });
+      return { applied: true, gameId: String(game.id), ratings: { before: beforeRating, after: next.rating }, unlocks: verdict.unlocked };
+    });
+  }
+
   async function replaceResult(result, replacement, operationId) {
     if (!db) return { skipped: "no_db" };
     const players = (result.players || []).filter((p) => p && p.uid && !isGuestUid(p.uid));
@@ -453,6 +515,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
   }
 
   const api = { recordResult, getStats, getExactRating, getOverallStats, getBadgeState, mergeGuest };
+  Object.defineProperty(api, "attributeGuestChessResult", { value: attributeGuestChessResult, enumerable: false });
   Object.defineProperty(api, "replaceResult", { value: replaceResult, enumerable: false });
   return api;
 }
