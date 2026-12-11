@@ -58,7 +58,10 @@ const CSS = `
 
 @media (min-width:600px) and (orientation:landscape){
   .pc-ov{padding:16px}
-  .pc-card{max-height:calc(100dvh - 24px);padding:18px 20px 14px;overflow:hidden}
+  .pc-card{max-height:calc(100dvh - 24px);padding:18px 20px 14px;overflow:hidden;perspective:900px;background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(255,255,255,.065) 38%,rgba(76,201,255,.065) 72%,rgba(124,92,255,.13));border-color:rgba(255,255,255,.28);box-shadow:0 34px 90px rgba(0,0,0,.62),0 8px 24px rgba(0,224,255,.09),inset 0 1px 0 rgba(255,255,255,.42),inset 0 -18px 34px rgba(0,0,0,.12)}
+  .pc-card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(118deg,rgba(255,255,255,.26),transparent 23%,transparent 68%,rgba(0,224,255,.08));opacity:.7}
+  .pc-card::after{content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),inset 0 -10px 22px rgba(5,8,20,.16)}
+  .pc-body{position:relative;z-index:1;transform:translateZ(7px)}
   .pc-body{display:grid;grid-template-columns:minmax(250px,.78fr) minmax(360px,1.22fr);grid-template-rows:auto auto auto auto;column-gap:20px;row-gap:8px;align-items:start;text-align:center}
   .pc-body>.pc-profile-head{grid-column:1;grid-row:1;flex-direction:row;justify-content:center;gap:12px;text-align:left}
   .pc-body>.pc-profile-head .pc-av{width:68px;height:68px;flex-basis:68px;font-size:1.7rem}
