@@ -249,7 +249,7 @@ test("repeat farming between the same two accounts stops moving the rating, then
 
 test("a player can not write their own stats: only the server result path exists", async () => {
   const { stats } = make();
-  assert.deepEqual(Object.keys(stats).sort(), ["getExactRating", "getOverallStats", "getStats", "mergeGuest", "recordResult"]);
+  assert.deepEqual(Object.keys(stats).sort(), ["getBadgeState", "getExactRating", "getOverallStats", "getStats", "mergeGuest", "recordResult"]);
   const res = await stats.recordResult({ kind: "chess", gameId: "x", players: [{ uid: "A", outcome: "win" }], reason: "checkmate", length: 30 });
   assert.equal(res.skipped, "few_players");
   const same = await stats.recordResult({ kind: "chess", gameId: "y", players: [{ uid: "A", outcome: "win" }, { uid: "A", outcome: "loss" }], reason: "checkmate", length: 30 });

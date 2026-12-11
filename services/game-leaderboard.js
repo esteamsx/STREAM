@@ -28,6 +28,7 @@ export async function readGameLeaderboard(db, { game, limit = 10, getProfile = n
       const ratedGames = Math.max(0, Math.floor(Number(stats.ratedGames) || 0));
       return {
         id: String(doc.id), rating, ratedGames,
+        diamond: !!(row.ratingMilestones && row.ratingMilestones.diamond),
         ratingChangePercent: stats.ratingChangePercent == null || !Number.isFinite(Number(stats.ratingChangePercent)) ? null : Number(stats.ratingChangePercent),
         played: Math.max(0, Math.floor(Number(stats.played) || 0)),
         wins: Math.max(0, Math.floor(Number(stats.wins) || 0)),
@@ -49,6 +50,7 @@ export async function readGameLeaderboard(db, { game, limit = 10, getProfile = n
       ...safeProfile(profile),
       rating: entry.rating,
       ratingChangePercent: entry.ratingChangePercent,
+      diamond: entry.diamond,
       ratedGames: entry.ratedGames,
       played: entry.played,
       wins: entry.wins,

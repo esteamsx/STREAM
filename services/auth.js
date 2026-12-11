@@ -5443,6 +5443,29 @@ async function recordMultiplayerStreakResult(uid, gameType, gameId, outcome, rat
   if (result.rewarded) invalidateUserProfileCache(accountUid);
   return result;
 }
+const RATING_PERFECT_TEN_COINS = 25;
+// One-time reward for reaching a perfect 10.00 global rating. The marker
+// document makes this idempotent, so repeated calls can never pay twice.
+async function creditRatingPerfectTen(uid) {
+  const accountUid = String(uid || "");
+  if (!accountUid || accountUid.startsWith("guest_")) return { credited: false, coins: 0 };
+  const userRef = db.collection("users").doc(accountUid);
+  const eventRef = db.collection("ratingMilestoneRewards").doc(`${accountUid}_perfect10`);
+  let result = { credited: false, coins: 0 };
+  await db.runTransaction(async (tx) => {
+    const [userSnap, eventSnap] = await Promise.all([tx.get(userRef), tx.get(eventRef)]);
+    if (eventSnap.exists || !userSnap.exists) return;
+    const data = userSnap.data() || {};
+    if (coinLedgerMismatch(data)) return;
+    try { assertCoinsAllowed(data); } catch { return; }
+    const ledger = appendCoinLedger(tx, userRef, data, RATING_PERFECT_TEN_COINS, "rating_perfect_10", { milestone: "perfect10" });
+    tx.update(userRef, { coinBalance: admin.firestore.FieldValue.increment(RATING_PERFECT_TEN_COINS), ...ledger });
+    tx.set(eventRef, { uid: accountUid, milestone: "perfect10", coins: RATING_PERFECT_TEN_COINS, at: Date.now() });
+    result = { credited: true, coins: RATING_PERFECT_TEN_COINS };
+  });
+  if (result.credited) invalidateUserProfileCache(accountUid);
+  return result;
+}
 async function getMultiplayerGameReward(uid, gameType, gameId) {
   const accountUid = String(uid || "");
   const type = String(gameType || "");
@@ -6852,6 +6875,7 @@ export {
   creditChessBotWin,
   creditCompetitiveGameWin,
   recordMultiplayerStreakResult,
+  creditRatingPerfectTen,
   getMultiplayerGameReward,
   recordChessReview,
   listChessReviews,

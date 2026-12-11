@@ -1,3 +1,5 @@
+import { diamondProfileBadgeHtml } from "/rating-badges.js";
+
 const GAME_TITLES = Object.freeze({
   ludo: "Ludo",
   snakes: "Snakes and Ladders",
@@ -71,6 +73,13 @@ function renderRows(tableBody, rows, title, query) {
       href: `/u/${encodeURIComponent(row.username || "")}`,
       "aria-label": `Open ${row.username ? `@${row.username}` : "player"} profile`,
     }, [makeAvatar(row), element("b", { text: row.username ? `@${row.username}` : row.name || "Player" })]);
+    // The Diamond badge belongs to the player, not to this game's rating, so the
+    // rating column itself keeps its plain game-rating styling.
+    if (row.diamond) {
+      const holder = element("span");
+      holder.innerHTML = diamondProfileBadgeHtml(18);
+      if (holder.firstElementChild) profile.appendChild(holder.firstElementChild);
+    }
     const score = element("span", { class: "cx-leader-score-content" }, [
       element("span", { text: Number(row.rating || 0).toFixed(1) }),
       trend(row.ratingChangePercent, title),

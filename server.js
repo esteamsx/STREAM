@@ -298,6 +298,7 @@ import {
   followAllUsers,
   creditChessBotWin,
   creditCompetitiveGameWin,
+  creditRatingPerfectTen,
   recordMultiplayerStreakResult,
   getMultiplayerGameReward,
   recordChessReview,
@@ -397,6 +398,8 @@ import { registerTttRoutes } from "./routes/tictactoe.js";
 import { registerGameLeaderboardRoutes } from "./routes/game-leaderboard.js";
 import { createMpPersistence } from "./services/mp-persist.js";
 import { createPlayerStats } from "./services/player-stats.js";
+import { createRatingMilestones } from "./services/rating-milestones.js";
+import { renderBadgePng, isBadgeFile } from "./services/rating-badge-image.js";
 import { createGameReplayHistory } from "./services/game-replay-history.js";
 import { createChessPostGameAnalysis } from "./services/chess-postgame-analysis.js";
 import { mpRuntime } from "./services/mp-runtime.js";
@@ -426,7 +429,7 @@ import {
   broadcastPush,
   sendPushToUid,
 } from "./config/push.js";
-import { sendDmcaReportEmail, sendPremiumExpiryReminderEmail } from "./services/mailer.js";
+import { sendDmcaReportEmail, sendPremiumExpiryReminderEmail, sendRatingMilestoneEmail } from "./services/mailer.js";
 import { createChallenge } from "altcha-lib";
 import { createAltchaVerifier, pruneExpiredAltchaSolutions } from "./services/altcha-security.js";
 import { createPremiumExpiryReminderService } from "./services/premium-expiry-reminders.js";
@@ -543,6 +546,19 @@ app.get("/.well-known/assetlinks.json", (req, res, next) => {
   }, (error) => {
     if (error && !res.headersSent) next(error);
   });
+});
+
+app.get("/rating-badge/:file", async (req, res) => {
+  const file = String(req.params.file || "");
+  if (!isBadgeFile(file)) return res.status(404).end();
+  try {
+    const png = await renderBadgePng(file.slice(0, -4));
+    if (!png) return res.status(404).end();
+    res.set({ "Content-Type": "image/png", "Cache-Control": "public, max-age=604800, immutable", "X-Content-Type-Options": "nosniff" }).send(png);
+  } catch (err) {
+    console.error("[rating-badge]", err && err.message);
+    res.status(500).end();
+  }
 });
 
 const REVALIDATE_ALWAYS_FILES = new Set(["interactive.js", "face-scan.js", "claim-face.js", "sponsor.js", "promote.js", "pay-method.js", "admin-ads.js", "select-overlay.js", "site-ui.js", "post-ui.js", "home.js", "status-ui.js", "devtools-guard.js", "incognito-guard.js", "visitor-support.js", "chess-page.js", "chess-engine.js", "chess-bot.js", "chess-worker.js", "chess-pieces.js", "chess-sound.js", "chess-voice.js", "chess.css", "ttt-page.js", "ttt.css"]);
@@ -841,7 +857,13 @@ app.use("/api/rewards", coinDeviceGuard);
 app.use(rewardsRouter);
 app.use(createGiveawayRouter({ verifyCaptcha }));
 const mpPersistence = createMpPersistence({ db });
-const playerStats = createPlayerStats({ db });
+const ratingMilestones = createRatingMilestones({
+  addNotification,
+  getUserProfile,
+  sendMilestoneEmail: sendRatingMilestoneEmail,
+  creditPerfectTen: creditRatingPerfectTen,
+});
+const playerStats = createPlayerStats({ db, onMilestones: (payload) => ratingMilestones.handle(payload) });
 const gameReplayHistory = createGameReplayHistory({ db });
 mpRuntime.persistence = mpPersistence;
 mpRuntime.playerStats = playerStats;
@@ -4380,6 +4402,7 @@ app.get("/api/profile", requireAuth, async (req, res) => {
       followingVisibility: ["friends", "only_me"].includes(profile.followingVisibility) ? profile.followingVisibility : "everyone",
       bio: profile.bio || "",
       verified: isVerificationActive(profile),
+      diamondBadge: !!(await playerStats.getBadgeState(req.uid)).diamond,
       verifiedAt: profile.verifiedAt || null,
       verifiedExpiresAt: profile.verifiedExpiresAt || null,
       apiPlan: (() => {
@@ -4570,10 +4593,11 @@ app.get("/api/users/:username/public", optionalAuth, async (req, res) => {
     const user = await findUserByUsername(String(req.params.username || "").toLowerCase());
     if (!user || user.pendingDeletion) return res.status(404).json({ error: "User not found." });
     const isSelf = user.uid === req.uid;
-    const [stats, following, followedBack] = await Promise.all([
+    const [stats, following, followedBack, badgeState] = await Promise.all([
       getFollowStats(user.uid),
       isFollowing(req.uid, user.uid),
       isFollowing(user.uid, req.uid),
+      playerStats.getBadgeState(user.uid),
     ]);
     if (!isSelf && req.uid) {
       getUserProfile(req.uid)
@@ -4603,6 +4627,7 @@ app.get("/api/users/:username/public", optionalAuth, async (req, res) => {
       isAdmin: isAdminEmail(user.email),
       altUsernames: isAdminEmail(user.email) && Array.isArray(user.altUsernames) ? user.altUsernames : [],
       verified: isVerificationActive(user),
+      diamondBadge: !!badgeState.diamond,
       isSelf,
       isViewerLoggedIn: !!req.uid,
       isFollowing: following,

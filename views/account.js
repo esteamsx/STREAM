@@ -3191,6 +3191,14 @@ function notifRender(list){
     msg.className = 'notif-msg';
     msg.textContent = n.message;
     top.appendChild(msg);
+    if (n.type === 'rating_milestone' && n.meta && /^[a-z_0-9]{1,16}$/.test(String(n.meta.tier || ''))) {
+      const tierKey = n.meta.tier === 'perfect10' ? 'diamond' : n.meta.tier;
+      import('/rating-badges.js').then((m) => {
+        const holder = document.createElement('span');
+        holder.innerHTML = m.ratingBadgeHtml(tierKey, 42);
+        if (holder.firstElementChild) top.insertBefore(holder.firstElementChild, top.firstChild);
+      }).catch(() => {});
+    }
     if (n.type === 'follow' && n.meta && n.meta.followerUid) {
       const btn = document.createElement('button');
       btn.type = 'button';

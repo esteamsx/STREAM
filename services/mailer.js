@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { siteOrigin } from "../config/site.js";
+import { ratingMilestoneEmailContent } from "./rating-milestone-email.js";
 
 const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
 const requestedPort = Number.parseInt(process.env.SMTP_PORT || "465", 10);
@@ -148,6 +149,17 @@ async function sendPremiumExpiryReminderEmail(email, expiryDate, renewalUrl) {
   });
 }
 
+async function sendRatingMilestoneEmail({ email, name, username, tier, rating, coins }) {
+  const content = ratingMilestoneEmailContent({ origin: siteOrigin(), name, username, tier, rating, coins });
+  return sendMailWithFallback({
+    from: `"ES TEAMS TV" <${process.env.GMAIL_USER}>`,
+    to: email,
+    subject: content.subject,
+    text: content.text,
+    html: content.html,
+  });
+}
+
 async function sendBanNotificationEmail(email, name, appealMailto, logText) {
   await sendMailWithFallback({
     from: `"ES TEAMS TV" <${process.env.GMAIL_USER}>`,
@@ -265,4 +277,4 @@ function getEmailTransportConfig() {
   return { host: SMTP_HOST, port: SMTP_PORT, secure: SMTP_SECURE, minTls: SMTP_MIN_TLS };
 }
 
-export { sendVerificationCode, sendSignupVerificationCode, sendPremiumExpiryReminderEmail, sendBanNotificationEmail, sendDmcaReportEmail, sendWithdrawalRequestEmail, sendNewDeviceLoginAlertEmail, getEmailTransportConfig };
+export { sendVerificationCode, sendSignupVerificationCode, sendPremiumExpiryReminderEmail, sendRatingMilestoneEmail, sendBanNotificationEmail, sendDmcaReportEmail, sendWithdrawalRequestEmail, sendNewDeviceLoginAlertEmail, getEmailTransportConfig };

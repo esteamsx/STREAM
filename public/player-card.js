@@ -1,3 +1,6 @@
+import { badgeSvg, diamondProfileBadgeHtml, ensureRatingBadgeStyle } from "/rating-badges.js";
+import { MILESTONE_TIERS, tierProgress, tierIndexForRating, formatRating, PERFECT_TEN_KEY, PERFECT_TEN_COINS } from "/rating-tiers.js";
+
 const STYLE_ID = "esPlayerCardStyle";
 
 const CSS = `
@@ -49,6 +52,44 @@ const CSS = `
 @keyframes pcShim{to{background-position:-200% 0}}
 .pc-toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:2147483001;max-width:88vw;padding:11px 16px;border-radius:14px;font:600 .85rem var(--font-body,Inter,sans-serif);color:#fff;background:rgba(20,22,34,.92);border:1px solid rgba(255,255,255,.16);box-shadow:0 14px 40px rgba(0,0,0,.4)}
 @media (prefers-reduced-motion:reduce){.pc-ov,.pc-card,.pc-bar i{transition:none}}
+
+.pc-name-row{display:flex;align-items:center;justify-content:center;gap:2px;flex-wrap:wrap}
+.pc-rank{position:relative;margin:14px 0 2px;padding:16px 10px 12px;border-radius:24px;overflow:hidden;isolation:isolate;background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.025) 60%),radial-gradient(120% 90% at 50% 0%,var(--rt-glow),transparent 70%);border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.25)}
+.pc-badge{display:flex;justify-content:center;animation:pcBadgeIn .75s cubic-bezier(.34,1.56,.64,1) both}
+.pc-badge .rb{filter:drop-shadow(0 8px 18px var(--rt-glow))}
+.pc-badge .rb-diamond{animation:rbPulse 3.2s ease-in-out infinite}
+@keyframes pcBadgeIn{from{transform:scale(.55) translateY(12px);opacity:0}to{transform:none;opacity:1}}
+.pc-tier-name{margin-top:6px;font:800 .74rem var(--font-body,Inter,sans-serif);letter-spacing:.26em;text-transform:uppercase;color:var(--rt-main);background:linear-gradient(90deg,var(--rt-main),var(--rt-light),var(--rt-main));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.pc-rating{display:flex;align-items:flex-end;justify-content:center;gap:6px;margin:2px 0 0}
+.pc-rating b{font:700 2.5rem var(--font-display,'Space Grotesk',Inter,sans-serif);line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--rt-main);background:linear-gradient(180deg,var(--rt-light) 0%,var(--rt-main) 72%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 10px var(--rt-glow))}
+.pc-rating span{font-size:.95rem;color:var(--muted,rgba(255,255,255,.55));padding-bottom:6px}
+:root[data-theme="light"] .pc-rating b,:root[data-theme="light"] .pc-tier-name{background-image:linear-gradient(180deg,var(--rt-main),var(--rt-dark))}
+.pc-rank .pc-bar{max-width:none;height:8px;margin:10px 4px 4px;background:rgba(255,255,255,.12);box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+.pc-rank .pc-bar i{background:linear-gradient(90deg,var(--rt-dark),var(--rt-main) 55%,var(--rt-light));box-shadow:0 0 12px var(--rt-glow)}
+.pc-bar-ends{display:flex;justify-content:space-between;margin:0 4px;font-size:.62rem;letter-spacing:.03em;color:var(--muted,rgba(255,255,255,.5));font-variant-numeric:tabular-nums}
+.pc-next{margin-top:7px;font-size:.78rem;font-weight:600}
+.pc-next em{font-style:normal;color:var(--rt-main)}
+.pc-max{margin:8px auto 0;display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;font:800 .7rem var(--font-body,Inter,sans-serif);letter-spacing:.14em;text-transform:uppercase;color:#04141a;background:linear-gradient(110deg,var(--rt-light),var(--rt-main),var(--rt-light));background-size:200% 100%;box-shadow:0 6px 20px var(--rt-glow);animation:pcSheen 3.4s linear infinite}
+.pc-max svg{width:13px;height:13px}
+.pc-reward{margin-top:7px;font-size:.72rem;color:var(--muted,rgba(255,255,255,.6))}
+.pc-ladder{display:flex;justify-content:center;gap:6px;margin-top:13px;padding-top:11px;border-top:1px solid rgba(255,255,255,.1)}
+.pc-pip{position:relative;flex:0 1 38px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;opacity:.38;filter:grayscale(.85)}
+.pc-pip.on{opacity:1;filter:none}
+.pc-pip.now::after{content:"";position:absolute;left:50%;bottom:-6px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--rt-main);box-shadow:0 0 8px var(--rt-glow)}
+.pc-pip .rb{filter:none}
+.pc-pip svg{width:100%;height:auto}
+.pc-pip small{font-size:.5rem;letter-spacing:.04em;color:var(--muted,rgba(255,255,255,.5));font-variant-numeric:tabular-nums}
+.pc-fx .pc-rank::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;background:linear-gradient(115deg,transparent 36%,rgba(255,255,255,.9) 50%,transparent 64%) 0 0/260% 100%;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;animation:pcSweep 4.2s linear infinite;opacity:.55}
+.pc-card.pc-diamond{border-color:rgba(150,225,255,.5);box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(76,201,255,.22),0 0 52px rgba(76,201,255,.32),inset 0 1px 0 rgba(255,255,255,.4)}
+.pc-card.pc-diamond .pc-rank{border-color:rgba(150,225,255,.45)}
+.pc-card.pc-diamond.pc-fx .pc-rank::after{opacity:1;animation-duration:2.8s}
+.pc-card.pc-gold .pc-rank{box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 34px rgba(247,190,30,.18)}
+.pc-spark{position:absolute;width:11px;height:11px;background:#fff;pointer-events:none;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);opacity:0;animation:pcTwinkle 2.8s ease-in-out infinite}
+@keyframes pcSweep{from{background-position:130% 0}to{background-position:-130% 0}}
+@keyframes pcSheen{to{background-position:-200% 0}}
+@keyframes pcTwinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:.95;transform:scale(1)}}
+@media (max-width:380px){.pc-card{padding:22px 14px 18px;border-radius:26px}.pc-rating b{font-size:2.2rem}.pc-ladder{gap:3px}.pc-pip small{display:none}}
+@media (prefers-reduced-motion:reduce){.pc-badge,.pc-max,.pc-spark,.pc-fx .pc-rank::after{animation:none}.pc-spark{opacity:.8}}
 `;
 
 const NS = "http://www.w3.org/2000/svg";
@@ -199,16 +240,9 @@ export function openPlayerCard(profile, ctx) {
   return { close };
 }
 
-function render(body, data, fallback, ctx, close) {
-  body.textContent = "";
-  const p = { ...fallback, ...(data.profile || {}) };
-  const stats = data.stats || {};
-  body.appendChild(avatarNode(p, ctx.photoSrc));
-  body.appendChild(el("div", "pc-name", p.name || p.username || "Player"));
-  if (p.username) body.appendChild(el("div", "pc-user", "@" + p.username));
-  else if (p.guest) body.appendChild(el("div", "pc-user", "Playing as a guest"));
-  if (data.self) body.appendChild(el("span", "pc-tag", "You"));
-
+// Rating of a single game: it is not the global rating, so it keeps its
+// original gold-star look and is deliberately not tier coloured.
+function appendGameRating(body, stats) {
   const rate = el("div", "pc-rate");
   rate.appendChild(starSvg());
   const value = Number(stats.rating);
@@ -222,6 +256,130 @@ function render(body, data, fallback, ctx, close) {
   const unratedNote = Number(stats.played) > 0 ? "Unrated matches count toward your record, not your rating" : "New player, rating starts at 5.0";
   body.appendChild(el("div", "pc-note", stats.byGame ? (stats.rated ? "Average rating across games" : unratedNote) : (stats.rated ? "Player rating" : unratedNote)));
   requestAnimationFrame(() => { fill.style.width = Math.max(0, Math.min(100, (Number.isFinite(value) ? value : 5) * 10)) + "%"; });
+}
+
+function checkSvg() {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "3");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", "M5 12.5l4.5 4.5L19 7.5");
+  svg.appendChild(path);
+  return svg;
+}
+
+// Global rating: tier badge, tier-coloured rating, progress to the next
+// milestone and the ladder of tiers the player has unlocked.
+function appendRankSection(body, stats) {
+  ensureRatingBadgeStyle();
+  const raw = Number(stats.ratingExact);
+  const exact = Number.isFinite(raw) ? raw : (Number.isFinite(Number(stats.rating)) ? Number(stats.rating) : 5);
+  const prog = tierProgress(exact);
+  const tier = prog.tier;
+  const card = body.parentElement;
+  if (card) {
+    card.classList.add("pc-tier", "rt-" + tier.id, "pc-" + tier.id);
+    if (tier.id === "diamond" || tier.id === "platinum") card.classList.add("pc-fx");
+  }
+
+  const rank = el("section", "pc-rank rt-" + tier.id);
+  rank.setAttribute("aria-label", tier.name + " tier, rating " + formatRating(exact) + " out of 10");
+  const badge = el("div", "pc-badge");
+  const art = el("span", "rb rb-" + tier.id + " rt-" + tier.id);
+  art.innerHTML = badgeSvg(tier.id, { size: 104 });
+  badge.appendChild(art);
+  rank.appendChild(badge);
+  rank.appendChild(el("div", "pc-tier-name", tier.name));
+
+  const rating = el("div", "pc-rating");
+  rating.appendChild(el("b", "", formatRating(exact)));
+  rating.appendChild(el("span", "", "/ 10"));
+  rank.appendChild(rating);
+
+  const bar = el("div", "pc-bar");
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.setAttribute("aria-valuenow", String(Math.round(prog.percent)));
+  bar.setAttribute("aria-label", prog.maxRank ? "Maximum rank reached" : "Progress to " + prog.next.name);
+  const fill = el("i");
+  bar.appendChild(fill);
+  rank.appendChild(bar);
+
+  if (prog.maxRank) {
+    const max = el("div", "pc-max");
+    max.appendChild(checkSvg());
+    max.appendChild(document.createTextNode("Max rank"));
+    rank.appendChild(max);
+    const claimed = Array.isArray(stats.milestones) && stats.milestones.includes(PERFECT_TEN_KEY);
+    rank.appendChild(el("div", "pc-reward", claimed ? "Perfect 10 reward claimed: " + PERFECT_TEN_COINS + " free coins" : "Perfect 10: " + PERFECT_TEN_COINS + " free coins"));
+  } else {
+    const ends = el("div", "pc-bar-ends");
+    ends.appendChild(el("span", "", tier.id === "at_risk" ? "0.00" : tier.name + " " + formatRating(tier.min)));
+    ends.appendChild(el("span", "", prog.next.name + " " + formatRating(prog.next.rating)));
+    rank.appendChild(ends);
+    const next = el("div", "pc-next");
+    next.appendChild(el("em", "", prog.remaining.toFixed(2)));
+    next.appendChild(document.createTextNode(" rating points to " + prog.next.name + (prog.next.coins ? " (+" + prog.next.coins + " coins)" : "")));
+    rank.appendChild(next);
+  }
+
+  const unlocked = new Set(Array.isArray(stats.milestones) ? stats.milestones : []);
+  const currentIndex = tierIndexForRating(exact);
+  const ladder = el("div", "pc-ladder");
+  ladder.setAttribute("role", "list");
+  MILESTONE_TIERS.forEach((t) => {
+    const index = tierIndexForRating(t.min);
+    const on = unlocked.has(t.id) || index <= currentIndex;
+    const pip = el("div", "pc-pip rt-" + t.id + (on ? " on" : "") + (t.id === tier.id ? " now" : ""));
+    pip.setAttribute("role", "listitem");
+    pip.title = t.name + " " + formatRating(t.min) + (on ? " (unlocked)" : " (locked)");
+    const icon = el("span", "rb");
+    icon.innerHTML = badgeSvg(t.id, { size: 38 });
+    pip.appendChild(icon);
+    pip.appendChild(el("small", "", t.min.toFixed(2)));
+    ladder.appendChild(pip);
+  });
+  rank.appendChild(ladder);
+
+  if (tier.id === "diamond") {
+    for (const [left, top, delay] of [[12, 16, 0], [84, 12, .7], [22, 52, 1.4], [78, 60, 2.1]]) {
+      const spark = el("i", "pc-spark");
+      spark.style.left = left + "%";
+      spark.style.top = top + "%";
+      spark.style.animationDelay = delay + "s";
+      rank.appendChild(spark);
+    }
+  }
+  body.appendChild(rank);
+  const unratedNote = Number(stats.played) > 0 ? "Unrated matches count toward your record, not your rating" : "New player, rating starts at 5.0";
+  body.appendChild(el("div", "pc-note", stats.rated ? "Average rating across games" : unratedNote));
+  requestAnimationFrame(() => { fill.style.width = prog.percent + "%"; });
+}
+
+function render(body, data, fallback, ctx, close) {
+  body.textContent = "";
+  const p = { ...fallback, ...(data.profile || {}) };
+  const stats = data.stats || {};
+  body.appendChild(avatarNode(p, ctx.photoSrc));
+  const nameRow = el("div", "pc-name-row");
+  nameRow.appendChild(el("div", "pc-name", p.name || p.username || "Player"));
+  if (stats.byGame && stats.diamond) {
+    const gem = el("span");
+    gem.innerHTML = diamondProfileBadgeHtml(22);
+    if (gem.firstElementChild) nameRow.appendChild(gem.firstElementChild);
+  }
+  body.appendChild(nameRow);
+  if (p.username) body.appendChild(el("div", "pc-user", "@" + p.username));
+  else if (p.guest) body.appendChild(el("div", "pc-user", "Playing as a guest"));
+  if (data.self) body.appendChild(el("span", "pc-tag", "You"));
+
+  if (stats.byGame) appendRankSection(body, stats);
+  else appendGameRating(body, stats);
 
   const grid = el("div", "pc-grid");
   for (const [label, key] of [["Games", "played"], ["Wins", "wins"], ["Losses", "losses"], ["Draws", "draws"]]) {

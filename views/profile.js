@@ -15,6 +15,7 @@ ${siteHeadFor("profile")}
 <script nonce="__CSP_NONCE__" src="/guest-gate.js" defer></script>
 <script nonce="__CSP_NONCE__" src="/status-ui.js?v=${BUILD}" defer></script>
 <script type="module" src="/activity-crown.js"></script>
+<script type="module" src="/rating-badges.js"></script>
 <title>ES TEAMS TV</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -984,6 +985,11 @@ async function postJSON(url, body){
   return data;
 }
 const VERIFIED_BADGE = '<svg class="pf-verified" viewBox="0 0 24 24" width="18" height="18" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
+
+function diamondBadgeMarkup(flag){
+  // Permanent Diamond rating badge. Empty until the badge module has loaded.
+  return flag && window.EsRatingBadge ? window.EsRatingBadge.diamondProfileBadgeHtml(22) : '';
+}
 
 function activityCrownMarkup(uid, ownerProfile = false, avatarBadge = false){
   if (!uid || String(uid).startsWith('guest_')) return '';
@@ -2799,7 +2805,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     }
     document.getElementById('pfName').innerHTML =
       (((user.firstName || '') + ' ' + (user.lastName || '')).trim() || ('@' + user.username)) +
-      ((user.isAdmin || user.verified) ? VERIFIED_BADGE : '');
+      ((user.isAdmin || user.verified) ? VERIFIED_BADGE : '') + diamondBadgeMarkup(user.diamondBadge);
     document.getElementById('pfUsername').textContent = '@' + user.username;
     addGetVerifiedButton(user);
     setupAltUsernames(user.altUsernames);
@@ -2957,7 +2963,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   }
   document.getElementById('pfName').innerHTML =
     (((profile.firstName || '') + ' ' + (profile.lastName || '')).trim() || 'Unnamed') +
-    ((profile.isAdmin || profile.verified) ? VERIFIED_BADGE : '');
+    ((profile.isAdmin || profile.verified) ? VERIFIED_BADGE : '') + diamondBadgeMarkup(profile.diamondBadge);
   document.getElementById('pfUsername').textContent = profile.username ? ('@' + profile.username) : profile.email;
   addGetVerifiedButton({ ...profile, isSelf: true });
   setupAltUsernames(profile.altUsernames);

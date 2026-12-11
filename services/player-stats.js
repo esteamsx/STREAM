@@ -1,5 +1,6 @@
 import { RATING_START, rateMatch, displayRating, roundRating } from "./player-rating.js";
 import { leaderboardWritesForChessResult } from "./chess-leaderboard.js";
+import { milestonesReached, tierForRating, DIAMOND_TIER_ID } from "../public/rating-tiers.js";
 
 const COLLECTION = "playerStats";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -90,8 +91,62 @@ export function outcomesFromLudo(game) {
   };
 }
 
-export function createPlayerStats({ db = null, now = () => Date.now(), log = console } = {}) {
+// The global rating is the average of a player's per-game ratings weighted by
+// how many rated games they have in each game. It is computed, never stored.
+// Returns the exact (unrounded) value; callers round for display.
+export function overallRatingOf(games) {
+  const source = games && typeof games === "object" ? games : {};
+  let points = 0, rated = 0;
+  for (const kind of GAME_KEYS) {
+    const g = cleanGame(source[kind]);
+    points += g.rating * g.ratedGames;
+    rated += g.ratedGames;
+  }
+  return rated ? points / rated : RATING_START;
+}
+
+// Decides which rating milestones a rating change awards. Pure, so the
+// transaction can call it and the tests can exercise it directly.
+//  - Tiers the player already held before this change are recorded silently
+//    (this is how new players start in Iron and how existing players are
+//    brought onto the milestone system without a burst of emails).
+//  - Tiers crossed upward by this change are recorded and returned in
+//    `unlocked` so they can be announced exactly once.
+//  - Existing records are never removed or rewritten, so falling to a lower
+//    tier keeps the history and regaining a tier cannot announce it again.
+export function evaluateMilestones(existing, beforeRating, afterRating, at, source = {}) {
+  const records = existing && typeof existing === "object" && !Array.isArray(existing) ? { ...existing } : {};
+  const unlocked = [];
+  let changed = false;
+  for (const key of milestonesReached(beforeRating)) {
+    if (records[key]) continue;
+    records[key] = { at, rating: roundRating(beforeRating), silent: true };
+    changed = true;
+  }
+  for (const key of milestonesReached(afterRating)) {
+    if (records[key]) continue;
+    records[key] = { at, rating: roundRating(afterRating), ...source };
+    unlocked.push({ key, rating: roundRating(afterRating) });
+    changed = true;
+  }
+  return { records, unlocked, changed };
+}
+
+export function createPlayerStats({ db = null, now = () => Date.now(), log = console, onMilestones = null } = {}) {
   const refOf = (uid) => db.collection(COLLECTION).doc(String(uid));
+
+  // Runs after the transaction has committed. Fire and forget: the records are
+  // already saved, and a slow email must never hold up a finished game.
+  function announceMilestones(unlocks, context) {
+    for (const [uid, list] of Object.entries(unlocks || {})) {
+      if (!list || !list.length) continue;
+      badgeCache.delete(String(uid));
+      if (typeof onMilestones !== "function") continue;
+      Promise.resolve()
+        .then(() => onMilestones({ uid, unlocked: list, ...context }))
+        .catch((err) => log.error("[player-stats] milestone handler failed: " + String((err && (err.code || err.message)) || err).slice(0, 120)));
+    }
+  }
 
   async function recoverGuestWinRating(uid, kind) {
     if (!db || !uid || isGuestUid(uid)) return null;
@@ -154,7 +209,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       const entries = players.map((p, i) => {
         const games = docs[i].games && typeof docs[i].games === "object" ? { ...docs[i].games } : {};
         const g = cleanGame(games[kind]);
-        return { uid: p.uid, outcome: p.outcome, games, g, doc: docs[i] };
+        return { uid: p.uid, outcome: p.outcome, games, g, doc: docs[i], beforeOverall: overallRatingOf(docs[i].games) };
       });
       if (entries.some((e) => e.g.recent.includes(result.gameId))) return { skipped: "duplicate" };
       let counted = true;
@@ -214,8 +269,29 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         const leaderboardWrites = await leaderboardWritesForChessResult(db, tx, entries, players, t);
         leaderboardWrites.forEach(({ ref, data }) => tx.set(ref, data));
       }
-      entries.forEach((e, i) => tx.set(refs[i], { ...e.doc, games: e.games, updatedAt: t }));
-      return { counted: true, rated, ratings: rating ? recordedRatings : null };
+      // Milestones are decided here, inside the same transaction that commits
+      // the rating, so a retried or duplicated result can never award twice.
+      const unlocks = {};
+      const milestoneDocs = new Map();
+      if (rating) {
+        for (const e of entries) {
+          if (isGuestUid(e.uid)) continue;
+          const verdict = evaluateMilestones(e.doc.ratingMilestones, e.beforeOverall, overallRatingOf(e.games), t, { game: kind });
+          if (!verdict.changed) continue;
+          milestoneDocs.set(e.uid, verdict.records);
+          if (verdict.unlocked.length) unlocks[e.uid] = verdict.unlocked;
+        }
+      }
+      entries.forEach((e, i) => {
+        const extra = milestoneDocs.has(e.uid) ? { ratingMilestones: milestoneDocs.get(e.uid) } : {};
+        tx.set(refs[i], { ...e.doc, games: e.games, ...extra, updatedAt: t });
+      });
+      return { counted: true, rated, ratings: rating ? recordedRatings : null, unlocks };
+    }).then((outcome) => {
+      if (outcome && outcome.unlocks && Object.keys(outcome.unlocks).length) {
+        announceMilestones(outcome.unlocks, { kind, gameId: String(result.gameId) });
+      }
+      return outcome;
     });
   }
 
@@ -282,8 +358,32 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     }
   }
 
+  // Small cache for the profile badge flag: profile views are frequent and the
+  // flag changes at most once per player, so a few minutes of staleness is fine.
+  const badgeCache = new Map();
+  const BADGE_TTL_MS = 5 * 60 * 1000;
+  async function getBadgeState(uid) {
+    const none = { diamond: false };
+    if (!db || !uid || isGuestUid(uid)) return none;
+    const key = String(uid);
+    const hit = badgeCache.get(key);
+    if (hit && now() - hit.at < BADGE_TTL_MS) return hit.state;
+    try {
+      const snap = await refOf(key).get();
+      const doc = snap.exists ? snap.data() || {} : {};
+      const records = doc.ratingMilestones && typeof doc.ratingMilestones === "object" ? doc.ratingMilestones : {};
+      const state = { diamond: !!records[DIAMOND_TIER_ID] || tierForRating(roundRating(overallRatingOf(doc.games))).id === DIAMOND_TIER_ID };
+      if (badgeCache.size >= 2000) badgeCache.clear();
+      badgeCache.set(key, { at: now(), state });
+      return state;
+    } catch (err) {
+      log.error("[player-stats] badge read failed: " + String((err && (err.code || err.message)) || err).slice(0, 120));
+      return none;
+    }
+  }
+
   async function getOverallStats(uid) {
-    const empty = { played: 0, wins: 0, losses: 0, draws: 0, rating: displayRating(RATING_START), rated: false, byGame: {} };
+    const empty = { played: 0, wins: 0, losses: 0, draws: 0, rating: displayRating(RATING_START), ratingExact: roundRating(RATING_START), tier: tierForRating(RATING_START).id, milestones: [], diamond: false, rated: false, byGame: {} };
     if (!db || !uid) return empty;
     try {
       const snap = await refOf(uid).get();
@@ -298,7 +398,15 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         ratingPoints += g.rating * g.ratedGames;
         ratedGames += g.ratedGames;
       }
-      out.rating = displayRating(ratedGames ? ratingPoints / ratedGames : RATING_START);
+      const exact = ratedGames ? ratingPoints / ratedGames : RATING_START;
+      out.rating = displayRating(exact);
+      out.ratingExact = roundRating(exact);
+      out.tier = tierForRating(out.ratingExact).id;
+      const records = doc.ratingMilestones && typeof doc.ratingMilestones === "object" ? doc.ratingMilestones : {};
+      out.milestones = Object.keys(records);
+      // Diamond is permanent once earned. A player who is at Diamond now but has
+      // not played since milestones were introduced still shows the badge.
+      out.diamond = !!records[DIAMOND_TIER_ID] || out.tier === DIAMOND_TIER_ID;
       out.rated = ratedGames > 0;
       return out;
     } catch (err) {
@@ -333,13 +441,18 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
           recent: dst.recent.concat(src.recent).slice(-RECENT_KEEP),
         };
       }
-      tx.set(aRef, { ...aDoc, games, updatedAt: now(), convertedFrom: guestUid });
+      const verdict = evaluateMilestones(aDoc.ratingMilestones, overallRatingOf(aDoc.games), overallRatingOf(games), now(), { game: "merge" });
+      const extra = verdict.changed ? { ratingMilestones: verdict.records } : {};
+      tx.set(aRef, { ...aDoc, games, ...extra, updatedAt: now(), convertedFrom: guestUid });
       tx.delete(gRef);
-      return { merged: true };
+      return { merged: true, unlocks: verdict.unlocked.length ? { [uid]: verdict.unlocked } : {} };
+    }).then((outcome) => {
+      if (outcome && outcome.unlocks && Object.keys(outcome.unlocks).length) announceMilestones(outcome.unlocks, { kind: "merge", gameId: "guest:" + guestUid });
+      return outcome;
     });
   }
 
-  const api = { recordResult, getStats, getExactRating, getOverallStats, mergeGuest };
+  const api = { recordResult, getStats, getExactRating, getOverallStats, getBadgeState, mergeGuest };
   Object.defineProperty(api, "replaceResult", { value: replaceResult, enumerable: false });
   return api;
 }
