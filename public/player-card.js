@@ -43,7 +43,7 @@ const CSS = `
 .pc-breakdown th:last-child,.pc-breakdown td:last-child{padding-right:9px}
 .pc-breakdown td:last-child{color:var(--accent,#00E0FF);font-weight:700}
 .pc-breakdown tbody tr:last-child td{border-bottom:0}
-.pc-cell{padding:10px 4px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.pc-cell{padding:10px 4px;border-radius:16px;background:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.045) 58%,rgba(124,92,255,.07));border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 -7px 14px rgba(0,0,0,.1),0 5px 14px rgba(0,0,0,.12)}
 .pc-cell b{display:block;font:700 1.15rem var(--font-display,'Space Grotesk',Inter,sans-serif)}
 .pc-cell small{display:block;margin-top:2px;font-size:.66rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,rgba(255,255,255,.5))}
 .pc-btn{display:flex;align-items:center;justify-content:center;width:100%;margin-top:16px;padding:13px 16px;border-radius:16px;border:0;cursor:pointer;font:700 .95rem var(--font-body,Inter,sans-serif);color:#04141a;text-decoration:none;background:linear-gradient(135deg,var(--accent,#00E0FF),var(--accent2,#7c5cff));box-shadow:0 10px 26px rgba(0,224,255,.25);transition:transform .15s}
@@ -453,7 +453,7 @@ function render(body, data, fallback, ctx, close) {
     const table = el("table");
     const head = el("thead");
     const header = el("tr");
-    for (const label of ["Game", "P", "W", "D", "L", "Rating"]) {
+    for (const label of ["Game", "P", "W", "D", "L", "R"]) {
       const th = el("th", "", label);
       th.scope = "col";
       header.appendChild(th);
