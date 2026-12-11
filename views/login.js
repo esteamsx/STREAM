@@ -1087,29 +1087,17 @@ if (${JSON.stringify(!!cfg.googleClientId)}) {
       showError(err.code === 'auth/user-disabled' ? 'This account has been recently deactivated.' : err.message);
     }
   };
-  let googleSignInInitialized = false;
-  function initializeGoogleSignIn(attempt = 0) {
-    if (googleSignInInitialized) return;
-    const googleId = window.google && window.google.accounts && window.google.accounts.id;
-    if (!googleId) {
-      if (attempt < 60) window.setTimeout(() => initializeGoogleSignIn(attempt + 1), 100);
-      return;
-    }
-    const target = document.getElementById('gsiWrap');
-    if (!target) return;
-    googleSignInInitialized = true;
+  window.addEventListener('load', () => {
+    if (!window.google) return;
     window.google.accounts.id.initialize({
       client_id: ${JSON.stringify(cfg.googleClientId)},
       callback: window.handleGoogleCredential,
     });
-    window.google.accounts.id.renderButton(target, { type: 'icon', shape: 'square', theme: 'filled_black', size: 'large' });
+    window.google.accounts.id.renderButton(document.getElementById('gsiWrap'), { type: 'icon', shape: 'square', theme: 'filled_black', size: 'large' });
     if (new URLSearchParams(window.location.search).get('game') === '1') {
       window.google.accounts.id.prompt();
     }
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => initializeGoogleSignIn(), { once: true });
-  else initializeGoogleSignIn();
-  window.addEventListener('load', () => initializeGoogleSignIn());
+  });
 }
 
 const TELEGRAM_CONFIGURED = ${JSON.stringify(!!cfg.telegramConfigured)};
