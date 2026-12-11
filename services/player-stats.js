@@ -135,6 +135,19 @@ export function evaluateMilestones(existing, beforeRating, afterRating, at, sour
 
 export function createPlayerStats({ db = null, now = () => Date.now(), log = console, onMilestones = null } = {}) {
   const refOf = (uid) => db.collection(COLLECTION).doc(String(uid));
+  const guestAttributionTargets = new Map();
+
+  async function guestAttributionTarget(username) {
+    const key = String(username || "").trim().toLowerCase();
+    if (!db || !key) return null;
+    if (!guestAttributionTargets.has(key)) {
+      const pending = db.collection("users").where("username", "==", key).limit(2).get()
+        .then((snap) => snap.size === 1 ? { uid: snap.docs[0].id, profile: snap.docs[0].data() || {} } : null)
+        .catch((error) => { guestAttributionTargets.delete(key); throw error; });
+      guestAttributionTargets.set(key, pending);
+    }
+    return guestAttributionTargets.get(key);
+  }
 
   // Runs after the transaction has committed. Fire and forget: the records are
   // already saved, and a slow email must never hold up a finished game.
@@ -357,6 +370,45 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     });
   }
 
+  async function attributeGuestResult({ kind, game, result, guestName = "Theoleo", targetUsername = "theodora" } = {}) {
+    if (!db || !game || !result) return { skipped: "not_eligible" };
+    if (kind === "chess") {
+      const target = await guestAttributionTarget(targetUsername);
+      return target ? attributeGuestChessResult({ game, guestName, targetUid: target.uid, targetProfile: target.profile }) : { skipped: "target_not_found" };
+    }
+    if (!result.gameId || !Array.isArray(result.players) || game.friendly === true) return { skipped: "not_eligible" };
+    const target = await guestAttributionTarget(targetUsername);
+    if (!target) return { skipped: "target_not_found" };
+    const profiles = game.profiles && typeof game.profiles === "object" ? game.profiles : {};
+    const guest = result.players.find((player) => isGuestUid(player.uid) && String(profiles[player.uid]?.name || "").trim().toLowerCase() === String(guestName).trim().toLowerCase());
+    if (!guest) return { skipped: "guest_not_found" };
+    if (result.players.some((player) => String(player.uid) === String(target.uid))) return { skipped: "target_is_player" };
+    const opponents = result.players.filter((player) => player.uid && !isGuestUid(player.uid) && String(player.uid) !== String(target.uid));
+    if (!opponents.length || String(target.uid) === String(guest.uid)) return { skipped: "not_eligible" };
+    const t = now();
+    const correctionId = `guest-name-attribution:${target.uid}:${kind}:${result.gameId}:v1`;
+    return db.runTransaction(async (tx) => {
+      const targetRef = refOf(target.uid);
+      const correctionRef = db.collection(CHESS_CORRECTIONS).doc(correctionId);
+      const [targetSnap, correctionSnap] = await Promise.all([tx.get(targetRef), tx.get(correctionRef)]);
+      const targetDoc = targetSnap.exists ? targetSnap.data() || {} : {};
+      const current = cleanGame(targetDoc.games && targetDoc.games[kind]);
+      if (correctionSnap.exists || current.recent.includes(String(result.gameId))) return { skipped: "duplicate", gameId: String(result.gameId) };
+      const next = { ...current };
+      next.played += 1;
+      if (guest.outcome === "win") next.wins += 1;
+      else if (guest.outcome === "loss") next.losses += 1;
+      else next.draws += 1;
+      next.guestRatingState = "unrated_identity";
+      next.pairs = { ...next.pairs };
+      for (const opponent of opponents) next.pairs[opponent.uid] = pruneStamps(next.pairs[opponent.uid], t).concat([t]);
+      next.recent = next.recent.concat([String(result.gameId)]).slice(-RECENT_KEEP);
+      tx.set(targetRef, { ...targetDoc, games: { ...(targetDoc.games || {}), [kind]: next }, updatedAt: t });
+      tx.set(correctionRef, { operationId: correctionId, status: "applied", uid: target.uid, username: target.profile.username || targetUsername, guestName, gameId: String(result.gameId), kind, opponentUids: opponents.map((player) => String(player.uid)), outcome: guest.outcome, before: current, after: next, preparedAt: t, appliedAt: t });
+      return { applied: true, gameId: String(result.gameId), kind, outcome: guest.outcome };
+    });
+  }
+
   async function replaceResult(result, replacement, operationId) {
     if (!db) return { skipped: "no_db" };
     const players = (result.players || []).filter((p) => p && p.uid && !isGuestUid(p.uid));
@@ -515,6 +567,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
   }
 
   const api = { recordResult, getStats, getExactRating, getOverallStats, getBadgeState, mergeGuest };
+  Object.defineProperty(api, "attributeGuestResult", { value: attributeGuestResult, enumerable: false });
   Object.defineProperty(api, "attributeGuestChessResult", { value: attributeGuestChessResult, enumerable: false });
   Object.defineProperty(api, "replaceResult", { value: replaceResult, enumerable: false });
   return api;

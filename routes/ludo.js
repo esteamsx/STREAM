@@ -46,6 +46,13 @@ export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, Sim
       .catch((e) => console.error("[ludo] replay archive", e && e.message));
     if (playerStats) {
       const result = outcomesFromLudo(game);
+      if (typeof playerStats.attributeGuestResult === "function") {
+        playerStats.attributeGuestResult({ kind: "ludo", game, result })
+          .then((attributed) => {
+            if (attributed && attributed.applied) console.log(`[ludo] attributed Theoleo game ${attributed.gameId} to @theodora`);
+          })
+          .catch((e) => console.error("[ludo] automatic Theoleo attribution", e && e.message));
+      }
       (async () => {
         const recorded = await playerStats.recordResult(result);
         if (!recorded || (recorded.skipped && recorded.skipped !== "pair_limit") || !mpRuntime.recordMultiplayerStreakResult) return;

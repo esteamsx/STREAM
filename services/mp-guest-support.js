@@ -45,6 +45,13 @@ export function attachMultiplayerExtras({
   if (playerStats) {
     hub.addGameOverListener((game) => {
       const result = outcomesOf(game);
+      if (typeof playerStats.attributeGuestResult === "function") {
+        playerStats.attributeGuestResult({ kind: statsKey, game, result })
+          .then((attributed) => {
+            if (attributed && attributed.applied) console.log(`[${kind}] attributed Theoleo game ${attributed.gameId} to @theodora`);
+          })
+          .catch((e) => console.error(`[${kind}] automatic Theoleo attribution`, e && e.message));
+      }
       (async () => {
         const recorded = await playerStats.recordResult(result);
         if (!recorded || (recorded.skipped && recorded.skipped !== "pair_limit") || !mpRuntime.recordMultiplayerStreakResult) return;
