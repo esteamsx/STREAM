@@ -73,6 +73,36 @@ const CSS = `
   .pc-body>.pc-breakdown th,.pc-body>.pc-breakdown td{padding-top:6px;padding-bottom:6px}
 }
 
+@media (max-height:850px){
+  .pc-ov{padding:8px}
+  .pc-card{max-height:calc(100dvh - 16px);padding:12px 14px 10px;border-radius:22px}
+  .pc-av{width:68px;height:68px;margin:0 auto 6px;font-size:1.7rem}
+  .pc-name{font-size:1.05rem}
+  .pc-user{font-size:.76rem}
+  .pc-tag{margin-top:4px;padding:2px 8px;font-size:.62rem}
+  .pc-rank{margin:6px 0 0;padding:9px 8px 7px;border-radius:20px}
+  .pc-badge .rb svg{width:82px;height:82px}
+  .pc-tier-name{margin-top:3px;font-size:.68rem}
+  .pc-rating b{font-size:2.2rem}
+  .pc-rating span{padding-bottom:4px}
+  .pc-rank .pc-bar{height:6px;margin:6px 3px 2px}
+  .pc-next{margin-top:2px;font-size:.7rem}
+  .pc-bar-ends{font-size:.56rem}
+  .pc-ladder{gap:4px;margin-top:7px;padding-top:6px}
+  .pc-pip{flex-basis:32px}
+  .pc-pip small{font-size:.44rem}
+  .pc-grid{gap:5px;margin-top:8px}
+  .pc-cell{padding:7px 3px;border-radius:12px}
+  .pc-cell b{font-size:1rem}
+  .pc-cell small{margin-top:1px;font-size:.58rem}
+  .pc-breakdown{margin-top:8px}
+  .pc-breakdown th,.pc-breakdown td{padding:5px 4px}
+  .pc-breakdown th{font-size:.52rem}
+  .pc-breakdown td{font-size:.62rem}
+  .pc-btn{margin-top:8px;padding:10px 12px;border-radius:13px;font-size:.86rem}
+  .pc-hint{margin-top:5px;font-size:.68rem}
+}
+
 .pc-name-row{display:flex;align-items:center;justify-content:center;gap:2px;flex-wrap:wrap}
 .pc-rank{position:relative;margin:14px 0 2px;padding:16px 10px 12px;border-radius:24px;overflow:hidden;isolation:isolate;background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.025) 60%),radial-gradient(120% 90% at 50% 0%,var(--rt-glow),transparent 70%);border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.25)}
 .pc-badge{display:flex;justify-content:center;animation:pcBadgeIn .75s cubic-bezier(.34,1.56,.64,1) both}
