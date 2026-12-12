@@ -135,6 +135,7 @@
     { href: '/movies', label: 'Movies' },
     { href: '/football', label: 'Football' },
     { href: '/profile', label: 'Profile' },
+    { href: '/achievements', label: 'Achievements' },
     { href: '/tools', label: 'Tools' },
     { href: '/tools/trading', label: 'Trading' },
     { href: '/promote', label: 'Promote' },

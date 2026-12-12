@@ -12,6 +12,7 @@ ${siteHeadFor("admin")}
 <script nonce="__CSP_NONCE__">(function(){var m=document.getElementById("themeColorMeta");if(m)m.setAttribute("content",document.documentElement.getAttribute("data-theme")==="light"?"#F5F6FA":"#0A0A0F");})();</script>
 <script nonce="__CSP_NONCE__" src="/interactive.js" defer></script>
 <script nonce="__CSP_NONCE__" src="/admin-ads.js" defer></script>
+<script nonce="__CSP_NONCE__" type="module" src="/admin-achievements.js"></script>
 <title>ES TEAMS TV</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -851,6 +852,19 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
         <div style="font-size:.76rem;color:var(--muted);line-height:1.5;margin-bottom:10px">Review-only signals for rapid heartbeats, overlapping sessions, and unusually regular activity timing. These signals do not automatically restrict an account.</div>
         <button type="button" class="cn-refund" id="weeklyActivityRefresh" style="width:100%;padding:10px;border-radius:12px">Refresh activity signals</button>
         <div id="weeklyActivitySignalList" class="weekly-signal-list" aria-label="Weekly activity signals"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ad-card open accent-blue" id="achAdminCard">
+    <div class="ad-card-header" style="cursor:default">
+      <svg class="ad-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>
+      <div class="ad-card-header-title">Achievement Management</div>
+    </div>
+    <div class="ad-card-body" style="max-height:none">
+      <div class="ad-card-body-inner">
+        <div style="font-size:.76rem;color:var(--muted);line-height:1.5;margin-bottom:10px">Create and edit achievements, set XP and coin rewards, upload badge artwork, award or revoke badges (always with a reason), and run the historical migration. Archiving never removes badges players already earned.</div>
+        <div id="achAdminRoot"><div class="cn-load">Loading achievements...</div></div>
       </div>
     </div>
   </div>

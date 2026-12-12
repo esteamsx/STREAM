@@ -1457,6 +1457,7 @@ async function createDeviceSession(uid, req, res, options = {}) {
   const ttl = trusted ? TRUSTED_SESSION_TTL_MS : SESSION_TTL_MS;
   const authTimeMs = Number.isFinite(Number(options.authTimeMs)) ? Number(options.authTimeMs) : null;
   const token = signSessionToken({ uid, iat: now, authTimeMs, exp: now + ttl, ...(sid ? { sid } : {}) });
+  fireAchievementHook("login", uid);
   return { token, trusted, maxAge: ttl };
 }
 
@@ -2642,6 +2643,7 @@ async function followUser(followerUid, targetUid) {
     const name = followerProfile ? `${followerProfile.firstName || ""} ${followerProfile.lastName || ""}`.trim() : "";
     const label = name || (followerProfile?.username ? `@${followerProfile.username}` : "Someone");
     await addNotification(targetUid, "follow", `${label} started following you.`, { followerUid });
+    fireAchievementHook("follow", followerUid, targetUid);
   }
   return { following: true };
 }
@@ -3321,12 +3323,14 @@ async function togglePostLike(uid, postId) {
     await db.collection("users").doc(target.uid).update({
       likesCount: admin.firestore.FieldValue.increment(-1),
     }).catch(() => {});
+    if (target.uid !== uid) fireAchievementHook("like", target.uid, uid, -1, targetRef.id);
   } else {
     await targetRef.update({ likedBy: admin.firestore.FieldValue.arrayUnion(uid) });
     await db.collection("users").doc(target.uid).update({
       likesCount: admin.firestore.FieldValue.increment(1),
     }).catch(() => {});
     if (target.uid !== uid) {
+      fireAchievementHook("like", target.uid, uid, 1, targetRef.id);
       const [liker, author] = await Promise.all([getUserProfile(uid), getUserProfile(target.uid)]);
       const likerName = liker ? (`${liker.firstName || ""} ${liker.lastName || ""}`.trim() || `@${liker.username}`) : "Someone";
       const postUrl = author ? `/u/${author.username}#post-${targetRef.id}` : null;
@@ -4977,6 +4981,7 @@ async function applyReferral(newUid, rawReferredByCode) {
     return true;
   });
   if (!applied) return;
+  fireAchievementHook("referral", referrer.uid, newUid);
   invalidateUserProfileCache(referrer.uid);
   invalidateUserProfileCache(newUid);
   await addNotification(
@@ -5443,6 +5448,25 @@ async function recordMultiplayerStreakResult(uid, gameType, gameId, outcome, rat
   if (result.rewarded) invalidateUserProfileCache(accountUid);
   return result;
 }
+// Achievement events are delivered through hooks registered by server.js.
+// They never throw into login, follow, like, or referral flows.
+const achievementHooks = {};
+function setAchievementHooks(hooks) { Object.assign(achievementHooks, hooks || {}); }
+function fireAchievementHook(name, ...args) {
+  const fn = achievementHooks[name];
+  if (typeof fn !== "function") return;
+  Promise.resolve().then(() => fn(...args)).catch((err) => console.error(`[achievements] ${name} hook failed:`, err?.code || err?.message || err));
+}
+
+function creditAchievementCoinsTx(tx, userRef, data, amount, meta = {}) {
+  const coins = Math.floor(Number(amount));
+  if (!Number.isFinite(coins) || coins <= 0 || coinLedgerMismatch(data)) return false;
+  try { assertCoinsAllowed(data); } catch { return false; }
+  const ledger = appendCoinLedger(tx, userRef, data, coins, "achievement_reward", meta);
+  tx.update(userRef, { coinBalance: admin.firestore.FieldValue.increment(coins), ...ledger });
+  return true;
+}
+
 const RATING_PERFECT_TEN_COINS = 25;
 // One-time reward for reaching a perfect 10.00 global rating. The marker
 // document makes this idempotent, so repeated calls can never pay twice.
@@ -6876,6 +6900,8 @@ export {
   creditCompetitiveGameWin,
   recordMultiplayerStreakResult,
   creditRatingPerfectTen,
+  creditAchievementCoinsTx,
+  setAchievementHooks,
   getMultiplayerGameReward,
   recordChessReview,
   listChessReviews,

@@ -119,6 +119,12 @@ export const PAGES = {
     description: "Play Tic-Tac-Toe against the computer or challenge someone who is online.",
     auth: "required",
   },
+  achievements: {
+    path: "/achievements",
+    title: `Achievements | ${SITE.name}`,
+    description: "Track your badges, XP and level, and see the XP leaderboard.",
+    auth: "required",
+  },
   giveaway: {
     path: "/giveaway",
     title: `Giveaway | ${SITE.name}`,

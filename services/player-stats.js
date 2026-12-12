@@ -133,7 +133,7 @@ export function evaluateMilestones(existing, beforeRating, afterRating, at, sour
   return { records, unlocked, changed };
 }
 
-export function createPlayerStats({ db = null, now = () => Date.now(), log = console, onMilestones = null } = {}) {
+export function createPlayerStats({ db = null, now = () => Date.now(), log = console, onMilestones = null, onSettled = null } = {}) {
   const refOf = (uid) => db.collection(COLLECTION).doc(String(uid));
   const guestAttributionTargets = new Map();
 
@@ -300,10 +300,16 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         const extra = milestoneDocs.has(e.uid) ? { ratingMilestones: milestoneDocs.get(e.uid) } : {};
         tx.set(refs[i], { ...e.doc, games: e.games, ...extra, updatedAt: t });
       });
-      return { counted: true, rated, ratings: rating ? recordedRatings : null, unlocks };
+      const settled = entries.filter((e) => !isGuestUid(e.uid)).map((e) => ({ uid: e.uid, outcome: e.outcome }));
+      return { counted: true, rated, ratings: rating ? recordedRatings : null, unlocks, settled };
     }).then((outcome) => {
       if (outcome && outcome.unlocks && Object.keys(outcome.unlocks).length) {
         announceMilestones(outcome.unlocks, { kind, gameId: String(result.gameId) });
+      }
+      if (outcome && outcome.counted && outcome.rated && typeof onSettled === "function" && Array.isArray(outcome.settled) && outcome.settled.length) {
+        Promise.resolve()
+          .then(() => onSettled({ kind, gameId: String(result.gameId), players: outcome.settled }))
+          .catch((err) => log.error("[player-stats] settled handler failed: " + String((err && (err.code || err.message)) || err).slice(0, 120)));
       }
       return outcome;
     });

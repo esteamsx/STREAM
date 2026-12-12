@@ -3199,6 +3199,21 @@ function notifRender(list){
         if (holder.firstElementChild) top.insertBefore(holder.firstElementChild, top.firstChild);
       }).catch(() => {});
     }
+    if ((n.type === 'achievement' || n.type === 'level_up') && n.meta) {
+      if (n.type === 'achievement' && /^[a-z_]{3,16}$/.test(String(n.meta.rarity || ''))) {
+        import('/achievement-badges.js').then((m) => {
+          const holder = document.createElement('span');
+          holder.innerHTML = m.achievementBadgeHtml({ rarity: n.meta.rarity, icon: String(n.meta.icon || 'star'), name: 'Achievement', badgeUrl: String(n.meta.badgeUrl || '') }, { size: 42 });
+          if (holder.firstElementChild) top.insertBefore(holder.firstElementChild, top.firstChild);
+        }).catch(() => {});
+      }
+      const achBtn = document.createElement('button');
+      achBtn.type = 'button';
+      achBtn.className = 'notif-view-post-btn';
+      achBtn.textContent = 'View';
+      achBtn.addEventListener('click', () => { window.location.href = '/achievements'; });
+      top.appendChild(achBtn);
+    }
     if (n.type === 'follow' && n.meta && n.meta.followerUid) {
       const btn = document.createElement('button');
       btn.type = 'button';

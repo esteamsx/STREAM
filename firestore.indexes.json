@@ -116,6 +116,22 @@
         { "fieldPath": "playerUids", "arrayConfig": "CONTAINS" },
         { "fieldPath": "endedAt", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "achievementStates",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "weekKey", "order": "ASCENDING" },
+        { "fieldPath": "weekXP", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "achievementStates",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "monthKey", "order": "ASCENDING" },
+        { "fieldPath": "monthXP", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

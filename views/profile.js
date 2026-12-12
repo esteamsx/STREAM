@@ -647,6 +647,25 @@ body:has(.page-overlay.show){overflow:hidden}
 .acc-msg.show{display:block}
 .acc-msg.ok{background:rgba(0,224,255,.1);border:1px solid rgba(0,224,255,.3);color:var(--accent)}
 .acc-msg.err{background:rgba(255,59,92,.1);border:1px solid rgba(255,59,92,.3);color:var(--red)}
+.pf-ach{margin:14px 0 4px;padding:14px;border-radius:22px;border:1px solid var(--border-strong);background:linear-gradient(155deg,rgba(255,255,255,.1),rgba(255,255,255,.02)),var(--card);box-shadow:inset 0 1px 0 rgba(255,255,255,.14);animation:pfAchIn .5s var(--ease) both}
+.pf-ach-top{display:flex;align-items:center;gap:12px}
+.pf-ach-lv{flex:0 0 auto;padding:6px 11px;border-radius:99px;font:800 .72rem var(--font-body);letter-spacing:.08em;color:#04141a;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.pf-ach-xp{flex:1;min-width:0;font:700 .9rem var(--font-display)}
+.pf-ach-xp small{display:block;font:600 .68rem var(--font-body);color:var(--muted)}
+.pf-ach-count{font:700 .8rem var(--font-mono);color:var(--muted);white-space:nowrap}
+.pf-ach-bar{height:5px;margin-top:10px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.pf-ach-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent2),var(--accent))}
+.pf-ach-feat{display:flex;align-items:center;gap:14px;margin-top:13px;padding:12px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid var(--border)}
+.pf-ach-feat .ab{width:84px;height:84px}
+.pf-ach-feat small{display:block;font:800 .58rem var(--font-body);letter-spacing:.14em;color:var(--accent)}
+.pf-ach-feat b{display:block;margin-top:2px;font:700 1rem var(--font-display)}
+.pf-ach-feat span{font-size:.74rem;color:var(--muted)}
+.pf-ach-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pf-ach-grid button{padding:0;border:0;background:none;border-radius:50%;line-height:0;cursor:pointer}
+.pf-ach-grid .ab{width:46px;height:46px}
+.pf-ach-cap{min-height:1.1em;margin-top:8px;font-size:.76rem;font-weight:600;color:var(--muted)}
+.pf-ach-link{display:inline-block;margin-top:8px;font-size:.78rem;font-weight:700;color:var(--accent);text-decoration:none}
+@keyframes pfAchIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 </style>
 </head>
 <body>
@@ -989,6 +1008,52 @@ const VERIFIED_BADGE = '<svg class="pf-verified" viewBox="0 0 24 24" width="18" 
 function diamondBadgeMarkup(flag){
   // Permanent Diamond rating badge. Empty until the badge module has loaded.
   return flag && window.EsRatingBadge ? window.EsRatingBadge.diamondProfileBadgeHtml(22) : '';
+}
+
+function renderAchievementsSection(uid, isSelf){
+  if (!uid) return;
+  var stats = document.getElementById('pfFollowing');
+  stats = stats && stats.closest('.pf-stats');
+  if (!stats) return;
+  fetch('/api/achievements/user/' + encodeURIComponent(uid), { credentials: 'same-origin' })
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(d){
+      if (!d || (!d.unlockedCount && !isSelf)) return;
+      return import('/achievement-badges.js').then(function(m){
+        var old = document.getElementById('pfAch'); if (old) old.remove();
+        var RL = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum', diamond: 'Diamond' };
+        function mk(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+        function badge(def, size){ var h = mk('span'); h.innerHTML = m.achievementBadgeHtml(def, { size: size }); return h.firstElementChild; }
+        var sec = mk('section', 'pf-ach'); sec.id = 'pfAch'; sec.setAttribute('aria-label', 'Achievements');
+        var top = mk('div', 'pf-ach-top');
+        top.appendChild(mk('div', 'pf-ach-lv', 'LEVEL ' + d.level));
+        var xp = mk('div', 'pf-ach-xp', d.totalXP.toLocaleString() + ' XP'); xp.appendChild(mk('small', '', 'Next level at ' + d.nextLevelXP.toLocaleString() + ' XP')); top.appendChild(xp);
+        top.appendChild(mk('div', 'pf-ach-count', d.unlockedCount + ' / ' + d.totalCount + ' badges'));
+        sec.appendChild(top);
+        var bar = mk('div', 'pf-ach-bar'), fill = mk('i'); fill.style.width = Math.round(d.percent) + '%'; bar.appendChild(fill); sec.appendChild(bar);
+        if (d.featured) {
+          var f = mk('div', 'pf-ach-feat'); f.appendChild(badge(d.featured, 84));
+          var t = mk('div'); t.appendChild(mk('small', '', 'FEATURED BADGE')); t.appendChild(mk('b', '', d.featured.name)); t.appendChild(mk('span', '', (RL[d.featured.rarity] || '') + ' \u00b7 ' + d.featured.description));
+          f.appendChild(t); sec.appendChild(f);
+        }
+        var cap = mk('div', 'pf-ach-cap');
+        if (d.badges.length) {
+          var grid = mk('div', 'pf-ach-grid');
+          d.badges.forEach(function(b){
+            var btn = mk('button'); btn.type = 'button'; btn.setAttribute('aria-label', b.name + ', ' + (RL[b.rarity] || ''));
+            btn.title = b.name + ' (' + (RL[b.rarity] || '') + ')';
+            btn.appendChild(badge(b, 46));
+            btn.addEventListener('click', function(){ cap.textContent = b.name + ' \u00b7 ' + (RL[b.rarity] || '') + ' \u00b7 ' + b.description; });
+            grid.appendChild(btn);
+          });
+          sec.appendChild(grid); sec.appendChild(cap);
+        } else {
+          sec.appendChild(mk('div', 'pf-ach-cap', 'No badges yet. Play games and stay active to unlock your first one.'));
+        }
+        if (isSelf) { var a = mk('a', 'pf-ach-link', 'View all achievements \u203a'); a.href = '/achievements'; sec.appendChild(a); }
+        stats.insertAdjacentElement('afterend', sec);
+      });
+    }).catch(function(){});
 }
 
 function activityCrownMarkup(uid, ownerProfile = false, avatarBadge = false){
@@ -2810,6 +2875,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     addGetVerifiedButton(user);
     setupAltUsernames(user.altUsernames);
     document.getElementById('pfFollowing').textContent = formatCount(user.following ?? 0);
+    renderAchievementsSection(user.uid, !!user.isSelf);
     document.getElementById('pfFollowers').textContent = formatCount(user.followers ?? 0);
     document.getElementById('pfLikes').textContent = formatCount(user.likes ?? 0);
 
@@ -2926,6 +2992,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   });
   setAvatar(profile);
   setProfileAvatarCrown(profile.uid, true);
+  renderAchievementsSection(profile.uid, true);
   const statsAvatar = document.getElementById('pfAvatar');
   const statsHitArea = document.createElement('button');
   statsHitArea.type = 'button';

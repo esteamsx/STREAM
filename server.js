@@ -25,6 +25,9 @@ import { renderHome } from "./views/home.js";
 import { readAndroidApkVersion } from "./services/android-apk-version.js";
 import { renderLiveTv } from "./views/live-tv.js";
 import { renderProfile } from "./views/profile.js";
+import { renderAchievements } from "./views/achievements.js";
+import { createAchievements } from "./services/achievements.js";
+import { createAchievementRouter } from "./routes/achievements.js";
 import { renderReset } from "./views/reset.js";
 import { renderDmca } from "./views/dmca.js";
 import { renderPrivacy } from "./views/privacy.js";
@@ -299,6 +302,8 @@ import {
   creditChessBotWin,
   creditCompetitiveGameWin,
   creditRatingPerfectTen,
+  creditAchievementCoinsTx,
+  setAchievementHooks,
   recordMultiplayerStreakResult,
   getMultiplayerGameReward,
   recordChessReview,
@@ -857,13 +862,43 @@ app.use("/api/rewards", coinDeviceGuard);
 app.use(rewardsRouter);
 app.use(createGiveawayRouter({ verifyCaptcha }));
 const mpPersistence = createMpPersistence({ db });
+async function achievementHistory(uid) {
+  const [userSnap, statsSnap, referralSnap] = await Promise.all([
+    db.collection("users").doc(uid).get(),
+    db.collection("playerStats").doc(uid).get(),
+    db.collection("referrals").where("referrerUid", "==", uid).limit(200).get().catch(() => ({ size: 0 })),
+  ]);
+  if (!userSnap.exists) return null;
+  const user = userSnap.data() || {};
+  const games = (statsSnap.exists && statsSnap.data().games) || {};
+  const kinds = Object.keys(games).filter((k) => Number(games[k]?.played) > 0);
+  const sum = (field) => kinds.reduce((total, k) => total + Math.max(0, Math.floor(Number(games[k]?.[field]) || 0)), 0);
+  const chess = games.chess || {};
+  return {
+    loginCount: 1,
+    accountAgeDays: Number(user.createdAt) > 0 ? Math.max(0, Math.floor((Date.now() - Number(user.createdAt)) / 86_400_000)) : 0,
+    chessPlayed: Math.max(0, Math.floor(Number(chess.played) || 0)),
+    chessWins: Math.max(0, Math.floor(Number(chess.wins) || 0)),
+    gamesPlayed: sum("played"), multiplayerPlayed: sum("played"), gamesWins: sum("wins"),
+    kinds, gameKinds: kinds.length,
+    following: Math.max(0, Math.floor(Number(user.followingCount) || 0)), referrals: referralSnap.size || 0,
+  };
+}
+const achievements = createAchievements({ db, addNotification, creditCoinsTx: creditAchievementCoinsTx, historyProvider: achievementHistory });
+setAchievementHooks({
+  login: async (uid) => { const profile = await getUserProfile(uid).catch(() => null); if (profile && !profile.banned) await achievements.onLogin(uid, { createdAt: Number(profile.createdAt) || 0 }); },
+  follow: async (uid) => { const snap = await db.collection("users").doc(uid).get(); await achievements.onFollow(uid, Math.max(0, Math.floor(Number(snap.exists && snap.data().followingCount) || 0))); },
+  like: async (authorUid, likerUid, delta, postId) => { const liker = await getUserProfile(likerUid).catch(() => null); if (!liker || liker.banned || !(Number(liker.createdAt) > 0) || Date.now() - Number(liker.createdAt) < 86_400_000) return; await achievements.onLike(authorUid, delta, `${postId}:${likerUid}`); },
+  referral: async (referrerUid, referredUid) => { const snap = await db.collection("referrals").where("referrerUid", "==", referrerUid).limit(500).get(); await achievements.onReferral(referrerUid, referredUid, snap.size); },
+});
 const ratingMilestones = createRatingMilestones({
   addNotification,
   getUserProfile,
   sendMilestoneEmail: sendRatingMilestoneEmail,
   creditPerfectTen: creditRatingPerfectTen,
 });
-const playerStats = createPlayerStats({ db, onMilestones: (payload) => ratingMilestones.handle(payload) });
+const playerStats = createPlayerStats({ db, onMilestones: (payload) => ratingMilestones.handle(payload), onSettled: (payload) => achievements.onGameSettled(payload) });
+app.use(createAchievementRouter({ engine: achievements, requireAdmin: (req, res, next) => requireAdmin(req, res, next), searchUsers: (q, excludeUid, limit) => searchUsersByUsername(q, excludeUid, limit), loadSharp: async () => (await import("sharp")).default }));
 const gameReplayHistory = createGameReplayHistory({ db });
 mpRuntime.persistence = mpPersistence;
 mpRuntime.playerStats = playerStats;
@@ -1087,6 +1122,7 @@ const cachedVerifyHtml = renderVerify(authPageConfig);
 const cachedAccountHtml = renderAccount(authPageConfig);
 const cachedPromoHtml = renderPromote(authPageConfig);
 const cachedGiveawayHtml = renderGiveaway(authPageConfig);
+const cachedAchievementsHtml = renderAchievements(authPageConfig);
 const cachedChessHtml = renderChess(authPageConfig);
 const cachedLudoHtml = renderLudo(authPageConfig);
 const cachedWhotHtml = renderWhot(authPageConfig);
@@ -1483,6 +1519,10 @@ app.get(
 
 app.get("/giveaway", scrapeGate, requireUser, (req, res) => {
   res.send(cachedGiveawayHtml);
+});
+
+app.get("/achievements", scrapeGate, requireUser, (req, res) => {
+  res.send(cachedAchievementsHtml);
 });
 
 app.get("/profile", scrapeGate, requireUser, (req, res) => {
@@ -4670,7 +4710,8 @@ app.get("/api/notifications", requireAuth, async (req, res) => {
 app.get("/api/notifications/unread", requireAuth, notifPollLimiter, async (req, res) => {
   try {
     const count = await countUnreadNotifications(req.uid);
-    res.json({ hasUnread: count > 0, count });
+    const unlocked = achievements.takeToasts(req.uid);
+    res.json({ hasUnread: count > 0, count, ...(unlocked.length ? { achievements: unlocked } : {}) });
   } catch (err) {
     console.error(err);
     res.status(400).json({ error: "Could not check notifications." });

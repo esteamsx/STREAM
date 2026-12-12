@@ -289,6 +289,19 @@ function notifRender(list){
         if (holder.firstElementChild) top.insertBefore(holder.firstElementChild, top.firstChild);
       }).catch(() => {});
     }
+    if ((n.type === 'achievement' || n.type === 'level_up') && n.meta) {
+      if (n.type === 'achievement' && /^[a-z_]{3,16}$/.test(String(n.meta.rarity || ''))) {
+        import('/achievement-badges.js').then((m) => {
+          const holder = document.createElement('span');
+          holder.innerHTML = m.achievementBadgeHtml({ rarity: n.meta.rarity, icon: String(n.meta.icon || 'star'), name: 'Achievement', badgeUrl: String(n.meta.badgeUrl || '') }, { size: 42 });
+          if (holder.firstElementChild) top.insertBefore(holder.firstElementChild, top.firstChild);
+        }).catch(() => {});
+      }
+      const achBtn = document.createElement('button');
+      achBtn.type = 'button'; achBtn.className = 'notif-view-post-btn'; achBtn.textContent = 'View';
+      achBtn.addEventListener('click', () => { window.location.href = '/achievements'; });
+      top.appendChild(achBtn);
+    }
     if (n.type === 'follow' && n.meta && n.meta.followerUid) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -671,6 +684,7 @@ const ES_LINKS = [
   { href: "/", label: "Home", icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>' },
   { href: "/live", label: "Live TV", icon: '<rect x="2" y="4" width="20" height="14" rx="2.5"/><path stroke-linecap="round" d="M8 21h8"/><path d="M10.5 8.5l4 2.5-4 2.5z" fill="currentColor" stroke="none"/>' },
   { href: "/profile", label: "Profile", icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>' },
+  { href: "/achievements", label: "Achievements", icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3"/>' },
   { href: "/football", label: "Football", icon: '<circle cx="12" cy="12" r="9"/><path stroke-linejoin="round" d="M12 8l3.5 2.5-1.3 4h-4.4l-1.3-4z"/><path stroke-linecap="round" d="M12 3v5M20.5 9.5L15.5 10.5M17.5 19l-3.3-4.5M6.5 19l3.3-4.5M3.5 9.5l5 1"/>' },
   { href: "/tools", label: "Tools", icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>' },
   { href: "/tools/trading", label: "Trading", icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 7h6v6"/>' },
@@ -866,7 +880,7 @@ function esRefreshDots() {
   if (document.visibilityState !== "visible") return;
   fetch("/api/notifications/unread", { credentials: "same-origin" })
     .then((r) => (r.ok ? r.json() : { hasUnread: false, count: 0 }))
-    .then((d) => { esSetDots(!!d.hasUnread); esSetCount("more", d.count || 0); })
+    .then((d) => { esSetDots(!!d.hasUnread); esSetCount("more", d.count || 0); if (Array.isArray(d.achievements) && d.achievements.length) import("/achievement-toast.js").then((m) => m.showAchievementToasts(d.achievements)).catch(() => {}); })
     .catch(() => {});
   fetch("/api/feed/following/unseen-count", { credentials: "same-origin" })
     .then((r) => (r.ok ? r.json() : { count: 0 }))
@@ -1168,6 +1182,7 @@ function esBuildMenu() {
 
   section("Social");
   list.appendChild(link("/profile"));
+  list.appendChild(link("/achievements"));
   const notif = action("Notifications", ES_ICON_BELL, esOpenNotifications);
   notif.appendChild(esEl("span", { class: "notif-menu-dot js-dot" }));
   list.appendChild(notif);
