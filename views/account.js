@@ -2959,6 +2959,7 @@ async function loadProfile(){
     avatar.textContent = '';
   }
   
+  import('/profile-badge-ring.js').then((m) => m.attachBadgeRing(avatar, { tight: true })).catch(() => {});
   document.getElementById('heroName').innerHTML = 'Hi, ' + esc(profile.firstName) + ((profile.isAdmin || profile.verified) ? VERIFIED_BADGE : '');
   updateVerificationUI();
   initSupportFab();

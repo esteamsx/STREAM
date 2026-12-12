@@ -577,8 +577,12 @@ function formatCount(n){
   return String(n);
 }
 
+function esMpvBadgeRing(uid){
+  import('/profile-badge-ring.js').then(function(m){ var av = document.getElementById('esMpvAvatar'); if (uid) m.attachBadgeRing(av, { uid: uid }); else m.clearBadgeRing(av); }).catch(function(){});
+}
 async function openMiniPreview(username){
   var overlay = document.getElementById('esMpvOverlay');
+  esMpvBadgeRing(null);
   document.getElementById('esMpvName').textContent = 'Loading…';
   document.getElementById('esMpvUsername').textContent = '';
   document.getElementById('esMpvAvatar').style.backgroundImage = '';
@@ -604,6 +608,7 @@ async function openMiniPreview(username){
     document.getElementById('esMpvFollowing').textContent = formatCount(u.following != null ? u.following : 0);
     document.getElementById('esMpvLikes').textContent = formatCount(u.likes != null ? u.likes : 0);
     document.getElementById('esMpvViewBtn').onclick = function(){ window.location.href = '/u/' + encodeURIComponent(u.username); };
+    if (u.isViewerLoggedIn && u.uid) esMpvBadgeRing(u.uid);
   } catch (err) {
     document.getElementById('esMpvName').textContent = 'Could not load this profile.';
   }
