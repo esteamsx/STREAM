@@ -3,6 +3,9 @@ import path from "path";
 
 const DEFAULT_STATE_FILE = path.join(process.cwd(), ".quota-maintenance.json");
 
+// Keep authentication endpoints blocked during quota maintenance. Firebase may
+// be unavailable, so allowing /login or /api/session only creates a delayed
+// login page followed by a 503 from the authentication backend.
 const ALLOWED_PATHS = new Set(["/health", "/api/logout"]);
 
 const PACIFIC_TZ = "America/Los_Angeles";

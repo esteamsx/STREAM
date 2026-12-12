@@ -390,6 +390,8 @@ test("website gate: blocks while active, allows health and logout, and lets traf
   assert.match(run("/").body, /Site is undergoing Maintenance/);
   assert.equal(run("/api/profile").status, 503);
   assert.ok(run("/api/profile").body.maintenanceUntil > Date.now());
+  assert.equal(run("/login").status, 503);
+  assert.equal(run("/api/session").status, 503);
   assert.equal(run("/health").nexted, true);
   assert.equal(run("/api/logout").nexted, true);
   fs.unlinkSync(stateFile);
