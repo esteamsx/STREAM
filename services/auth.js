@@ -2357,20 +2357,54 @@ async function broadcastNotification(message, meta = null) {
 }
 
 let notifIndexRetryAt = 0;
-async function getNotifications(uid, limit = 50) {
-  if (Date.now() >= notifIndexRetryAt) {
-    try {
-      const fast = await db.collection("notifications").where("uid", "==", uid).orderBy("createdAt", "desc").limit(limit).get();
-      return fast.docs.map((d) => ({ id: d.id, ...d.data() }));
-    } catch (err) {
-      notifIndexRetryAt = Date.now() + 10 * 60 * 1000;
-      console.warn("[quota] notifications are read the slow way until this index exists (open the link in the error): " + String(err.message || err).slice(0, 400));
+const NOTIF_LIST_TTL_MS = 30 * 1000;
+const notifListCache = new Map();
+const notifListInflight = new Map();
+
+function invalidateNotifList(uid) {
+  if (uid) {
+    for (const key of notifListCache.keys()) if (key.startsWith(`${uid}:`)) notifListCache.delete(key);
+    for (const [key, pending] of notifListInflight) {
+      if (key.startsWith(`${uid}:`)) pending.invalidated = true;
     }
+    return;
   }
-  const snap = await db.collection("notifications").where("uid", "==", uid).limit(500).get();
-  const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  docs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  return docs.slice(0, limit);
+  notifListCache.clear();
+  for (const pending of notifListInflight.values()) pending.invalidated = true;
+}
+
+async function getNotifications(uid, limit = 50) {
+  const normalizedLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+  const cacheKey = `${uid}:${normalizedLimit}`;
+  const cached = notifListCache.get(cacheKey);
+  if (cached && cached.exp > Date.now()) return cached.value;
+  const existing = notifListInflight.get(cacheKey);
+  if (existing) return existing.promise;
+  const pending = { invalidated: false, promise: null };
+  pending.promise = (async () => {
+    let value;
+    if (Date.now() >= notifIndexRetryAt) {
+      try {
+        const fast = await db.collection("notifications").where("uid", "==", uid).orderBy("createdAt", "desc").limit(normalizedLimit).get();
+        value = fast.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch (err) {
+        notifIndexRetryAt = Date.now() + 10 * 60 * 1000;
+        console.warn("[quota] notifications are read the slow way until this index exists (open the link in the error): " + String(err.message || err).slice(0, 400));
+      }
+    }
+    if (!value) {
+      const snap = await db.collection("notifications").where("uid", "==", uid).limit(500).get();
+      value = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      value.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      value = value.slice(0, normalizedLimit);
+    }
+    if (!pending.invalidated) notifListCache.set(cacheKey, { value, exp: Date.now() + NOTIF_LIST_TTL_MS });
+    return value;
+  })().finally(() => {
+    if (notifListInflight.get(cacheKey) === pending) notifListInflight.delete(cacheKey);
+  });
+  notifListInflight.set(cacheKey, pending);
+  return pending.promise;
 }
 
 const NOTIF_STATE_TTL_MS = 3 * 60 * 1000;
@@ -2378,6 +2412,7 @@ const notifStateCache = new Map();
 const notifStateInflight = new Map();
 
 function invalidateNotifState(uid) {
+  invalidateNotifList(uid);
   if (uid) {
     notifStateCache.delete(uid);
     const pending = notifStateInflight.get(uid);
@@ -2635,6 +2670,8 @@ async function followUser(followerUid, targetUid) {
     });
   });
   invalidateFollowCache(followerUid, targetUid);
+  invalidateUserProfileCache(followerUid);
+  invalidateUserProfileCache(targetUid);
   if (created) {
     let followerProfile = await getUserProfile(followerUid).catch(() => null);
     if (!followerProfile) {
@@ -2666,6 +2703,8 @@ async function unfollowUser(followerUid, targetUid) {
   });
   await batch.commit();
   invalidateFollowCache(followerUid, targetUid);
+  invalidateUserProfileCache(followerUid);
+  invalidateUserProfileCache(targetUid);
   return { following: false };
 }
 
