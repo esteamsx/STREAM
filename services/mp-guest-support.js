@@ -42,6 +42,20 @@ export function attachMultiplayerExtras({
     });
   }
 
+  const profileCache = new Map();
+  async function withHistoryProfiles(players) {
+    return Promise.all((Array.isArray(players) ? players : []).map(async (player) => {
+      if (!player?.uid || String(player.uid).startsWith("guest_")) return player;
+      let cached = profileCache.get(player.uid);
+      if (!cached || Date.now() - cached.at > 10 * 60 * 1000) {
+        const profile = await getUserProfile(player.uid).catch(() => null);
+        cached = { at: Date.now(), profile: profile ? { name: [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.username || "", username: profile.username || "", photo: photoFor(player.uid, profile), verified: !!(profile.verified || profile.isAdmin) } : null };
+        profileCache.set(player.uid, cached);
+      }
+      return cached.profile ? { ...player, ...cached.profile } : player;
+    }));
+  }
+
   if (playerStats) {
     hub.addGameOverListener((game) => {
       const result = outcomesOf(game);
@@ -102,6 +116,7 @@ export function attachMultiplayerExtras({
       const requested = Math.max(1, Math.min(50, Number.parseInt(req.query.limit, 10) || 30));
       const result = await history.list(req.uid, statsKey, requested);
       const games = Array.isArray(result) ? result : (Array.isArray(result?.games) ? result.games : []);
+      for (const game of games) game.players = await withHistoryProfiles(game.players);
       return res.set("Cache-Control", "no-store").json({ games });
     } catch (e) {
       console.error("[" + kind + "] replay history", e && e.message);
@@ -117,6 +132,7 @@ export function attachMultiplayerExtras({
     try {
       const replay = await history.get(req.uid, statsKey, gameId);
       if (!replay) return res.status(404).set("Cache-Control", "no-store").json({ error: "Saved game not found." });
+      if (replay.game) replay.game.players = await withHistoryProfiles(replay.game.players);
       return res.set("Cache-Control", "no-store").json(replay);
     } catch (e) {
       console.error("[" + kind + "] replay detail", e && e.message);

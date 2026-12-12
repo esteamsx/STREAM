@@ -109,7 +109,7 @@ function openLeaderboard(game) {
     element("label", { class: "cx-leader-filter" }, [element("span", { text: "Players" }), limit]),
     element("label", { class: "cx-leader-filter" }, [element("span", { text: "Find player" }), search]),
   ]);
-  const info = element("p", { class: "cx-leader-week", text: `${title} ratings above 5.0, plus ${title} wins, losses, and draws.` });
+  const info = element("p", { class: "cx-leader-week", text: `${title} ratings above 4.5, plus ${title} wins, losses, and draws.` });
   const list = element("div", { class: "cx-leader-list" });
   const table = element("table", { class: "cx-leader-table cx-leader-table-rating" });
   const headings = ["Rank", "Player", "Rating", "Wins", "Losses", "Draws", "Change"];
@@ -141,7 +141,7 @@ function openLeaderboard(game) {
       if (!response.ok) throw Object.assign(new Error(data.error || "Could not load the leaderboard."), { status: response.status });
       if (currentRequest !== requestNo || !modal.isConnected) return;
       rows = Array.isArray(data.entries) ? data.entries : [];
-      info.textContent = `${title} ratings above 5.0, plus ${title} wins, losses, and draws.`;
+      info.textContent = `${title} ratings above 4.5, plus ${title} wins, losses, and draws.`;
       renderRows(body, rows, title, search.value);
     } catch (error) {
       if (currentRequest !== requestNo || !modal.isConnected) return;

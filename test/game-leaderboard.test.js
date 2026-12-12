@@ -15,6 +15,7 @@ test("game leaderboards rank only rated stats for the selected game", async () =
       ludo: { rating: 5.6, ratedGames: 2, played: 3, wins: 1, losses: 2, draws: 0, ratingChangePercent: -1.8 },
       whot: { rating: 9.9, ratedGames: 20, played: 20, wins: 20 },
     } }],
+    ["threshold", { games: { ludo: { rating: 4.5, ratedGames: 1, played: 1, wins: 1 } } }],
     ["other-game-only", { games: { ttt: { rating: 9.8, ratedGames: 20, played: 20, wins: 20 } } }],
     ["unrated", { games: { ludo: { rating: 5, ratedGames: 0, played: 8, wins: 6 } } }],
     ["guest_anon", { games: { ludo: { rating: 9.7, ratedGames: 10, played: 10, wins: 10 } } }],

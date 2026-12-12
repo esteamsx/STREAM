@@ -18,6 +18,19 @@ export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, Sim
   const voiceLimiter = new SimpleRateLimiter(120, 60 * 1000, (req) => req.uid || (req.guest && req.guest.uid) || req.ip).middleware();
   const specLimiter = new SimpleRateLimiter(20, 60 * 1000, (req) => req.uid).middleware();
   const readLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.uid).middleware();
+  const historyProfiles = new Map();
+  async function withHistoryProfiles(players) {
+    return Promise.all((Array.isArray(players) ? players : []).map(async (player) => {
+      if (!player?.uid || String(player.uid).startsWith("guest_")) return player;
+      let hit = historyProfiles.get(player.uid);
+      if (!hit || Date.now() - hit.at > 10 * 60 * 1000) {
+        const profile = await getUserProfile(player.uid).catch(() => null);
+        hit = { at: Date.now(), profile: profile ? { name: [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.username || "", username: profile.username || "", photo: photoFor(player.uid, profile), verified: !!(profile.verified || profile.isAdmin) } : null };
+        historyProfiles.set(player.uid, hit);
+      }
+      return hit.profile ? { ...player, ...hit.profile } : player;
+    }));
+  }
   const challengeLimiter = new SimpleRateLimiter(20, 60 * 1000, (req) => req.uid).middleware();
   const moveLimiter = new SimpleRateLimiter(40, 10 * 1000, (req) => req.uid).middleware();
   const rewardLimiter = new SimpleRateLimiter(8, 10 * 60 * 1000, (req) => req.uid, "Slow down a little.").middleware();
@@ -103,6 +116,7 @@ export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, Sim
       const limit = Math.max(1, Math.min(50, Number.parseInt(req.query.limit, 10) || 30));
       const result = await history.list(req.uid, "ludo", limit);
       const games = Array.isArray(result) ? result : (Array.isArray(result?.games) ? result.games : []);
+      for (const game of games) game.players = await withHistoryProfiles(game.players);
       return res.set("Cache-Control", "no-store").json({ games });
     } catch (e) {
       console.error("[ludo] replay history", e && e.message);
@@ -117,6 +131,7 @@ export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, Sim
     try {
       const replay = await history.get(req.uid, "ludo", gameId);
       if (!replay) return res.status(404).set("Cache-Control", "no-store").json({ error: "Saved game not found." });
+      if (replay.game) replay.game.players = await withHistoryProfiles(replay.game.players);
       return res.set("Cache-Control", "no-store").json(replay);
     } catch (e) {
       console.error("[ludo] replay detail", e && e.message);

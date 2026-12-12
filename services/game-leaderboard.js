@@ -1,6 +1,7 @@
 import { RATING_START, displayRating } from "./player-rating.js";
 
 export const LEADERBOARD_GAMES = Object.freeze(["ludo", "snakes", "ttt", "whot"]);
+export const MIN_GAME_LEADERBOARD_RATING = 4.5;
 const PLAYER_STATS_COLLECTION = "playerStats";
 
 function safeProfile(profile = {}) {
@@ -36,7 +37,7 @@ export async function readGameLeaderboard(db, { game, limit = 10, getProfile = n
         draws: Math.max(0, Math.floor(Number(stats.draws) || 0)),
       };
     })
-    .filter((entry) => entry.ratedGames > 0 && entry.rating > RATING_START)
+    .filter((entry) => entry.ratedGames > 0 && entry.rating > MIN_GAME_LEADERBOARD_RATING)
     .sort((a, b) => b.rating - a.rating || b.wins - a.wins || a.id.localeCompare(b.id))
     .slice(0, pageSize);
 

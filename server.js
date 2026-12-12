@@ -1407,6 +1407,15 @@ app.get("/game-history/chess/:gameId", scrapeGate, requireUser, (req, res) => {
   res.send(cachedChessReplayHtml);
 });
 
+app.get("/game-history/:kind/:gameId", scrapeGate, requireUser, (req, res) => {
+  const kind = String(req.params.kind || "");
+  if (!["ludo", "snakes", "ttt", "whot"].includes(kind) || !/^[A-Za-z0-9_-]{1,100}$/.test(String(req.params.gameId || ""))) {
+    return res.redirect(302, "/game-history");
+  }
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  res.send(cachedGameHistoryHtml);
+});
+
 app.get("/chess", scrapeGate, requireUser, (req, res) => {
   res.send(cachedChessHtml);
 });

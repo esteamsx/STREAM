@@ -10,6 +10,8 @@
 .gh-tab[aria-selected="true"]{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#04141a}
 .gh-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:920px;width:100%;flex:1;min-height:0;margin:0 auto}
 .gh-grid.has-replay{max-width:1280px;grid-template-columns:minmax(300px,.7fr) minmax(560px,1.7fr);align-items:stretch}
+.gh-grid.standalone{display:block;max-width:920px}
+.gh-grid.standalone .gh-panel:first-child{display:none}
 .gh-panel{min-width:0;min-height:0;padding:0;overflow:hidden;display:flex;flex-direction:column}
 .gh-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:15px 18px;border-bottom:1px solid var(--border)}
 .gh-panel-head h2{font:700 1rem var(--font-display)}
@@ -43,6 +45,9 @@
 .gh-replay-top h2{margin:0 0 4px;font:700 1.05rem var(--font-display)}
 .gh-sub{color:var(--muted);font-size:.78rem}
 .gh-status{color:var(--muted);font-size:.75rem;text-align:right}
+.gh-replay-players{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:-2px 0 14px;padding:9px 10px;border:1px solid var(--border);border-radius:13px;background:var(--cx-glass)}
+.gh-replay-players .gh-player-avatar{width:34px;height:34px;flex-basis:34px}
+.gh-replay-players .gh-player-name{max-width:170px}
 .gh-stage{min-height:260px;border-radius:15px;border:1px solid var(--border);background:var(--cx-glass);display:grid;place-items:center;padding:16px;overflow:hidden}
 .gh-event{min-height:30px;margin:12px 2px;color:var(--muted);font-size:.82rem;text-align:center}
 .gh-controls{display:flex;align-items:center;justify-content:center;gap:10px}

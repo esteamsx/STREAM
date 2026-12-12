@@ -153,12 +153,12 @@ function renderGameList() {
   if (!state.games.length) { setMessage("No saved multiplayer matches yet. New completed matches will appear here."); return; }
   $("ghMessage").hidden = true;
   for (const game of state.games) {
-    const isChess = state.kind === "chess" && /^[A-Za-z0-9_-]{1,100}$/.test(String(game.gameId || ""));
-    const button = document.createElement(isChess ? "div" : "button");
-    if (isChess) {
+    const isReplayLink = /^[A-Za-z0-9_-]{1,100}$/.test(String(game.gameId || ""));
+    const button = document.createElement(isReplayLink ? "div" : "button");
+    if (isReplayLink) {
       button.setAttribute("role", "link");
       button.tabIndex = 0;
-      button.dataset.href = `/game-history/chess/${encodeURIComponent(String(game.gameId))}`;
+      button.dataset.href = `/game-history/${state.kind}/${encodeURIComponent(String(game.gameId))}`;
     } else button.type = "button";
     button.className = "gh-game";
     button.dataset.gameId = String(game.gameId || "");
@@ -184,12 +184,12 @@ function renderGameList() {
     if (game.friendly) { const badge = document.createElement("span"); badge.className = "gh-badge"; badge.textContent = "Friendly"; meta.append(badge); }
     if (game.legacy) { const badge = document.createElement("span"); badge.className = "gh-badge"; badge.textContent = "Existing record"; meta.append(badge); }
     button.append(title, meta);
-    if (isChess) {
+    if (isReplayLink) {
       const open = () => { window.location.href = button.dataset.href; };
       button.addEventListener("click", (event) => { if (!event.target.closest(".gh-player-profile")) open(); });
       button.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } });
     }
-    if (!isChess) button.addEventListener("click", () => void loadReplay(game));
+    if (!isReplayLink) button.addEventListener("click", () => void loadReplay(game));
     box.append(button);
   }
 }
@@ -236,6 +236,8 @@ async function loadReplay(summary) {
     state.index = 0;
     $("ghMatchTitle").textContent = `${ROUTES[state.kind].label} replay`;
     $("ghMatchMeta").textContent = `${(data.game.players || []).map(nameOf).join(" vs ") || "Match"} · ${whenOf(data.game.endedAt)}`;
+    const playerStrip = $("ghReplayPlayers");
+    if (playerStrip) { playerStrip.replaceChildren(); renderPlayers(playerStrip, data.game.players); }
     $("ghBackGame").href = ROUTES[state.kind].page;
     showFrame();
   } catch (error) {
@@ -413,5 +415,19 @@ document.addEventListener("keydown", (event) => {
   if (event.code === "Space" && $("ghReplay").hidden === false) { event.preventDefault(); play(); }
 });
 window.addEventListener("pagehide", stopPlayback);
-const initialKind = new URLSearchParams(location.search).get("kind") || "chess";
-setKind(initialKind);
+const standalone = location.pathname.match(/^\/game-history\/(ludo|snakes|ttt|whot)\/([A-Za-z0-9_-]{1,100})$/);
+if (standalone) {
+  state.kind = standalone[1];
+  state.selectedId = standalone[2];
+  document.body.classList.add("gh-standalone");
+  $("ghGrid").classList.add("standalone");
+  const tabs = document.querySelector(".gh-tabs");
+  if (tabs) tabs.hidden = true;
+  $("ghBack").href = "/game-history?kind=" + encodeURIComponent(state.kind);
+  $("ghBackGame").href = ROUTES[state.kind].page;
+  $("ghListTitle").textContent = `${ROUTES[state.kind].label} replay`;
+  void loadReplay({ gameId: state.selectedId });
+} else {
+  const initialKind = new URLSearchParams(location.search).get("kind") || "chess";
+  setKind(initialKind);
+}
