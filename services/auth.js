@@ -18,6 +18,7 @@ import { finalizeCoinCreditPayment } from "./coin-payment-finalization.js";
 import { openDeviceSession, checkDeviceSession, touchDeviceSession, revokeDeviceSession, revokeAllDeviceSessions, TRUSTED_SESSION_TTL_MS } from "./device-sessions.js";
 import { createWeeklyActivityService } from "./weekly-activity.js";
 import { fetchVisibleFollowingPosts } from "./following-feed-queries.js";
+import { resolveCommentTargetPost } from "./post-comment-target.js";
 import { fetchCommunityMessagePage } from "./community-chat-queries.js";
 import { analyzePromotionalContent, legacyTextLooksPromotional, blockLegacyPromotionalPost } from "./promotional-moderation.js";
 import { isFollowSitePromotion, isFollowSiteRuleBlock } from "./promotional-text-signals.js";
@@ -2860,13 +2861,6 @@ async function resolveEffectivePostStats(rawPosts) {
   return result;
 }
 
-async function resolveCommentTargetPostId(postId) {
-  const snap = await db.collection("posts").doc(postId).get();
-  if (!snap.exists) return postId;
-  const data = snap.data();
-  return (data.resharedFrom && data.resharedFrom.postId) || postId;
-}
-
 let postsIndexRetryAt = 0;
 
 async function getPostsByUser(targetUid, viewerUid, { limit = 30, before = null } = {}) {
@@ -3134,13 +3128,8 @@ async function resharePost(uid, postId) {
 
 async function fetchUsersByUid(uids) {
   const unique = [...new Set(uids)].filter(Boolean);
-  const map = {};
-  for (let i = 0; i < unique.length; i += 30) {
-    const chunk = unique.slice(i, i + 30);
-    const snap = await db.collection("users").where(admin.firestore.FieldPath.documentId(), "in", chunk).get();
-    snap.forEach((d) => { map[d.id] = d.data(); });
-  }
-  return map;
+  // Reuse the shared short-lived profile cache for repeat comment-list opens.
+  return Object.fromEntries(await loadUserDocsCached(unique));
 }
 
 async function getPostOwner(postId) {
@@ -3164,9 +3153,10 @@ async function getCommentAuthorUid(commentId) {
 async function addComment(uid, postId, text, taggedUsernames) {
   const cleanText = (text || "").toString().trim().slice(0, 500);
   if (!cleanText) throw new Error("Write something first.");
-  const targetPostId = await resolveCommentTargetPostId(postId);
+  const target = await resolveCommentTargetPost(db, postId);
+  const targetPostId = target.postId;
   const postRef = db.collection("posts").doc(targetPostId);
-  const postSnap = await postRef.get();
+  const postSnap = target.snapshot;
   if (!postSnap.exists) throw new Error("Post not found.");
   const postData = postSnap.data();
   if (postData.commentsEnabled === false) throw new Error("Comments are turned off for this post.");
@@ -3202,8 +3192,9 @@ async function addComment(uid, postId, text, taggedUsernames) {
 }
 
 async function getComments(postId, viewerUid) {
-  const targetPostId = await resolveCommentTargetPostId(postId);
-  const postSnap = await db.collection("posts").doc(targetPostId).get();
+  const target = await resolveCommentTargetPost(db, postId);
+  const targetPostId = target.postId;
+  const postSnap = target.snapshot;
   if (!postSnap.exists) throw new Error("Post not found.");
   const postOwnerUid = postSnap.data().uid;
 
