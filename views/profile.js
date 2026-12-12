@@ -663,11 +663,28 @@ body:has(.page-overlay.show){overflow:hidden}
 .pf-ach-feat small{display:block;font:800 .58rem var(--font-body);letter-spacing:.14em;color:var(--accent)}
 .pf-ach-feat b{display:block;margin-top:2px;font:700 1rem var(--font-display)}
 .pf-ach-feat span{font-size:.74rem;color:var(--muted)}
-.pf-ach-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.pf-ach-grid button{padding:0;border:0;background:none;border-radius:50%;line-height:0;cursor:pointer}
+.pf-ach-grid{display:flex;flex-wrap:nowrap;gap:8px;margin-top:12px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 7px;scrollbar-width:thin;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.pf-ach-grid::-webkit-scrollbar{height:5px}
+.pf-ach-grid::-webkit-scrollbar-track{background:rgba(255,255,255,.06);border-radius:99px}
+.pf-ach-grid::-webkit-scrollbar-thumb{background:rgba(255,255,255,.24);border-radius:99px}
+.pf-ach-grid button{flex:0 0 auto;padding:0;border:0;background:none;border-radius:50%;line-height:0;cursor:pointer;scroll-snap-align:start;transition:transform .18s var(--ease),filter .18s var(--ease)}
+.pf-ach-grid button:hover{transform:translateY(-2px);filter:brightness(1.12)}
+.pf-ach-grid button:active{transform:scale(.94)}
 .pf-ach-grid .ab{width:46px;height:46px}
-.pf-ach-cap{min-height:1.1em;margin-top:8px;font-size:.76rem;font-weight:600;color:var(--muted)}
+.pf-ach-cap{display:none}
+.pf-ach-cap.pf-ach-empty{display:block}
 .pf-ach-link{display:inline-block;margin-top:8px;font-size:.78rem;font-weight:700;color:var(--accent);text-decoration:none}
+.pf-ach-overlay{z-index:520;background:rgba(10,10,15,.34);backdrop-filter:blur(14px) saturate(145%);-webkit-backdrop-filter:blur(14px) saturate(145%)}
+.pf-ach-modal{position:relative;width:min(360px,100%);max-height:88vh;overflow:auto;padding:28px 22px 22px;text-align:center;color:var(--text);background:linear-gradient(155deg,rgba(255,255,255,.18),rgba(255,255,255,.045) 46%,rgba(255,255,255,.09)),rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.28);border-radius:24px;box-shadow:0 20px 60px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.35);backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%);animation:pfAchPop .35s var(--ease) both}
+.pf-ach-modal .ab{display:flex;width:132px;height:132px;margin:0 auto 8px}
+.pf-ach-modal .pf-ach-rarity{display:inline-flex;margin-top:2px;padding:4px 10px;border-radius:99px;border:1px solid currentColor;font-size:.62rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.pf-ach-modal h2{margin-top:10px;font:700 1.2rem var(--font-display);color:var(--text)}
+.pf-ach-modal p{margin-top:7px;font-size:.84rem;color:var(--muted);line-height:1.5}
+.pf-ach-modal .pf-ach-close{position:absolute;top:10px;right:12px;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.1);color:var(--text);font-size:1.15rem;line-height:1}
+.pf-ach-modal .pf-ach-close:hover{background:rgba(255,255,255,.18);color:var(--accent)}
+:root[data-theme="light"] .pf-ach-modal{background:linear-gradient(155deg,rgba(255,255,255,.78),rgba(255,255,255,.42) 46%,rgba(255,255,255,.62));border-color:rgba(255,255,255,.8);box-shadow:0 20px 60px rgba(20,20,28,.16),inset 0 1px 0 rgba(255,255,255,.9)}
+:root[data-theme="light"] .pf-ach-modal .pf-ach-close{border-color:rgba(20,20,28,.14);background:rgba(255,255,255,.42)}
+@keyframes pfAchPop{from{opacity:0;transform:translateY(8px) scale(.94)}to{opacity:1;transform:none}}
 @media(max-width:480px){.pf-ach{padding:12px}.pf-ach-top{gap:8px;flex-wrap:wrap}.pf-ach-lv{font-size:.65rem}.pf-ach-xp{flex-basis:calc(100% - 86px);padding:8px 10px}.pf-ach-xp-head{gap:6px}.pf-ach-count{font-size:.62rem}}
 @keyframes pfAchIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 </style>
@@ -953,6 +970,12 @@ body:has(.page-overlay.show){overflow:hidden}
   </div>
 </div>
 
+<div class="page-overlay pf-ach-overlay" id="pfAchOverlay" role="dialog" aria-modal="true" aria-labelledby="pfAchModalTitle" aria-hidden="true">
+  <section class="pf-ach-modal" id="pfAchModal">
+    <button type="button" class="pf-ach-close" aria-label="Close achievement details">&times;</button>
+  </section>
+</div>
+
 <button type="button" class="pf-feed-fab" id="feedFabBtn" style="display:none" aria-label="Posts from people you follow">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg>
   <span class="pf-feed-fab-badge" id="feedFabBadge"></span>
@@ -1043,18 +1066,45 @@ function renderAchievementsSection(uid, isSelf){
           f.appendChild(t); sec.appendChild(f);
         }
         var cap = mk('div', 'pf-ach-cap');
+        var achOverlay = document.getElementById('pfAchOverlay');
+        var achModal = document.getElementById('pfAchModal');
+        function closeAchievementDetail(){
+          if (!achOverlay) return;
+          achOverlay.classList.remove('show');
+          achOverlay.setAttribute('aria-hidden', 'true');
+        }
+        function openAchievementDetail(b){
+          if (!achOverlay || !achModal) return;
+          achModal.textContent = '';
+          var close = mk('button', 'pf-ach-close', '\u00d7');
+          close.type = 'button'; close.setAttribute('aria-label', 'Close achievement details');
+          close.addEventListener('click', closeAchievementDetail);
+          achModal.appendChild(close);
+          achModal.appendChild(badge(b, 132));
+          achModal.appendChild(mk('span', 'pf-ach-rarity r-' + b.rarity, RL[b.rarity] || ''));
+          var title = mk('h2', '', b.name); title.id = 'pfAchModalTitle'; achModal.appendChild(title);
+          achModal.appendChild(mk('p', '', b.description));
+          achOverlay.classList.add('show');
+          achOverlay.setAttribute('aria-hidden', 'false');
+          close.focus();
+        }
+        if (achOverlay && !achOverlay.dataset.bound) {
+          achOverlay.dataset.bound = '1';
+          achOverlay.addEventListener('click', function(e){ if (e.target === achOverlay) closeAchievementDetail(); });
+          document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeAchievementDetail(); });
+        }
         if (d.badges.length) {
           var grid = mk('div', 'pf-ach-grid');
           d.badges.forEach(function(b){
             var btn = mk('button'); btn.type = 'button'; btn.setAttribute('aria-label', b.name + ', ' + (RL[b.rarity] || ''));
             btn.title = b.name + ' (' + (RL[b.rarity] || '') + ')';
             btn.appendChild(badge(b, 46));
-            btn.addEventListener('click', function(){ cap.textContent = b.name + ' \u00b7 ' + (RL[b.rarity] || '') + ' \u00b7 ' + b.description; });
+            btn.addEventListener('click', function(){ openAchievementDetail(b); });
             grid.appendChild(btn);
           });
           sec.appendChild(grid); sec.appendChild(cap);
         } else {
-          sec.appendChild(mk('div', 'pf-ach-cap', 'No badges yet. Play games and stay active to unlock your first one.'));
+          sec.appendChild(mk('div', 'pf-ach-cap pf-ach-empty', 'No badges yet. Play games and stay active to unlock your first one.'));
         }
         if (isSelf) { var a = mk('a', 'pf-ach-link', 'View all achievements \u203a'); a.href = '/achievements'; sec.appendChild(a); }
         stats.insertAdjacentElement('afterend', sec);
