@@ -19,6 +19,17 @@ test("rating badges use irregular responsive offsets instead of a circular arc",
   assert.match(ring, /esbrFloat/);
 });
 
+test("side badges vary in scale and rotation for a naturally scattered look", () => {
+  const scatterBlock = ring.match(/const SCATTER_SLOTS = \[([\s\S]*?)\n\];/)?.[1] ?? "";
+  const badges = [...scatterBlock.matchAll(/s: ([\d.]+), o: [\d.]+, r: (-?\d+)/g)]
+    .map(([, size, angle]) => ({ size: Number(size), angle: Number(angle) }));
+  assert.equal(badges.length, 8);
+  assert.equal(new Set(badges.map(({ size }) => size)).size, 8);
+  assert.ok(Math.max(...badges.map(({ size }) => size)) - Math.min(...badges.map(({ size }) => size)) >= 0.09);
+  assert.ok(Math.min(...badges.map(({ angle }) => angle)) <= -23);
+  assert.ok(Math.max(...badges.map(({ angle }) => angle)) >= 26);
+});
+
 test("floating badges are accessible buttons and call the supplied ratings action", () => {
   assert.match(ring, /button\.type = "button"/);
   assert.match(ring, /setAttribute\("aria-label", "View /);

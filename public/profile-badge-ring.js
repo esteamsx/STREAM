@@ -13,14 +13,14 @@ const HIDE_TIERS = [];
 // naturally on small and large avatars. The standard profile scatter deliberately
 // reaches well into the open space at either side instead of forming a close halo.
 const SCATTER_SLOTS = [
-  { x: -115, y: 10, s: 0.18, o: 0.9, r: -16 },
-  { x: -42, y: 5, s: 0.18, o: 0.86, r: 12 },
-  { x: -78, y: 49, s: 0.2, o: 0.94, r: 8 },
-  { x: -96, y: 87, s: 0.16, o: 0.85, r: -18 },
-  { x: 126, y: 11, s: 0.19, o: 1, r: -7 },
-  { x: 174, y: 8, s: 0.2, o: 0.96, r: 15 },
-  { x: 197, y: 42, s: 0.17, o: 0.9, r: -12 },
-  { x: 153, y: 83, s: 0.19, o: 0.88, r: 11 },
+  { x: -115, y: 10, s: 0.16, o: 0.9, r: -23 },
+  { x: -42, y: 5, s: 0.23, o: 0.86, r: 14 },
+  { x: -78, y: 49, s: 0.14, o: 0.94, r: -8 },
+  { x: -96, y: 87, s: 0.2, o: 0.85, r: 21 },
+  { x: 126, y: 11, s: 0.24, o: 1, r: -13 },
+  { x: 174, y: 8, s: 0.15, o: 0.96, r: 26 },
+  { x: 197, y: 42, s: 0.21, o: 0.9, r: -22 },
+  { x: 153, y: 83, s: 0.17, o: 0.88, r: 10 },
 ];
 const TIGHT_SLOTS = [
   { x: -28, y: 8, s: 0.13, o: 0.9, r: -14 },
