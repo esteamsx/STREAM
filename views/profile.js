@@ -651,9 +651,11 @@ body:has(.page-overlay.show){overflow:hidden}
 :root[data-theme="light"] .pf-ach{background:linear-gradient(155deg,rgba(255,255,255,.8),rgba(255,255,255,.36) 48%,rgba(255,255,255,.58)),rgba(245,247,252,.48);box-shadow:0 12px 32px rgba(20,20,28,.09),inset 0 1px 0 rgba(255,255,255,.8)}
 .pf-ach-top{display:flex;align-items:center;gap:12px}
 .pf-ach-lv{flex:0 0 auto;padding:6px 11px;border-radius:99px;font:800 .72rem var(--font-body);letter-spacing:.08em;color:#04141a;background:linear-gradient(90deg,var(--accent),var(--accent2))}
-.pf-ach-xp{flex:1;min-width:0;padding:8px 11px;border:1px solid var(--border);border-radius:14px;background:linear-gradient(145deg,rgba(255,255,255,.09),rgba(255,255,255,.025));box-shadow:inset 0 1px 0 rgba(255,255,255,.1);font:700 .9rem var(--font-display);font-variant-numeric:tabular-nums}
+.pf-ach-xp{flex:1;min-width:0;padding:9px 12px;border:1px solid var(--border);border-radius:14px;background:linear-gradient(145deg,rgba(255,255,255,.09),rgba(255,255,255,.025));box-shadow:inset 0 1px 0 rgba(255,255,255,.1);font-variant-numeric:tabular-nums}
+.pf-ach-xp-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
+.pf-ach-xp-total{font:700 .92rem var(--font-display);white-space:nowrap}
 .pf-ach-xp small{display:block;font:600 .68rem var(--font-body);color:var(--muted)}
-.pf-ach-count{font:700 .8rem var(--font-mono);color:var(--muted);white-space:nowrap}
+.pf-ach-count{font:600 .67rem var(--font-body);color:var(--muted);white-space:nowrap}
 .pf-ach-bar{height:5px;margin-top:10px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
 .pf-ach-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent2),var(--accent))}
 .pf-ach-feat{display:flex;align-items:center;gap:14px;margin-top:13px;padding:12px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid var(--border)}
@@ -666,7 +668,7 @@ body:has(.page-overlay.show){overflow:hidden}
 .pf-ach-grid .ab{width:46px;height:46px}
 .pf-ach-cap{min-height:1.1em;margin-top:8px;font-size:.76rem;font-weight:600;color:var(--muted)}
 .pf-ach-link{display:inline-block;margin-top:8px;font-size:.78rem;font-weight:700;color:var(--accent);text-decoration:none}
-@media(max-width:480px){.pf-ach{padding:12px}.pf-ach-top{gap:8px;flex-wrap:wrap}.pf-ach-lv{font-size:.65rem}.pf-ach-xp{flex-basis:calc(100% - 86px)}.pf-ach-count{margin-left:auto;font-size:.72rem}}
+@media(max-width:480px){.pf-ach{padding:12px}.pf-ach-top{gap:8px;flex-wrap:wrap}.pf-ach-lv{font-size:.65rem}.pf-ach-xp{flex-basis:calc(100% - 86px);padding:8px 10px}.pf-ach-xp-head{gap:6px}.pf-ach-count{font-size:.62rem}}
 @keyframes pfAchIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 </style>
 </head>
@@ -1029,8 +1031,10 @@ function renderAchievementsSection(uid, isSelf){
         var sec = mk('section', 'pf-ach'); sec.id = 'pfAch'; sec.setAttribute('aria-label', 'Achievements');
         var top = mk('div', 'pf-ach-top');
         top.appendChild(mk('div', 'pf-ach-lv', 'LEVEL ' + d.level));
-        var xp = mk('div', 'pf-ach-xp', d.totalXP.toLocaleString() + ' XP'); xp.appendChild(mk('small', '', 'Next level at ' + d.nextLevelXP.toLocaleString() + ' XP')); top.appendChild(xp);
-        top.appendChild(mk('div', 'pf-ach-count', d.unlockedCount + ' / ' + d.totalCount + ' badges'));
+        var xp = mk('div', 'pf-ach-xp'), xpHead = mk('div', 'pf-ach-xp-head');
+        xpHead.appendChild(mk('strong', 'pf-ach-xp-total', d.totalXP.toLocaleString() + ' XP'));
+        xpHead.appendChild(mk('span', 'pf-ach-count', d.unlockedCount + ' / ' + d.totalCount + ' badges'));
+        xp.appendChild(xpHead); xp.appendChild(mk('small', '', 'Next level at ' + d.nextLevelXP.toLocaleString() + ' XP')); top.appendChild(xp);
         sec.appendChild(top);
         var bar = mk('div', 'pf-ach-bar'), fill = mk('i'); fill.style.width = Math.round(d.percent) + '%'; bar.appendChild(fill); sec.appendChild(bar);
         if (d.featured) {
