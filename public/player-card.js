@@ -307,7 +307,7 @@ function appendGameRating(body, stats) {
   bar.appendChild(fill);
   body.appendChild(bar);
   const unratedNote = Number(stats.played) > 0 ? "Unrated matches count toward your record, not your rating" : "New player, rating starts at 5.0";
-  body.appendChild(el("div", "pc-note", stats.byGame ? (stats.rated ? "Average rating across games" : unratedNote) : (stats.rated ? "Player rating" : unratedNote)));
+  body.appendChild(el("div", "pc-note", stats.byGame ? (stats.rated ? "Overall rating across games" : unratedNote) : (stats.rated ? "Player rating" : unratedNote)));
   requestAnimationFrame(() => { fill.style.width = Math.max(0, Math.min(100, (Number.isFinite(value) ? value : 5) * 10)) + "%"; });
 }
 
@@ -410,7 +410,7 @@ function appendRankSection(body, stats) {
   }
   body.appendChild(rank);
   const unratedNote = Number(stats.played) > 0 ? "Unrated matches count toward your record, not your rating" : "New player, rating starts at 5.0";
-  body.appendChild(el("div", "pc-note", stats.rated ? "Overall average across rated games" : unratedNote));
+  body.appendChild(el("div", "pc-note", stats.rated ? "Overall rating across games" : unratedNote));
   requestAnimationFrame(() => { fill.style.width = prog.percent + "%"; });
 }
 

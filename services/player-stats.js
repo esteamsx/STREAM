@@ -92,9 +92,9 @@ export function outcomesFromLudo(game) {
   };
 }
 
-// The global rating is the average of a player's per-game ratings weighted by
-// how many rated games they have in each game. It is computed, never stored.
-// Returns the exact (unrounded) value; callers round for display.
+// Legacy fallback for profiles that predate the persistent overall rating.
+// Returns the exact (unrounded) weighted average used before the global score
+// began accumulating per-game rating changes.
 export function overallRatingOf(games) {
   const source = games && typeof games === "object" ? games : {};
   let points = 0, rated = 0;
@@ -104,6 +104,13 @@ export function overallRatingOf(games) {
     rated += g.ratedGames;
   }
   return rated ? points / rated : RATING_START;
+}
+
+function overallRatingForDoc(doc) {
+  const stored = doc && doc.overallRating;
+  return stored != null && Number.isFinite(Number(stored))
+    ? roundRating(Number(stored))
+    : overallRatingOf(doc && doc.games);
 }
 
 // Decides which rating milestones a rating change awards. Pure, so the
@@ -191,10 +198,12 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
           ratedGames += 1;
         }
       }
+      const previousRating = g.rating;
       g.rating = rating;
       g.ratedGames = ratedGames;
       games[kind] = g;
-      tx.set(ref, { ...doc, games, updatedAt: now() });
+      const overallRating = roundRating(overallRatingForDoc(doc) + (g.rating - previousRating));
+      tx.set(ref, { ...doc, games, overallRating, updatedAt: now() });
       return g;
     });
   }
@@ -223,7 +232,8 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       const entries = players.map((p, i) => {
         const games = docs[i].games && typeof docs[i].games === "object" ? { ...docs[i].games } : {};
         const g = cleanGame(games[kind]);
-        return { uid: p.uid, outcome: p.outcome, games, g, doc: docs[i], beforeOverall: overallRatingOf(docs[i].games) };
+        const overallRating = overallRatingForDoc(docs[i]);
+        return { uid: p.uid, outcome: p.outcome, games, g, doc: docs[i], beforeOverall: overallRating, overallRating };
       });
       if (entries.some((e) => e.g.recent.includes(result.gameId))) return { skipped: "duplicate" };
       let counted = true;
@@ -257,6 +267,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
           } else {
             const previousRating = e.g.rating;
             e.g.rating = roundRating(rating.get(e.uid).after);
+            e.overallRating = roundRating(e.overallRating + (e.g.rating - previousRating));
             e.g.ratedGames += 1;
             const matchChangePercent = previousRating > 0 ? ((e.g.rating - previousRating) / previousRating) * 100 : 0;
             const accumulatedChangePercent = Number.isFinite(e.g.ratingChangePercent) ? e.g.ratingChangePercent : 0;
@@ -290,7 +301,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       if (rating) {
         for (const e of entries) {
           if (isGuestUid(e.uid)) continue;
-          const verdict = evaluateMilestones(e.doc.ratingMilestones, e.beforeOverall, overallRatingOf(e.games), t, { game: kind });
+          const verdict = evaluateMilestones(e.doc.ratingMilestones, e.beforeOverall, e.overallRating, t, { game: kind });
           if (!verdict.changed) continue;
           milestoneDocs.set(e.uid, verdict.records);
           if (verdict.unlocked.length) unlocks[e.uid] = verdict.unlocked;
@@ -298,7 +309,8 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       }
       entries.forEach((e, i) => {
         const extra = milestoneDocs.has(e.uid) ? { ratingMilestones: milestoneDocs.get(e.uid) } : {};
-        tx.set(refs[i], { ...e.doc, games: e.games, ...extra, updatedAt: t });
+        const overall = rating && !isGuestUid(e.uid) ? { overallRating: e.overallRating } : {};
+        tx.set(refs[i], { ...e.doc, games: e.games, ...overall, ...extra, updatedAt: t });
       });
       const settled = entries.filter((e) => !isGuestUid(e.uid)).map((e) => ({ uid: e.uid, outcome: e.outcome }));
       return { counted: true, rated, ratings: rating ? recordedRatings : null, unlocks, settled };
@@ -355,11 +367,13 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       next.ratedGames += 1;
       const beforeRating = current.rating;
       next.rating = roundRating(ratings.get(String(targetUid)).after);
+      const beforeOverall = overallRatingForDoc(targetDoc);
+      const nextOverall = roundRating(beforeOverall + (next.rating - beforeRating));
       const changePercent = beforeRating > 0 ? ((next.rating - beforeRating) / beforeRating) * 100 : 0;
       next.ratingChangePercent = (Number.isFinite(next.ratingChangePercent) ? next.ratingChangePercent : 0) + changePercent;
       next.pairs = { ...next.pairs, [opponentUid]: pruneStamps(next.pairs[opponentUid], t).concat([t]) };
       next.recent = next.recent.concat([String(game.id)]).slice(-RECENT_KEEP);
-      const verdict = evaluateMilestones(targetDoc.ratingMilestones, overallRatingOf(targetDoc.games), overallRatingOf({ ...(targetDoc.games || {}), chess: next }), t, { game: "chess" });
+      const verdict = evaluateMilestones(targetDoc.ratingMilestones, beforeOverall, nextOverall, t, { game: "chess" });
       const profile = {
         username: String(targetProfile.username || "").slice(0, 40),
         name: String(targetProfile.name || [targetProfile.firstName, targetProfile.lastName].filter(Boolean).join(" ")).slice(0, 80),
@@ -368,7 +382,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       const resultPlayers = [{ uid: String(targetUid), outcome, profile }];
       const writes = await leaderboardWritesForChessResult(db, tx, [{ uid: String(targetUid), outcome, g: next }], resultPlayers, t);
       writes.forEach(({ ref, data }) => tx.set(ref, data));
-      const updated = { ...targetDoc, games: { ...(targetDoc.games || {}), chess: next }, updatedAt: t };
+      const updated = { ...targetDoc, games: { ...(targetDoc.games || {}), chess: next }, overallRating: nextOverall, updatedAt: t };
       if (verdict.changed) updated.ratingMilestones = verdict.records;
       tx.set(targetRef, updated);
       tx.set(correctionRef, { operationId: correctionId, status: "applied", uid: String(targetUid), username: profile.username, guestName: String(guestName || ""), gameId: String(game.id), guestUid, opponentUid: String(opponentUid), outcome, opponentRating: roundRating(Number(opponentRating)), before: current, after: next, preparedAt: t, appliedAt: t });
@@ -492,7 +506,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       const snap = await refOf(key).get();
       const doc = snap.exists ? snap.data() || {} : {};
       const records = doc.ratingMilestones && typeof doc.ratingMilestones === "object" ? doc.ratingMilestones : {};
-      const state = { diamond: !!records[DIAMOND_TIER_ID] || tierForRating(roundRating(overallRatingOf(doc.games))).id === DIAMOND_TIER_ID };
+      const state = { diamond: !!records[DIAMOND_TIER_ID] || tierForRating(overallRatingForDoc(doc)).id === DIAMOND_TIER_ID };
       if (badgeCache.size >= 2000) badgeCache.clear();
       badgeCache.set(key, { at: now(), state });
       return state;
@@ -509,16 +523,18 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       const snap = await refOf(uid).get();
       if (!snap.exists) return empty;
       const doc = snap.data() || {};
-      let ratingPoints = 0, ratedGames = 0;
+      let ratedGames = 0;
+      let exact = overallRatingForDoc(doc);
       const out = { ...empty, byGame: {} };
       for (const kind of GAME_KEYS) {
-        const g = await recoverGuestWinRating(uid, kind) || cleanGame(doc.games && doc.games[kind]);
+        const previousGame = cleanGame(doc.games && doc.games[kind]);
+        const recovered = await recoverGuestWinRating(uid, kind);
+        const g = recovered || previousGame;
+        if (recovered) exact = roundRating(exact + (g.rating - previousGame.rating));
         out.byGame[kind] = { played: g.played, wins: g.wins, losses: g.losses, draws: g.draws, rating: displayRating(g.rating), rated: g.ratedGames > 0 };
         for (const key of ["played", "wins", "losses", "draws"]) out[key] += g[key];
-        ratingPoints += g.rating * g.ratedGames;
         ratedGames += g.ratedGames;
       }
-      const exact = ratedGames ? ratingPoints / ratedGames : RATING_START;
       out.rating = displayRating(exact);
       out.ratingExact = roundRating(exact);
       out.tier = tierForRating(out.ratingExact).id;
@@ -545,6 +561,8 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       const gDoc = gSnap.data() || {};
       const aDoc = aSnap.exists ? aSnap.data() || {} : {};
       const games = aDoc.games && typeof aDoc.games === "object" ? { ...aDoc.games } : {};
+      const beforeOverall = overallRatingForDoc(aDoc);
+      let ratingDelta = 0;
       for (const kind of GAME_KEYS) {
         const src = cleanGame(gDoc.games && gDoc.games[kind]);
         if (!src.played) continue;
@@ -560,10 +578,12 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
           rating: rated ? roundRating((dst.rating * dst.ratedGames + src.rating * src.ratedGames) / rated) : dst.rating,
           recent: dst.recent.concat(src.recent).slice(-RECENT_KEEP),
         };
+        ratingDelta += games[kind].rating - dst.rating;
       }
-      const verdict = evaluateMilestones(aDoc.ratingMilestones, overallRatingOf(aDoc.games), overallRatingOf(games), now(), { game: "merge" });
+      const overallRating = roundRating(beforeOverall + ratingDelta);
+      const verdict = evaluateMilestones(aDoc.ratingMilestones, beforeOverall, overallRating, now(), { game: "merge" });
       const extra = verdict.changed ? { ratingMilestones: verdict.records } : {};
-      tx.set(aRef, { ...aDoc, games, ...extra, updatedAt: now(), convertedFrom: guestUid });
+      tx.set(aRef, { ...aDoc, games, overallRating, ...extra, updatedAt: now(), convertedFrom: guestUid });
       tx.delete(gRef);
       return { merged: true, unlocks: verdict.unlocked.length ? { [uid]: verdict.unlocked } : {} };
     }).then((outcome) => {

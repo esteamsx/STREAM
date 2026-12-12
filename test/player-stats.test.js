@@ -328,7 +328,7 @@ test("overall stats total games and retain separate totals for every game", asyn
   assert.equal(overall.byGame.whot.played, 0);
 });
 
-test("a Whot win raises the per-game rating even when adding Whot lowers the overall average", async () => {
+test("a Whot win raises the per-game rating and does not dilute the overall rating", async () => {
   const { stats, fake } = make();
   await fake.db.collection("playerStats").doc("ADMIN").set({
     games: { chess: { played: 24, wins: 21, losses: 2, draws: 1, rating: 7.42, ratedGames: 24, pairs: {}, recent: [] } },
@@ -348,8 +348,32 @@ test("a Whot win raises the per-game rating even when adding Whot lowers the ove
   const after = await stats.getOverallStats("ADMIN");
   assert.ok(winner.rating > 5);
   assert.ok(loser.rating < 4.6);
-  assert.ok(after.ratingExact < before.ratingExact);
+  assert.ok(after.ratingExact > before.ratingExact);
+  assert.equal(fake.raw("playerStats", "ADMIN").overallRating, after.ratingExact);
   assert.equal(after.byGame.whot.rating, winner.rating);
+});
+
+test("a stored overall-rating correction is preserved and increased by a win in another game", async () => {
+  const { stats, fake } = make();
+  await fake.db.collection("playerStats").doc("ADMIN").set({
+    overallRating: 7.52,
+    games: { chess: { played: 24, wins: 21, losses: 2, draws: 1, rating: 7.42, ratedGames: 24, pairs: {}, recent: [] } },
+  });
+  await fake.db.collection("playerStats").doc("OPP").set({
+    games: { whot: { played: 2, wins: 1, losses: 1, draws: 0, rating: 4.6, ratedGames: 2, pairs: {}, recent: [] } },
+  });
+  const before = await stats.getOverallStats("ADMIN");
+  const result = outcomesFromSeats("whot", {
+    id: "admin-whot-win-with-adjustment", seq: 15, result: { winner: 0, reason: "empty" },
+    players: [{ uid: "ADMIN", seat: 0 }, { uid: "OPP", seat: 1 }],
+  });
+
+  assert.equal(before.ratingExact, 7.52);
+  assert.equal((await stats.recordResult(result)).rated, true);
+  const after = await stats.getOverallStats("ADMIN");
+  const gameDelta = fake.raw("playerStats", "ADMIN").games.whot.rating - 5;
+  assert.equal(after.ratingExact, Math.round((7.52 + gameDelta) * 100) / 100);
+  assert.ok(after.ratingExact > before.ratingExact);
 });
 
 test("without a database nothing breaks", async () => {
