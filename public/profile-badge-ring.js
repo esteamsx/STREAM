@@ -10,27 +10,27 @@ const POLL_MS = 45 * 1000;
 const HIDE_TIERS = [];
 
 // Coordinates and sizes are percentages of the avatar box, so the scatter scales
-// naturally on small and large avatars. The badges sit mostly beyond the photo
-// edge, leaving the face unobstructed and keeping the account-header scatter tight.
+// naturally on small and large avatars. The standard profile scatter deliberately
+// reaches well into the open space at either side instead of forming a close halo.
 const SCATTER_SLOTS = [
-  { x: 9, y: 5, s: 0.18, o: 0.9, r: -16 },
-  { x: 37, y: -8, s: 0.21, o: 1, r: 9 },
-  { x: 72, y: -4, s: 0.16, o: 0.88, r: -7 },
-  { x: 101, y: 20, s: 0.2, o: 0.96, r: 15 },
-  { x: 109, y: 57, s: 0.17, o: 0.9, r: -12 },
-  { x: 95, y: 77, s: 0.16, o: 0.92, r: 11 },
-  { x: 18, y: 94, s: 0.15, o: 0.85, r: -18 },
-  { x: -8, y: 58, s: 0.19, o: 0.94, r: 8 },
+  { x: -58, y: 9, s: 0.21, o: 0.9, r: -16 },
+  { x: -31, y: -27, s: 0.17, o: 0.86, r: 12 },
+  { x: 36, y: -40, s: 0.22, o: 1, r: -7 },
+  { x: 117, y: -23, s: 0.16, o: 0.88, r: 15 },
+  { x: 157, y: 22, s: 0.2, o: 0.96, r: -12 },
+  { x: 139, y: 67, s: 0.18, o: 0.9, r: 11 },
+  { x: 14, y: 91, s: 0.15, o: 0.85, r: -18 },
+  { x: -42, y: 75, s: 0.18, o: 0.94, r: 8 },
 ];
 const TIGHT_SLOTS = [
-  { x: 8, y: 7, s: 0.14, o: 0.9, r: -14 },
-  { x: 35, y: -5, s: 0.17, o: 1, r: 8 },
-  { x: 69, y: -6, s: 0.13, o: 0.86, r: -8 },
-  { x: 99, y: 16, s: 0.16, o: 0.98, r: 14 },
-  { x: 108, y: 51, s: 0.14, o: 0.9, r: -12 },
-  { x: 93, y: 77, s: 0.13, o: 0.88, r: 10 },
-  { x: 17, y: 91, s: 0.12, o: 0.82, r: -17 },
-  { x: -6, y: 57, s: 0.15, o: 0.92, r: 9 },
+  { x: -28, y: 8, s: 0.13, o: 0.9, r: -14 },
+  { x: -20, y: -15, s: 0.15, o: 0.86, r: 8 },
+  { x: 36, y: -25, s: 0.17, o: 1, r: -8 },
+  { x: 70, y: -14, s: 0.13, o: 0.88, r: 14 },
+  { x: 106, y: 8, s: 0.14, o: 0.98, r: -12 },
+  { x: 113, y: 48, s: 0.15, o: 0.9, r: 10 },
+  { x: 102, y: 76, s: 0.13, o: 0.82, r: -17 },
+  { x: -27, y: 68, s: 0.14, o: 0.92, r: 9 },
 ];
 
 const CSS = `
