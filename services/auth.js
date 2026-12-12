@@ -3321,11 +3321,13 @@ async function toggleCommentLike(uid, commentId) {
     await db.collection("users").doc(comment.uid).update({
       likesCount: admin.firestore.FieldValue.increment(-1),
     }).catch(() => {});
+    if (comment.uid !== uid) fireAchievementHook("like", comment.uid, uid, -1, `comment:${commentId}`);
   } else {
     await ref.update({ likedBy: admin.firestore.FieldValue.arrayUnion(uid) });
     await db.collection("users").doc(comment.uid).update({
       likesCount: admin.firestore.FieldValue.increment(1),
     }).catch(() => {});
+    if (comment.uid !== uid) fireAchievementHook("like", comment.uid, uid, 1, `comment:${commentId}`);
   }
 
   const updatedSnap = await ref.get();

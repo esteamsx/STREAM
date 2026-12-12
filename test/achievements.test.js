@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAchievements, applyEventToProgress, lagosDay, lagosWeekKey, validateDefinition } from "../services/achievements.js";
+import { createAchievements, applyEventToProgress, historicalProgressFromProfile, lagosDay, lagosWeekKey, mergeHistoricalProgress, validateDefinition } from "../services/achievements.js";
 import { createPlayerStats } from "../services/player-stats.js";
 import { xpForLevel, levelForXp, levelProgress, DEFAULT_ACHIEVEMENTS } from "../public/achievements-defs.js";
 import { createFakeFirestore } from "./helpers/fake-firestore.js";
@@ -45,6 +45,13 @@ test("daily streaks use the Nigerian calendar date", () => {
   assert.equal(lagosWeekKey(Date.parse("2026-12-11T10:00:00Z")), "2026-12-07");
   assert.equal(lagosWeekKey(Date.parse("2026-12-13T22:30:00Z")), "2026-12-07");
   assert.equal(lagosWeekKey(Date.parse("2026-12-13T23:30:00Z")), "2026-12-14");
+});
+
+test("historical social progress uses existing profile counters and preserves higher progress", () => {
+  const history = historicalProgressFromProfile({ createdAt: T0 - 400 * 86_400_000, followingCount: 4, likesCount: 2300 }, 12, T0);
+  assert.deepEqual(history, { loginCount: 1, accountAgeDays: 400, following: 4, likesReceived: 2300, referrals: 12 });
+  const merged = mergeHistoricalProgress({ loginCount: 3, accountAgeDays: 420, following: 8, likesReceived: 10, referrals: 15 }, history);
+  assert.deepEqual({ loginCount: merged.loginCount, accountAgeDays: merged.accountAgeDays, following: merged.following, likesReceived: merged.likesReceived, referrals: merged.referrals }, { loginCount: 3, accountAgeDays: 420, following: 8, likesReceived: 2300, referrals: 15 });
 });
 
 test("catalogue has unique ids and one badge icon per achievement", () => {
@@ -158,6 +165,16 @@ test("login streak counts Nigerian days, ignores same-day repeats and resets on 
   assert.equal(s.progress.loginBestStreak, 7);
 });
 
+test("same-day login can advance account age without incrementing login count", () => {
+  const day = lagosDay(T0);
+  const createdAt = T0 - 365 * 86_400_000;
+  const prior = { loginCount: 1, loginLastDay: day, accountAgeDays: 364 };
+  const applied = applyEventToProgress(prior, { type: "login", day, ts: T0, createdAt: { toMillis: () => createdAt } });
+  assert.equal(applied.changed, true);
+  assert.equal(applied.progress.loginCount, 1);
+  assert.equal(applied.progress.accountAgeDays, 365);
+});
+
 test("likes, follows and referrals only move forward from verified counts", () => {
   let p = applyEventToProgress({}, { type: "like", delta: 1 }).progress;
   assert.equal(p.likesReceived, 1);
@@ -226,6 +243,32 @@ test("history seeding awards eligible achievements once and does not double coun
   assert.ok(s.unlocked.chess_master && s.progress.chessBestStreak === 1);
   const again = await engine.seedUser("OLD");
   assert.equal(again.skipped, "exists");
+});
+
+test("historical reconciliation repairs existing social progress and awards once", async () => {
+  const { engine, credits, notes, fake } = setup();
+  await seedUser(fake, "HISTORY1");
+  await fake.db.collection("achievementStates").doc("HISTORY1").set({
+    uid: "HISTORY1", totalXP: 0, level: 1, unlockedCount: 0, unlocked: {}, revoked: {}, events: [], xpHistory: [],
+    progress: { loginCount: 0, accountAgeDays: 0, following: 0, likesReceived: 0, referrals: 0 },
+  });
+  const history = { loginCount: 1, accountAgeDays: 365, following: 1, likesReceived: 25, referrals: 5 };
+  const result = await engine.reconcileHistoricalProgress("HISTORY1", history);
+  const earned = new Set(result.unlocked.map((x) => x.id));
+  for (const id of ["loyalty_welcome_aboard", "loyalty_veteran", "community_social_starter", "community_supporter", "referral_first", "referral_connector"]) assert.ok(earned.has(id), id);
+  assert.equal(earned.size, 6);
+  assert.equal(result.totalXP, 375);
+  assert.equal(credits.length, 1);
+  assert.equal(credits[0].amount, 50);
+  assert.equal(fake.raw("users", "HISTORY1").coinBalance, 50);
+  assert.equal(notes.length, 0, "bulk history reconciliation does not send per-user toast notifications");
+  const again = await engine.reconcileHistoricalProgress("HISTORY1", history);
+  assert.equal(again.skipped, "unchanged");
+  assert.equal(credits.length, 1, "re-running never pays rewards twice");
+  const state = await engine.getState("HISTORY1");
+  assert.equal(state.unlockedCount, 6);
+  assert.equal(state.progress.likesReceived, 25);
+  assert.equal((await engine.adminStats()).community_supporter, 1);
 });
 
 test("migration runs in resumable batches", async () => {

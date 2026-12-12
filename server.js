@@ -26,7 +26,7 @@ import { readAndroidApkVersion } from "./services/android-apk-version.js";
 import { renderLiveTv } from "./views/live-tv.js";
 import { renderProfile } from "./views/profile.js";
 import { renderAchievements } from "./views/achievements.js";
-import { createAchievements } from "./services/achievements.js";
+import { createAchievements, historicalProgressFromProfile } from "./services/achievements.js";
 import { createAchievementRouter } from "./routes/achievements.js";
 import { renderReset } from "./views/reset.js";
 import { renderDmca } from "./views/dmca.js";
@@ -862,7 +862,7 @@ app.use("/api/rewards", coinDeviceGuard);
 app.use(rewardsRouter);
 app.use(createGiveawayRouter({ verifyCaptcha }));
 const mpPersistence = createMpPersistence({ db });
-async function achievementHistory(uid) {
+async function achievementHistory(uid, event = null) {
   const [userSnap, statsSnap, referralSnap] = await Promise.all([
     db.collection("users").doc(uid).get(),
     db.collection("playerStats").doc(uid).get(),
@@ -874,19 +874,20 @@ async function achievementHistory(uid) {
   const kinds = Object.keys(games).filter((k) => Number(games[k]?.played) > 0);
   const sum = (field) => kinds.reduce((total, k) => total + Math.max(0, Math.floor(Number(games[k]?.[field]) || 0)), 0);
   const chess = games.chess || {};
+  const historical = historicalProgressFromProfile(user, referralSnap.size || 0, Date.now());
   return {
-    loginCount: 1,
-    accountAgeDays: Number(user.createdAt) > 0 ? Math.max(0, Math.floor((Date.now() - Number(user.createdAt)) / 86_400_000)) : 0,
+    ...historical,
+    // The current login event increments this once; a history seed does not.
+    ...(event && event.type === "login" ? { loginCount: 0 } : {}),
     chessPlayed: Math.max(0, Math.floor(Number(chess.played) || 0)),
     chessWins: Math.max(0, Math.floor(Number(chess.wins) || 0)),
     gamesPlayed: sum("played"), multiplayerPlayed: sum("played"), gamesWins: sum("wins"),
     kinds, gameKinds: kinds.length,
-    following: Math.max(0, Math.floor(Number(user.followingCount) || 0)), referrals: referralSnap.size || 0,
   };
 }
 const achievements = createAchievements({ db, addNotification, creditCoinsTx: creditAchievementCoinsTx, historyProvider: achievementHistory });
 setAchievementHooks({
-  login: async (uid) => { const profile = await getUserProfile(uid).catch(() => null); if (profile && !profile.banned) await achievements.onLogin(uid, { createdAt: Number(profile.createdAt) || 0 }); },
+  login: async (uid) => { const profile = await getUserProfile(uid).catch(() => null); if (profile && !profile.banned) await achievements.onLogin(uid, { createdAt: profile.createdAt || 0 }); },
   follow: async (uid) => { const snap = await db.collection("users").doc(uid).get(); await achievements.onFollow(uid, Math.max(0, Math.floor(Number(snap.exists && snap.data().followingCount) || 0))); },
   like: async (authorUid, likerUid, delta, postId) => { const liker = await getUserProfile(likerUid).catch(() => null); if (!liker || liker.banned || !(Number(liker.createdAt) > 0) || Date.now() - Number(liker.createdAt) < 86_400_000) return; await achievements.onLike(authorUid, delta, `${postId}:${likerUid}`); },
   referral: async (referrerUid, referredUid) => { const snap = await db.collection("referrals").where("referrerUid", "==", referrerUid).limit(500).get(); await achievements.onReferral(referrerUid, referredUid, snap.size); },

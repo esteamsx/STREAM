@@ -19,6 +19,7 @@ const MAX_EVENTS = 40;
 const MAX_XP_HISTORY = 20;
 const TOAST_TTL_MS = 15 * 60 * 1000;
 const isGuest = (uid) => String(uid || "").startsWith("guest_");
+export const HISTORICAL_METRICS = Object.freeze(["loginCount", "accountAgeDays", "following", "likesReceived", "referrals"]);
 
 // Nigeria local calendar date (YYYY-MM-DD) for any timestamp.
 export const lagosDay = (ts) => new Date(Number(ts) + LAGOS_OFFSET_MS).toISOString().slice(0, 10);
@@ -51,6 +52,34 @@ const int = (v, min, max, fallback) => {
   return Math.min(max, Math.max(min, n));
 };
 
+const timestampMs = (value) => {
+  if (value && typeof value.toMillis === "function") return Number(value.toMillis()) || 0;
+  if (value && typeof value.toDate === "function") return Number(value.toDate().getTime()) || 0;
+  if (typeof value === "string" && !/^\d+(?:\.\d+)?$/.test(value)) return Date.parse(value) || 0;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return n < 100_000_000_000 ? n * 1000 : n;
+};
+
+export function historicalProgressFromProfile(user = {}, referralCount = 0, ts = Date.now()) {
+  const createdAt = timestampMs(user.createdAt);
+  return {
+    loginCount: 1,
+    accountAgeDays: createdAt && ts >= createdAt ? Math.floor((ts - createdAt) / DAY_MS) : 0,
+    following: int(user.followingCount, 0, 1_000_000, 0),
+    likesReceived: int(user.likesCount, 0, 1_000_000, 0),
+    referrals: int(referralCount, 0, 1_000_000, 0),
+  };
+}
+
+export function mergeHistoricalProgress(progressIn, history = {}) {
+  const p = { ...emptyProgress(), ...(progressIn || {}) };
+  for (const metric of HISTORICAL_METRICS) {
+    p[metric] = Math.max(int(p[metric], 0, 1_000_000, 0), int(history[metric], 0, 1_000_000, 0));
+  }
+  return p;
+}
+
 // Applies one verified event to a player's progress counters. Pure.
 export function applyEventToProgress(progressIn, event, { seeded = false } = {}) {
   const p = { ...emptyProgress(), ...(progressIn || {}) };
@@ -74,14 +103,16 @@ export function applyEventToProgress(progressIn, event, { seeded = false } = {})
       p.chessBestStreak = Math.max(p.chessBestStreak, p.chessStreak);
     }
   } else if (event.type === "login") {
-    if (p.loginLastDay === event.day) return { progress: p, changed: false };
+    const priorAge = p.accountAgeDays;
+    const createdAt = timestampMs(event.createdAt), loginAt = timestampMs(event.ts);
+    if (createdAt > 0 && loginAt >= createdAt) {
+      p.accountAgeDays = Math.max(p.accountAgeDays, Math.floor((loginAt - createdAt) / DAY_MS));
+    }
+    if (p.loginLastDay === event.day) return { progress: p, changed: p.accountAgeDays !== priorAge };
     p.loginCount += 1;
     p.loginStreak = p.loginLastDay && dayIndex(event.day) - dayIndex(p.loginLastDay) === 1 ? p.loginStreak + 1 : 1;
     p.loginBestStreak = Math.max(p.loginBestStreak, p.loginStreak);
     p.loginLastDay = event.day;
-    if (Number(event.createdAt) > 0 && Number(event.ts) >= Number(event.createdAt)) {
-      p.accountAgeDays = Math.max(p.accountAgeDays, Math.floor((Number(event.ts) - Number(event.createdAt)) / DAY_MS));
-    }
   } else if (event.type === "follow") {
     const next = Math.max(p.following, int(event.following, 0, 1_000_000, 0));
     if (next === p.following) return { progress: p, changed: false };
@@ -171,11 +202,12 @@ export function createAchievements({
   const definitionMap = async () => new Map((await loadDefinitions()).map((d) => [d.id, d]));
 
   // ---- the event pipeline -------------------------------------------------
-  function evaluate(state, defs, ts) {
+  function evaluate(state, defs, ts, metricFilter = null) {
     const unlocks = [];
     let xpGained = 0;
     for (const def of defs) {
       if (def.enabled === false || def.archived) continue;
+      if (metricFilter && !metricFilter.has(def.requirement && def.requirement.metric)) continue;
       if (state.unlocked[def.id] || state.revoked[def.id]) continue;
       if (!isUnlockable(state.progress, def)) continue;
       const xp = int(def.xpReward, 0, 10000, 0);
@@ -210,12 +242,12 @@ export function createAchievements({
     const outcome = await db.runTransaction(async (tx) => {
       const snap = await tx.get(stateRef(uid));
       let state = snap.exists ? { ...newState(uid), ...snap.data() } : null;
-      if (state && Array.isArray(state.events) && state.events.includes(event.id)) return { skipped: "duplicate" };
+      if (state && Array.isArray(state.events) && state.events.includes(event.id) && event.type !== "login") return { skipped: "duplicate" };
       let seeded = false;
       if (!state) {
         state = newState(uid);
         state.createdAt = ts;
-        const history = historyProvider ? await historyProvider(uid) : null;
+        const history = historyProvider ? await historyProvider(uid, event) : null;
         if (history) { state.progress = { ...state.progress, ...history }; seeded = true; }
       } else if (event.type === "seed") {
         return { skipped: "exists" };
@@ -257,6 +289,59 @@ export function createAchievements({
       return { unlocked: result.unlocks.map((u) => ({ id: u.def.id, xp: u.xp, coins: coinsPaid.get(u.def.id) || 0 })), level: { from: levelBefore, to: state.level }, totalXP: state.totalXP, seeded };
     });
     if (outcome && outcome.unlocked && outcome.unlocked.length) await announce(uid, outcome, defs);
+    return outcome;
+  }
+
+  async function reconcileHistoricalProgress(uid, history, { notify = false } = {}) {
+    uid = String(uid || "");
+    if (!db || !uid || isGuest(uid)) return { skipped: "invalid" };
+    const defs = await loadDefinitions();
+    const ts = now();
+    const metricFilter = new Set(HISTORICAL_METRICS);
+    const outcome = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(stateRef(uid));
+      const state = snap.exists ? { ...newState(uid), ...snap.data() } : newState(uid);
+      const priorProgress = (snap.exists && snap.data().progress) || {};
+      state.unlocked = { ...(state.unlocked || {}) };
+      state.revoked = { ...(state.revoked || {}) };
+      state.xpHistory = Array.isArray(state.xpHistory) ? [...state.xpHistory] : [];
+      state.progress = mergeHistoricalProgress(state.progress, history);
+      const progressChanged = HISTORICAL_METRICS.some((metric) => Number(state.progress[metric]) !== Number(priorProgress[metric] || 0));
+      const result = evaluate(state, defs, ts, metricFilter);
+      if (!progressChanged && !result.unlocks.length) return { skipped: "unchanged", unlocked: [] };
+
+      const levelBefore = state.level;
+      const totalCoins = result.unlocks.reduce((sum, u) => sum + u.coins, 0);
+      const userRef = totalCoins > 0 && creditCoinsTx ? db.collection("users").doc(uid) : null;
+      const [countsSnap, userSnap] = await Promise.all([
+        result.unlocks.length ? tx.get(countsRef()) : Promise.resolve(null),
+        userRef ? tx.get(userRef) : Promise.resolve(null),
+      ]);
+      const coinsPaid = new Map();
+      if (totalCoins > 0) {
+        const credited = userRef && userSnap && userSnap.exists && creditCoinsTx(
+          tx, userRef, { ...(userSnap.data() || {}) }, totalCoins,
+          { achievementIds: result.unlocks.filter((u) => u.coins > 0).map((u) => u.def.id).join(","), source: "history" },
+        );
+        if (!credited) throw Object.assign(new Error("Historical achievement rewards could not be credited; no badges were changed for this account."), { code: "ACHIEVEMENT_REWARD_NOT_CREDITED" });
+        for (const u of result.unlocks) if (u.coins > 0) coinsPaid.set(u.def.id, u.coins);
+      }
+      credit(state, result, ts, "history", coinsPaid);
+      if (!snap.exists) state.createdAt = ts;
+      state.updatedAt = ts;
+      tx.set(stateRef(uid), state);
+      if (countsSnap) {
+        const counts = { ...((countsSnap.exists && countsSnap.data().counts) || {}) };
+        for (const u of result.unlocks) counts[u.def.id] = (Number(counts[u.def.id]) || 0) + 1;
+        tx.set(countsRef(), { counts, updatedAt: ts });
+      }
+      return {
+        updated: true, progressChanged,
+        unlocked: result.unlocks.map((u) => ({ id: u.def.id, xp: u.xp, coins: coinsPaid.get(u.def.id) || 0 })),
+        level: { from: levelBefore, to: state.level }, totalXP: state.totalXP,
+      };
+    });
+    if (notify && outcome && outcome.unlocked && outcome.unlocked.length) await announce(uid, outcome, defs);
     return outcome;
   }
 
@@ -508,7 +593,7 @@ export function createAchievements({
 
   return {
     loadDefinitions, definitionMap, invalidateDefinitions, processEvent, getState, setFeatured, leaderboard, takeToasts,
-    onGameSettled, onLogin, onFollow, onLike, onReferral, seedUser,
+    onGameSettled, onLogin, onFollow, onLike, onReferral, seedUser, reconcileHistoricalProgress,
     saveDefinition, archiveDefinition, setBadgeArtwork, getBadgeArtwork, adminAward, adminRevoke, adminStats, recentAudit,
     migrateBatch, migrationStatus, resetMigration, progressValue,
   };
