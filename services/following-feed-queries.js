@@ -33,8 +33,9 @@ function chunks(items, size) {
 /**
  * Return the newest visible posts from followed users. Each `in` query is
  * bounded to at most 30 UIDs and each group scans at most 50 posts, matching
- * the old per-group safety cap. In the common case where those newest posts
- * are visible, only one page of 20 is read from each group.
+ * the old per-group safety cap. It starts with a batch sized to the number of
+ * UID groups, then refills only groups whose newest unseen records can still
+ * enter the global page (or while hidden posts leave that page incomplete).
  */
 export async function fetchVisibleFollowingPosts(db, followingUids, viewerUid, {
   limit = 20,
@@ -44,10 +45,14 @@ export async function fetchVisibleFollowingPosts(db, followingUids, viewerUid, {
   scanCapPerChunk = FEED_SCAN_CAP_PER_CHUNK,
 } = {}) {
   const pageLimit = Math.max(1, Math.min(FEED_PAGE_SIZE, Math.floor(Number(limit) || FEED_PAGE_SIZE)));
-  const pageSize = Math.max(1, Math.min(FEED_PAGE_SIZE, Math.floor(Number(batchSize) || FEED_PAGE_SIZE)));
-  const scanCap = Math.max(pageSize, Math.min(FEED_SCAN_CAP_PER_CHUNK, Math.floor(Number(scanCapPerChunk) || FEED_SCAN_CAP_PER_CHUNK)));
-  const groups = chunks([...new Set(followingUids.filter(Boolean))], FOLLOWING_UID_CHUNK_SIZE).map((uids) => ({
+  const requestedBatchSize = Math.max(1, Math.min(FEED_PAGE_SIZE, Math.floor(Number(batchSize) || FEED_PAGE_SIZE)));
+  const scanCap = Math.max(requestedBatchSize, Math.min(FEED_SCAN_CAP_PER_CHUNK, Math.floor(Number(scanCapPerChunk) || FEED_SCAN_CAP_PER_CHUNK)));
+  const uniqueUids = [...new Set(followingUids.filter(Boolean))];
+  const uidGroups = chunks(uniqueUids, FOLLOWING_UID_CHUNK_SIZE);
+  const initialBatchSize = Math.max(1, Math.min(requestedBatchSize, Math.ceil(pageLimit / Math.max(1, uidGroups.length))));
+  const groups = uidGroups.map((uids) => ({
     uids,
+    pageSize: initialBatchSize,
     docs: [],
     last: null,
     scanned: 0,
@@ -59,7 +64,7 @@ export async function fetchVisibleFollowingPosts(db, followingUids, viewerUid, {
   async function fetchNext(group) {
     const remaining = scanCap - group.scanned;
     if (group.exhausted || remaining <= 0) return;
-    const take = Math.min(pageSize, remaining);
+    const take = Math.min(group.pageSize, remaining);
     if (Date.now() < followingFeedIndexRetryAt) {
       const fallback = await db.collection("posts").where("uid", "in", group.uids).limit(scanCap).select(...FEED_POST_FIELDS).get();
       group.docs = fallback.docs;
@@ -114,7 +119,7 @@ export async function fetchVisibleFollowingPosts(db, followingUids, viewerUid, {
     await Promise.all(groups.slice(1).map(fetchNext));
   }
   for (;;) {
-  await Promise.all(groups.map(async (group) => {
+    await Promise.all(groups.map(async (group) => {
       const visible = await Promise.all(group.docs.map(async (doc) => {
         const post = { id: doc.id, ...doc.data() };
         return await postIsVisible(post) ? post : null;
@@ -122,7 +127,16 @@ export async function fetchVisibleFollowingPosts(db, followingUids, viewerUid, {
       group.visible = visible.filter(Boolean);
     }));
 
-    const needingMore = groups.filter((group) => group.visible.length < pageLimit && !group.exhausted);
+    const current = groups.flatMap((group) => group.visible)
+      .sort((a, b) => (Number(b.createdAt) - Number(a.createdAt)) || String(a.id).localeCompare(String(b.id)));
+    const cutoffAt = current.length >= pageLimit ? Number(current[pageLimit - 1].createdAt) : null;
+    // Each ordered query's last document is a frontier: later records in that
+    // group cannot be newer. Refill only groups whose frontier could still
+    // outrank the page cutoff; if hidden posts leave the page short, scan all
+    // remaining groups until enough visible candidates are found or capped.
+    const needingMore = groups.filter((group) => !group.exhausted && (
+      cutoffAt == null || !group.last || Number(group.last.data().createdAt) >= cutoffAt
+    ));
     if (!needingMore.length) break;
     await Promise.all(needingMore.map(fetchNext));
   }
