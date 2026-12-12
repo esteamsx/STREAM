@@ -1095,6 +1095,7 @@ function renderAchievementsSection(uid, isSelf){
         }
         if (d.badges.length) {
           var grid = mk('div', 'pf-ach-grid');
+          grid.setAttribute("data-no-status-swipe", "");
           d.badges.forEach(function(b){
             var btn = mk('button'); btn.type = 'button'; btn.setAttribute('aria-label', b.name + ', ' + (RL[b.rarity] || ''));
             btn.title = b.name + ' (' + (RL[b.rarity] || '') + ')';

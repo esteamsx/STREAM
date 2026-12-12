@@ -19,6 +19,10 @@ const MAX_EVENTS = 40;
 const MAX_XP_HISTORY = 20;
 const TOAST_TTL_MS = 15 * 60 * 1000;
 const isGuest = (uid) => String(uid || "").startsWith("guest_");
+const isMissingCompositeIndex = (err) => {
+  const code = String(err && err.code || "").toLowerCase();
+  return (code === "9" || code.includes("failed-precondition")) && /index/i.test(String(err && err.message || ""));
+};
 export const HISTORICAL_METRICS = Object.freeze(["loginCount", "accountAgeDays", "following", "likesReceived", "referrals"]);
 
 // Nigeria local calendar date (YYYY-MM-DD) for any timestamp.
@@ -410,16 +414,35 @@ export function createAchievements({
 
   async function leaderboard({ type = "global", limit = 25 } = {}) {
     const size = [10, 25, 50, 100].includes(Number(limit)) ? Number(limit) : 25;
-    const key = `${type}:${size}:${type === "weekly" ? lagosWeekKey(now()) : type === "monthly" ? lagosMonthKey(now()) : ""}`;
+    const ts = now();
+    const periodField = type === "weekly" ? "weekKey" : type === "monthly" ? "monthKey" : "";
+    const periodKey = type === "weekly" ? lagosWeekKey(ts) : type === "monthly" ? lagosMonthKey(ts) : "";
+    const key = `${type}:${size}:${periodKey}`;
     const hit = boardCache.get(key);
     if (hit && now() - hit.at < BOARD_TTL_MS) return hit.rows;
     let q = db.collection(STATE_COLLECTION);
     let field = "totalXP";
-    if (type === "weekly") { q = q.where("weekKey", "==", lagosWeekKey(now())); field = "weekXP"; }
-    else if (type === "monthly") { q = q.where("monthKey", "==", lagosMonthKey(now())); field = "monthXP"; }
+    if (type === "weekly") { q = q.where(periodField, "==", periodKey); field = "weekXP"; }
+    else if (type === "monthly") { q = q.where(periodField, "==", periodKey); field = "monthXP"; }
     else if (type === "count") field = "unlockedCount";
-    const snap = await q.orderBy(field, "desc").limit(size).get();
-    const rows = snap.docs.map((d) => d.data()).filter((s) => Number(s[field]) > 0).map((s, i) => ({
+    let docs;
+    try {
+      docs = (await q.orderBy(field, "desc").limit(size).get()).docs;
+    } catch (err) {
+      if (!periodField || !isMissingCompositeIndex(err)) throw err;
+      // If the composite index is not active, query its single XP field, filter
+      // the active period in memory, and cache the selected board as usual.
+      const fallback = await db.collection(STATE_COLLECTION).where(field, ">", 0).orderBy(field, "desc").get();
+      docs = fallback.docs
+        .filter((doc) => (doc.data() || {})[periodField] === periodKey)
+        .sort((a, b) => {
+          const av = Number((a.data() || {})[field]) || 0;
+          const bv = Number((b.data() || {})[field]) || 0;
+          return bv - av || String((a.data() || {}).uid || a.id).localeCompare(String((b.data() || {}).uid || b.id));
+        })
+        .slice(0, size);
+    }
+    const rows = docs.map((d) => d.data()).filter((s) => Number(s[field]) > 0).map((s, i) => ({
       rank: i + 1, uid: s.uid, level: Number(s.level) || 1, totalXP: Number(s.totalXP) || 0,
       periodXP: type === "weekly" ? s.weekXP : type === "monthly" ? s.monthXP : undefined,
       unlockedCount: Number(s.unlockedCount) || 0, featuredBadgeId: s.featuredBadgeId || "",

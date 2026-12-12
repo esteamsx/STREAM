@@ -22,6 +22,12 @@ test("authenticated public profile avatars open the target player's rating break
   assert.match(profilePage, /EsStatus\.ring\(document\.getElementById\('pfAvatar'\), user\.uid, statsHitArea/);
 });
 
+test("profile achievement badge scrolling is excluded from the global status swipe", () => {
+  const statusUi = read("../public/status-ui.js");
+  assert.match(profilePage, /grid\.setAttribute\("data-no-status-swipe", ""\)/);
+  assert.match(statusUi, /\[data-no-status-swipe\]/);
+});
+
 test("all five game pages attach player cards to account avatars beyond active boards", () => {
   const pages = [
     "../public/chess/chess-page.js",

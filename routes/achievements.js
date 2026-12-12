@@ -3,14 +3,10 @@ import { requireAuth, optionalAuth, getUserProfile } from "../services/auth.js";
 import { SimpleRateLimiter, requireSiteOrigin } from "../middleware/security-middleware.js";
 import { levelProgress, progressValue, CATEGORIES, METRICS, RARITY_ORDER, DEFAULT_XP, COIN_LIMITS } from "../public/achievements-defs.js";
 import { ICON_KEYS } from "../public/achievement-badges.js";
+import { leaderboardProfilePhoto } from "../services/leaderboard-profile-photo.js";
 
 const SAFE_ID = /^[a-z0-9_]{3,48}$/;
 const SAFE_UID = /^[A-Za-z0-9_-]{6,128}$/;
-
-const safePhoto = (photo) => {
-  const p = String(photo || "");
-  return /^https:\/\//i.test(p) || /^\/api\/chess\/avatar\/[A-Za-z0-9_-]+(?:\?v=[a-f0-9]+)?$/i.test(p) ? p.slice(0, 700) : null;
-};
 
 // Public view of a definition: never exposes admin-only fields.
 const publicDef = (d) => ({
@@ -111,7 +107,7 @@ export function createAchievementRouter({ engine, requireAdmin, searchUsers, loa
           rank: row.rank, uid: row.uid, level: row.level, totalXP: row.totalXP, periodXP: row.periodXP, unlockedCount: row.unlockedCount,
           username: String(profile.username || "").slice(0, 40),
           name: `${profile.firstName || ""} ${profile.lastName || ""}`.trim().slice(0, 80),
-          photo: profile.showProfilePhoto === false ? null : safePhoto(profile.photoURL),
+          photo: leaderboardProfilePhoto(row.uid, profile),
           featured: featured ? publicDef(featured) : null,
           isSelf: row.uid === req.uid,
         };

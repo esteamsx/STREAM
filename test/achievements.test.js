@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAchievements, applyEventToProgress, historicalProgressFromProfile, lagosDay, lagosWeekKey, mergeHistoricalProgress, validateDefinition } from "../services/achievements.js";
+import { createAchievements, applyEventToProgress, historicalProgressFromProfile, lagosDay, lagosMonthKey, lagosWeekKey, mergeHistoricalProgress, validateDefinition } from "../services/achievements.js";
 import { createPlayerStats } from "../services/player-stats.js";
 import { xpForLevel, levelForXp, levelProgress, DEFAULT_ACHIEVEMENTS } from "../public/achievements-defs.js";
 import { createFakeFirestore } from "./helpers/fake-firestore.js";
@@ -318,6 +318,46 @@ test("XP leaderboards are separate: global, weekly, monthly and badge count", as
   assert.deepEqual(weekly.map((r) => r.uid), ["B"]);
   assert.equal((await engine.leaderboard({ type: "count", limit: 10 }))[0].uid, "A");
   assert.ok((await engine.leaderboard({ type: "monthly", limit: 10 })).length >= 1);
+});
+
+test("weekly and monthly XP leaderboards fall back when their composite index is unavailable", async () => {
+  const clock = { t: T0 };
+  const { fake, engine } = setup({ clock });
+  const weekKey = lagosWeekKey(clock.t), monthKey = lagosMonthKey(clock.t);
+  const state = (uid, week, weekXP, month, monthXP) => ({
+    uid, weekKey: week, weekXP, monthKey: month, monthXP,
+    totalXP: weekXP + monthXP, level: 1, unlockedCount: 1,
+  });
+  fake.stores.set("achievementStates", new Map([
+    ["week-top", state("week-top", weekKey, 600, monthKey, 100)],
+    ["week-low", state("week-low", weekKey, 150, monthKey, 300)],
+    ["old-week", state("old-week", "2026-11-30", 900, monthKey, 250)],
+    ["old-month", state("old-month", weekKey, 350, "2026-11", 800)],
+  ]));
+
+  const collection = fake.db.collection.bind(fake.db);
+  fake.db.collection = (name) => {
+    const base = collection(name);
+    if (name !== "achievementStates") return base;
+    return {
+      doc: base.doc, get: base.get, orderBy: base.orderBy, limit: base.limit,
+      where(field, op, value) {
+        const query = base.where(field, op, value);
+        if (op !== "==" || (field !== "weekKey" && field !== "monthKey")) return query;
+        return {
+          orderBy(sortField, direction) {
+            query.orderBy(sortField, direction);
+            return { limit() { return { get: async () => { throw Object.assign(new Error("The query requires an index."), { code: "failed-precondition" }); } }; } };
+          },
+        };
+      },
+    };
+  };
+
+  const weekly = await engine.leaderboard({ type: "weekly", limit: 10 });
+  assert.deepEqual(weekly.map((row) => row.uid), ["week-top", "old-month", "week-low"]);
+  const monthly = await engine.leaderboard({ type: "monthly", limit: 10 });
+  assert.deepEqual(monthly.map((row) => row.uid), ["week-low", "old-week", "week-top"]);
 });
 
 test("unlock toasts are queued once for the next notification poll", async () => {
