@@ -14,8 +14,8 @@ test("rating badges use irregular responsive offsets instead of a circular arc",
   assert.match(ring, /const TIGHT_SLOTS = \[/);
   assert.match(ring, /left:var\(--x\);top:var\(--y\);width:var\(--s\)/);
   assert.doesNotMatch(ring, /Math\.sin|Math\.cos|const SLOTS =|const TIGHT_SLOTS = SLOTS/);
-  assert.match(ring, /\{ x: -58, y: 9/);
-  assert.match(ring, /\{ x: 157, y: 22/);
+  assert.match(ring, /\{ x: -115, y: 10/);
+  assert.match(ring, /\{ x: 197, y: 42/);
   assert.match(ring, /esbrFloat/);
 });
 
