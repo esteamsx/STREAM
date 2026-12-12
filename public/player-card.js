@@ -410,7 +410,7 @@ function appendRankSection(body, stats) {
   }
   body.appendChild(rank);
   const unratedNote = Number(stats.played) > 0 ? "Unrated matches count toward your record, not your rating" : "New player, rating starts at 5.0";
-  body.appendChild(el("div", "pc-note", stats.rated ? "Average rating across games" : unratedNote));
+  body.appendChild(el("div", "pc-note", stats.rated ? "Overall average across rated games" : unratedNote));
   requestAnimationFrame(() => { fill.style.width = prog.percent + "%"; });
 }
 

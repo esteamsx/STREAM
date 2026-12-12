@@ -328,6 +328,30 @@ test("overall stats total games and retain separate totals for every game", asyn
   assert.equal(overall.byGame.whot.played, 0);
 });
 
+test("a Whot win raises the per-game rating even when adding Whot lowers the overall average", async () => {
+  const { stats, fake } = make();
+  await fake.db.collection("playerStats").doc("ADMIN").set({
+    games: { chess: { played: 24, wins: 21, losses: 2, draws: 1, rating: 7.42, ratedGames: 24, pairs: {}, recent: [] } },
+  });
+  await fake.db.collection("playerStats").doc("OPP").set({
+    games: { whot: { played: 2, wins: 1, losses: 1, draws: 0, rating: 4.6, ratedGames: 2, pairs: {}, recent: [] } },
+  });
+  const before = await stats.getOverallStats("ADMIN");
+  const result = outcomesFromSeats("whot", {
+    id: "admin-whot-win", seq: 15, result: { winner: 0, reason: "empty" },
+    players: [{ uid: "ADMIN", seat: 0 }, { uid: "OPP", seat: 1 }],
+  });
+
+  assert.equal((await stats.recordResult(result)).rated, true);
+  const winner = await stats.getStats("ADMIN", "whot");
+  const loser = await stats.getStats("OPP", "whot");
+  const after = await stats.getOverallStats("ADMIN");
+  assert.ok(winner.rating > 5);
+  assert.ok(loser.rating < 4.6);
+  assert.ok(after.ratingExact < before.ratingExact);
+  assert.equal(after.byGame.whot.rating, winner.rating);
+});
+
 test("without a database nothing breaks", async () => {
   const stats = createPlayerStats({ db: null, log: quiet });
   assert.equal((await stats.recordResult(duel("g", "A", "B", "win"))).skipped, "no_db");
