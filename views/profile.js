@@ -2773,8 +2773,12 @@ document.getElementById('flistSearch').addEventListener('input', (e) => {
   flistRender(flistData.filter(u => (u.username || '').toLowerCase().includes(q)));
 });
 
+function mpvBadgeRing(uid){
+  import('/profile-badge-ring.js').then((m) => { const av = document.getElementById('mpvAvatar'); if (uid) m.attachBadgeRing(av, { uid }); else m.clearBadgeRing(av); }).catch(() => {});
+}
 async function openMiniPreview(username){
   const overlay = document.getElementById('mpvOverlay');
+  mpvBadgeRing(null);
   document.getElementById('mpvName').innerHTML = 'Loading…';
   document.getElementById('mpvUsername').textContent = '';
   document.getElementById('mpvAvatar').style.backgroundImage = '';
@@ -2799,6 +2803,7 @@ async function openMiniPreview(username){
     document.getElementById('mpvFollowing').textContent = formatCount(u.following ?? 0);
     document.getElementById('mpvLikes').textContent = formatCount(u.likes ?? 0);
     document.getElementById('mpvViewBtn').onclick = () => { window.location.href = '/u/' + encodeURIComponent(u.username); };
+    if (u.isViewerLoggedIn && u.uid) mpvBadgeRing(u.uid);
   } catch (err) {
     document.getElementById('mpvName').textContent = 'Could not load this profile.';
   }
@@ -2896,6 +2901,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     document.getElementById('pfWrap').style.display = 'block';
     setAvatar(user);
     setProfileAvatarCrown(user.uid, !!user.isSelf);
+    if (user.isViewerLoggedIn && user.uid) import('/profile-badge-ring.js').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), { uid: user.uid })).catch(() => {});
     const statsHitArea = user.isViewerLoggedIn && user.uid ? document.createElement('button') : null;
     if (statsHitArea) {
       statsHitArea.type = 'button';
