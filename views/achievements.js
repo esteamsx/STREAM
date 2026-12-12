@@ -69,13 +69,16 @@ button{cursor:pointer}
 .ac-tabs{display:flex;gap:6px;margin:18px 0 12px;padding:4px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid var(--border)}
 .ac-tab{flex:1;padding:10px;border:0;border-radius:12px;background:transparent;font-weight:700;font-size:.85rem;color:var(--muted);transition:all .25s var(--ease)}
 .ac-tab[aria-selected="true"]{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#04141a;box-shadow:0 6px 18px rgba(0,224,255,.25)}
-.ac-tools{display:grid;gap:10px;margin-bottom:14px}
+.ac-tools{display:grid;grid-template-columns:minmax(180px,1.5fr) repeat(3,minmax(120px,1fr));align-items:end;gap:10px;margin-bottom:14px}
 .ac-search{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--border-strong);background:rgba(255,255,255,.05);font-size:.9rem;outline:none}
 .ac-search:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,224,255,.15)}
-.ac-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
-.ac-chips::-webkit-scrollbar{display:none}
-.ac-chip{flex:0 0 auto;padding:7px 13px;border-radius:99px;border:1px solid var(--border-strong);background:rgba(255,255,255,.04);font-size:.76rem;font-weight:600;color:var(--muted);transition:all .2s var(--ease)}
-.ac-chip[aria-pressed="true"]{background:rgba(0,224,255,.14);border-color:var(--accent);color:var(--accent)}
+.ac-filter{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:.64rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.ac-filter select{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--border-strong);border-radius:12px;background:linear-gradient(155deg,rgba(255,255,255,.11),rgba(255,255,255,.025)),rgba(255,255,255,.035);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--text);font:600 .78rem var(--font-body);outline:none}
+.ac-filter .custom-select-btn{padding:10px 12px;border-radius:12px;background:linear-gradient(155deg,rgba(255,255,255,.11),rgba(255,255,255,.025)),rgba(255,255,255,.035);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:.78rem;font-weight:600}
+.ac-filter select:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,224,255,.14)}
+.ac-filter option{background:#171922;color:#f4f6fb}
+.ac-seg .ac-chip{flex:0 0 auto;padding:7px 13px;border-radius:99px;border:1px solid var(--border-strong);background:rgba(255,255,255,.04);font-size:.76rem;font-weight:600;color:var(--muted);transition:all .2s var(--ease)}
+.ac-seg .ac-chip[aria-pressed="true"]{background:rgba(0,224,255,.14);border-color:var(--accent);color:var(--accent)}
 .ac-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 .ac-card{position:relative;display:flex;gap:13px;padding:14px;text-align:left;width:100%;border-radius:20px;border:1px solid var(--border);background:linear-gradient(155deg,rgba(255,255,255,.08),rgba(255,255,255,.02)),var(--card);transition:transform .3s var(--ease),border-color .3s;animation:acIn .5s var(--ease) both}
 .ac-card:hover{transform:translateY(-2px);border-color:var(--border-strong)}
@@ -122,6 +125,7 @@ button{cursor:pointer}
 @keyframes acIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes acPop{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:none}}
 @keyframes acSk{to{background-position:-300% 0}}
+@media (max-width:680px){.ac-tools{grid-template-columns:repeat(2,minmax(0,1fr))}.ac-search{grid-column:1/-1}}
 @media (max-width:520px){.ac-stats{grid-template-columns:repeat(2,1fr)}.ac-grid{grid-template-columns:1fr}.ac-ring{flex-basis:72px;width:72px;height:72px}}
 :root[data-theme="light"] .ac-ring::before{background:#fff}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -158,9 +162,9 @@ button{cursor:pointer}
   <section id="paneAch">
     <div class="ac-tools">
       <input class="ac-search" id="acSearch" type="search" placeholder="Search achievements" aria-label="Search achievements" autocomplete="off" maxlength="40">
-      <div class="ac-chips" id="acStatus" aria-label="Status filter"></div>
-      <div class="ac-chips" id="acCats" aria-label="Category filter"></div>
-      <div class="ac-chips" id="acRar" aria-label="Rarity filter"></div>
+      <label class="ac-filter">Status<select id="acStatus" aria-label="Filter achievements by status"></select></label>
+      <label class="ac-filter">Category<select id="acCats" aria-label="Filter achievements by category"></select></label>
+      <label class="ac-filter">Rarity<select id="acRar" aria-label="Filter achievements by rarity"></select></label>
     </div>
     <div class="ac-grid" id="acGrid"></div>
   </section>
@@ -204,22 +208,22 @@ function renderSummary(d) {
   $("acWeek").textContent = (d.weekXP || 0).toLocaleString();
 }
 
-function chips(el, items, key) {
+function options(el, items, key) {
   el.textContent = "";
   items.forEach(function (it) {
-    var b = h("button", "ac-chip", it[1]); b.type = "button";
-    b.setAttribute("aria-pressed", String(state[key] === it[0]));
-    b.addEventListener("click", function () { state[key] = it[0]; renderFilters(); renderGrid(); });
-    el.appendChild(b);
+    var o = document.createElement("option"); o.value = it[0]; o.textContent = it[1];
+    el.appendChild(o);
   });
+  el.value = state[key];
+  el.onchange = function () { state[key] = el.value; renderGrid(); };
 }
 function renderFilters() {
   var d = state.data; if (!d) return;
-  chips($("acStatus"), [["all", "All"], ["unlocked", "Unlocked"], ["locked", "Locked"]], "status");
+  options($("acStatus"), [["all", "All achievements"], ["unlocked", "Unlocked"], ["locked", "Locked"]], "status");
   var cats = [["all", "All categories"]]; Object.keys(d.categories).forEach(function (k) { cats.push([k, d.categories[k]]); });
-  chips($("acCats"), cats, "cat");
+  options($("acCats"), cats, "cat");
   var rars = [["all", "All rarities"]]; RARITY_ORDER.forEach(function (k) { rars.push([k, RARITY_LABELS[k]]); });
-  chips($("acRar"), rars, "rar");
+  options($("acRar"), rars, "rar");
 }
 
 function renderGrid() {
