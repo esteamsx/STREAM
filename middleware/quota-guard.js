@@ -10,7 +10,6 @@ const ALLOWED_PATHS = new Set(["/health", "/api/logout"]);
 
 const PACIFIC_TZ = "America/Los_Angeles";
 const NIGERIA_TZ = "Africa/Lagos";
-const NIGERIA_RESET_UTC_HOUR = 7;
 const ERROR_WINDOW_MS = 2 * 60 * 1000;
 const ERROR_THRESHOLD = 2;
 const CONFIRM_COOLDOWN_MS = 60 * 1000;
@@ -39,15 +38,6 @@ function isQuotaExceededError(err) {
   return kind === "daily" || kind === "ambiguous";
 }
 
-function nextEightAmWAT(fromMs) {
-  const from = new Date(fromMs);
-  const target = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate(), NIGERIA_RESET_UTC_HOUR, 0, 0, 0));
-  if (from.getTime() >= target.getTime()) {
-    target.setUTCDate(target.getUTCDate() + 1);
-  }
-  return target.getTime();
-}
-
 function tzOffsetMs(instantMs, timeZone) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
@@ -69,8 +59,11 @@ function nextPacificMidnight(fromMs) {
 
 function nextResets(fromMs) {
   const pacific = nextPacificMidnight(fromMs);
-  const nigeria = nextEightAmWAT(fromMs);
-  return { pacific, nigeria, next: Math.min(pacific, nigeria) };
+  // Firebase's daily quota resets at midnight America/Los_Angeles. Nigeria
+  // observes no DST, so the same instant is 8:00 WAT during Pacific daylight
+  // time and 9:00 WAT during Pacific standard time. Keep one instant here;
+  // Nigeria is only a display timezone, never a second reset trigger.
+  return { pacific, nigeria: pacific, next: pacific };
 }
 
 function formatPacific(ms) {
@@ -322,7 +315,6 @@ function createQuotaGuard(options = {}) {
     const due = [];
     const plan = scheduled || nextResets(t);
     if (plan.pacific <= t + RESET_SLACK_MS) due.push(["pacific-midnight", plan.pacific]);
-    if (plan.nigeria <= t + RESET_SLACK_MS) due.push(["nigeria-8am", plan.nigeria]);
     const fresh = due.filter(([name, instant]) => !executed.has(name + "@" + instant));
     for (const [name, instant] of fresh) executed.add(name + "@" + instant);
     while (executed.size > 12) executed.delete(executed.values().next().value);
@@ -521,6 +513,5 @@ export {
   createQuotaGuard,
   classifyQuotaError,
   nextPacificMidnight,
-  nextEightAmWAT,
   nextResets,
 };

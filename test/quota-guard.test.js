@@ -9,20 +9,13 @@ process.chdir(workDir);
 
 const mod = await import("../middleware/quota-guard.js");
 const {
-  createQuotaGuard, classifyQuotaError, nextPacificMidnight, nextEightAmWAT, nextResets,
+  createQuotaGuard, classifyQuotaError, nextPacificMidnight, nextResets,
   quotaMaintenanceGate, markQuotaExceeded, getQuotaMaintenanceUntil,
 } = mod;
 
 const iso = (ms) => new Date(ms).toISOString();
 const utc = (...a) => Date.UTC(...a);
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-
-function legacyNextEightAmWAT(fromMs) {
-  const from = new Date(fromMs);
-  const target = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate(), 7, 0, 0, 0));
-  if (from.getTime() >= target.getTime()) target.setUTCDate(target.getUTCDate() + 1);
-  return target.getTime();
-}
 
 function quotaErr(message = "8 RESOURCE_EXHAUSTED: Quota exceeded.") {
   return Object.assign(new Error(message), { code: 8 });
@@ -101,24 +94,13 @@ test("Pacific reset is always in the future and under 25 hours away", () => {
   }
 });
 
-test("original 8 AM Nigeria reset is unchanged", () => {
-  for (let d = 0; d < 800; d++) {
-    const from = utc(2026, 0, 1) + d * 5 * 3600000 + 777;
-    assert.equal(nextEightAmWAT(from), legacyNextEightAmWAT(from));
-  }
-  assert.equal(iso(nextEightAmWAT(utc(2026, 10, 27, 6, 0, 0))), "2026-11-27T07:00:00.000Z");
-  assert.equal(iso(nextEightAmWAT(utc(2026, 10, 27, 7, 0, 0))), "2026-11-28T07:00:00.000Z");
-});
-
-test("both resets coexist: winter they differ by an hour, summer they coincide", () => {
+test("Nigeria display time follows the single Pacific reset: 9 AM winter, 8 AM summer", () => {
   const winter = nextResets(utc(2026, 10, 27, 6, 0, 0));
-  assert.equal(iso(winter.nigeria), "2026-11-27T07:00:00.000Z");
+  assert.equal(iso(winter.nigeria), "2026-11-27T08:00:00.000Z");
   assert.equal(iso(winter.pacific), "2026-11-27T08:00:00.000Z");
-  const winterLate = nextResets(utc(2026, 10, 27, 7, 30, 0));
-  assert.equal(iso(winterLate.pacific), "2026-11-27T08:00:00.000Z");
-  assert.equal(iso(winterLate.nigeria), "2026-11-28T07:00:00.000Z");
   const summer = nextResets(utc(2026, 6, 15, 6, 0, 0));
   assert.equal(summer.pacific, summer.nigeria);
+  assert.equal(iso(summer.next), "2026-07-15T07:00:00.000Z");
 });
 
 test("quota errors are told apart from other Firebase errors", () => {
@@ -193,7 +175,7 @@ test("a corrupted state file can no longer block maintenance from being set agai
   assert.equal(h.guard.getState().reason, "quota");
 });
 
-test("PST day: Nigeria 8 AM fallback verifies and retains, Pacific midnight then clears", async () => {
+test("PST day: the single Pacific midnight reset verifies and clears", async () => {
   const quotaBack = utc(2026, 10, 27, 8, 0, 0);
   const h = harness({
     start: utc(2026, 10, 27, 6, 0, 0),
@@ -201,16 +183,7 @@ test("PST day: Nigeria 8 AM fallback verifies and retains, Pacific midnight then
   });
   h.guard.start({});
   h.guard.markQuotaExceeded();
-  assert.equal(iso(h.guard.getState().until), "2026-11-27T07:00:00.000Z");
-
-  await h.advanceTo(utc(2026, 10, 27, 7, 0, 30));
-  assert.ok(h.has("reset executed mechanisms=nigeria-8am"));
-  assert.ok(!h.has("mechanisms=pacific-midnight"));
-  const retained = h.guard.getState();
-  assert.ok(retained, "maintenance must be retained while quota is still exhausted");
-  assert.equal(iso(retained.until), "2026-11-27T08:00:00.000Z");
-  assert.ok(h.has("maintenance=retained"));
-  assert.ok(h.has("quota still exhausted"));
+  assert.equal(iso(h.guard.getState().until), "2026-11-27T08:00:00.000Z");
 
   await h.advanceTo(utc(2026, 10, 27, 8, 0, 30));
   assert.ok(h.has("reset executed mechanisms=pacific-midnight"));
@@ -218,7 +191,7 @@ test("PST day: Nigeria 8 AM fallback verifies and retains, Pacific midnight then
   assert.equal(h.guard.getState(), null);
 });
 
-test("PDT day: both resets coincide and run exactly one verification", async () => {
+test("PDT day: the Pacific reset runs exactly one verification", async () => {
   const resetAt = utc(2026, 6, 15, 7, 0, 0);
   const h = harness({
     start: utc(2026, 6, 15, 6, 30, 0),
@@ -233,7 +206,7 @@ test("PDT day: both resets coincide and run exactly one verification", async () 
   assert.equal(atReset.length, 1);
   assert.ok(before >= 1);
   assert.equal(h.logs.filter(([, m]) => m.includes("reset executed")).length, 1);
-  assert.ok(h.has("mechanisms=pacific-midnight+nigeria-8am"));
+  assert.ok(h.has("mechanisms=pacific-midnight"));
   assert.equal(h.guard.getState(), null);
 });
 
@@ -267,7 +240,7 @@ test("the same reset can never execute twice", async () => {
 });
 
 test("a timer that fires slightly early does not run the reset twice", async () => {
-  const instant = utc(2026, 10, 27, 7, 0, 0);
+  const instant = utc(2026, 10, 27, 8, 0, 0);
   const h = harness({ start: instant - 600, probe: async () => {} });
   h.guard.start({});
   h.guard.markQuotaExceeded();
