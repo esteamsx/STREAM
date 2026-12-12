@@ -1,48 +1,43 @@
 import { badgeSvg, ensureRatingBadgeStyle } from "/rating-badges.js";
 import { TIER_IDS } from "/rating-tiers.js";
 
-// Telegram-style decorative ring of floating rating badges around an avatar.
-//
-// Nothing here creates artwork or computes a rating. The badge drawn is the
-// existing tier crest from rating-badges.js, and the tier comes from the
-// existing /api/profile/game-stats endpoints (the same data the rating overlay
-// shows), so the ring can never disagree with the player's real rating.
-//
-// The ring is absolutely positioned, ignores pointer events and is sized in
-// percentages of the avatar, so it never shifts layout, never blocks taps and
-// scales with whatever avatar size the page already uses.
-
+// Floating rating badges use the existing tier artwork and game-stats data.
+// Positions are intentionally irregular rather than arranged on a circle.
 const STYLE_ID = "esBadgeRingStyle";
 const RING_CLASS = "esbr";
 const CACHE_MS = 20 * 1000;
 const POLL_MS = 45 * 1000;
-
-// Players below this tier get no ring, in case a quieter look is wanted for
-// them. An empty list means every rated player gets the ring.
 const HIDE_TIERS = [];
 
-// Positions follow the loose, uneven scatter around the Telegram profile photo.
-// angle: degrees clockwise from straight up, r: distance from the avatar centre
-// and s: badge width, both as a fraction of the avatar width. The arc stays on
-// the top and sides so it never crowds the name below or the corner controls
-// (edit pencil, activity crown) at the bottom right of the avatar.
-const SLOTS = [
-  { a: -100, r: 0.7, s: 0.205, o: 0.82 },
-  { a: -72, r: 0.74, s: 0.245, o: 1 },
-  { a: -44, r: 0.68, s: 0.195, o: 0.9 },
-  { a: -16, r: 0.73, s: 0.235, o: 1 },
-  { a: 16, r: 0.72, s: 0.205, o: 0.95 },
-  { a: 44, r: 0.69, s: 0.245, o: 1 },
-  { a: 72, r: 0.74, s: 0.195, o: 0.86 },
-  { a: 100, r: 0.7, s: 0.225, o: 1 },
+// Coordinates and sizes are percentages of the avatar box, so the scatter scales
+// naturally on small and large avatars. The badges sit mostly beyond the photo
+// edge, leaving the face unobstructed and keeping the account-header scatter tight.
+const SCATTER_SLOTS = [
+  { x: 9, y: 5, s: 0.18, o: 0.9, r: -16 },
+  { x: 37, y: -8, s: 0.21, o: 1, r: 9 },
+  { x: 72, y: -4, s: 0.16, o: 0.88, r: -7 },
+  { x: 101, y: 20, s: 0.2, o: 0.96, r: 15 },
+  { x: 109, y: 57, s: 0.17, o: 0.9, r: -12 },
+  { x: 95, y: 77, s: 0.16, o: 0.92, r: 11 },
+  { x: 18, y: 94, s: 0.15, o: 0.85, r: -18 },
+  { x: -8, y: 58, s: 0.19, o: 0.94, r: 8 },
 ];
-// Used where the avatar sits in a tight row (account header): the ring hugs the
-// avatar so it stays inside the gap before the name.
-const TIGHT_SLOTS = SLOTS.map((slot) => ({ a: slot.a, r: 0.64, s: Math.min(slot.s, 0.25) - 0.035, o: slot.o }));
+const TIGHT_SLOTS = [
+  { x: 8, y: 7, s: 0.14, o: 0.9, r: -14 },
+  { x: 35, y: -5, s: 0.17, o: 1, r: 8 },
+  { x: 69, y: -6, s: 0.13, o: 0.86, r: -8 },
+  { x: 99, y: 16, s: 0.16, o: 0.98, r: 14 },
+  { x: 108, y: 51, s: 0.14, o: 0.9, r: -12 },
+  { x: 93, y: 77, s: 0.13, o: 0.88, r: 10 },
+  { x: 17, y: 91, s: 0.12, o: 0.82, r: -17 },
+  { x: -6, y: 57, s: 0.15, o: 0.92, r: 9 },
+];
 
 const CSS = `
-.esbr{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0;overflow:visible}
-.esbr-b{position:absolute;left:var(--x);top:var(--y);width:var(--s);transform:translate(-50%,-50%);opacity:var(--o)}
+.esbr{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:visible}
+.esbr-b{appearance:none;position:absolute;left:var(--x);top:var(--y);width:var(--s);padding:0;border:0;background:transparent;transform:translate(-50%,-50%) rotate(var(--r));opacity:var(--o);pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.esbr-b:focus-visible{outline:2px solid var(--accent,#00E0FF);outline-offset:2px;border-radius:50%}
+.esbr-b:active .esbr-in{transform:scale(.9)}
 .esbr-in{position:relative;display:block;line-height:0;animation:esbrPop .6s cubic-bezier(.2,.9,.3,1.25) both,esbrFloat var(--fd) ease-in-out infinite}
 .esbr-in::before{content:"";position:absolute;inset:-8%;border-radius:50%;background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.24),rgba(255,255,255,.06) 55%,rgba(255,255,255,0) 74%);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
 :root[data-theme="light"] .esbr-in::before{background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.75),rgba(255,255,255,.3) 58%,rgba(255,255,255,0) 76%);border-color:rgba(255,255,255,.7)}
@@ -63,27 +58,43 @@ function ensureStyle() {
 
 const round = (n) => Math.round(n * 100) / 100;
 
-function buildRing(tierId, tight) {
+function buildRing(tierId, state) {
   const ring = document.createElement("span");
   ring.className = RING_CLASS;
-  ring.setAttribute("aria-hidden", "true");
   ring.dataset.tier = tierId;
-  const slots = tight ? TIGHT_SLOTS : SLOTS;
-  let html = "";
+  ring.setAttribute("role", "group");
+  ring.setAttribute("aria-label", (state.playerName ? state.playerName + "'s" : "Player") + " rating badges");
+  const slots = state.tight ? TIGHT_SLOTS : SCATTER_SLOTS;
+
   slots.forEach((slot, i) => {
-    const rad = (slot.a * Math.PI) / 180;
-    const x = round(50 + slot.r * 100 * Math.sin(rad));
-    const y = round(50 - slot.r * 100 * Math.cos(rad));
-    const style =
-      "--x:" + x + "%;--y:" + y + "%;--s:" + round(slot.s * 100) + "%;--o:" + slot.o +
-      ";--fd:" + round(3.2 + (i % 4) * 0.55) + "s";
-    html +=
-      '<span class="esbr-b rt-' + tierId + '" style="' + style + '">' +
-      '<span class="esbr-in' + (tierId === "diamond" ? " esbr-diamond" : "") + '" style="animation-delay:' + round(0.05 * i) + "s," + round(0.65 + 0.05 * i + (i % 3) * 0.4) + 's">' +
-      badgeSvg(tierId, { size: 48 }) +
-      "</span></span>";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "esbr-b rt-" + tierId;
+    button.setAttribute("aria-label", "View " + (state.playerName || "player") + "'s game ratings");
+    button.title = "View " + (state.playerName || "player") + "'s game ratings";
+    button.style.cssText =
+      "--x:" + slot.x + "%;--y:" + slot.y + "%;--s:" + round(slot.s * 100) + "%;--o:" + slot.o +
+      ";--r:" + slot.r + "deg;--fd:" + round(3.2 + (i % 4) * 0.55) + "s";
+
+    const inner = document.createElement("span");
+    inner.className = "esbr-in" + (tierId === "diamond" ? " esbr-diamond" : "");
+    inner.style.animationDelay = round(0.05 * i) + "s," + round(0.65 + 0.05 * i + (i % 3) * 0.4) + "s";
+    inner.innerHTML = badgeSvg(tierId, { size: 48 });
+    button.appendChild(inner);
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof state.onBadgeTap === "function") {
+        state.onBadgeTap(event, { uid: state.uid, tier: tierId });
+      } else {
+        state.host.dispatchEvent(new CustomEvent("es-rating-badge-tap", {
+          bubbles: true,
+          detail: { uid: state.uid, tier: tierId },
+        }));
+      }
+    });
+    ring.appendChild(button);
   });
-  ring.innerHTML = html;
   return ring;
 }
 
@@ -133,7 +144,8 @@ function showTier(host, state, tier) {
     ensureRatingBadgeStyle();
     ensureStyle();
     if (getComputedStyle(host).position === "static") host.style.position = "relative";
-    host.appendChild(buildRing(tier, state.tight));
+    state.host = host;
+    host.appendChild(buildRing(tier, state));
   }
   state.mutating = false;
 }
@@ -163,13 +175,22 @@ export function clearBadgeRing(host) {
   removeRing(host);
 }
 
-// host: the avatar element. opts.uid: whose rating to show (omit for the
-// signed-in user). opts.tight: smaller, closer ring for avatars that sit in a
-// row beside text.
+// host: avatar element; uid is optional for the signed-in user. onBadgeTap
+// opens the same ratings card used by the avatar tap handler on that surface.
 export function attachBadgeRing(host, opts = {}) {
   if (!host || typeof document === "undefined") return;
   clearBadgeRing(host);
-  const state = { uid: opts.uid ? String(opts.uid) : "", tight: !!opts.tight, tier: null, token: 1, observer: null, mutating: false };
+  const state = {
+    uid: opts.uid ? String(opts.uid) : "",
+    tight: !!opts.tight,
+    playerName: opts.playerName ? String(opts.playerName) : "",
+    onBadgeTap: typeof opts.onBadgeTap === "function" ? opts.onBadgeTap : null,
+    tier: null,
+    token: 1,
+    observer: null,
+    mutating: false,
+    host,
+  };
   attached.set(host, state);
   watchHost(host, state);
   const token = state.token;

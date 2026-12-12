@@ -334,10 +334,11 @@ input{font-family:inherit}
 
 .acc-hero{display:flex;align-items:center;gap:16px;margin-bottom:28px}
 .acc-avatar{
-  width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  position:relative;width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));
   display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;
   font-size:1.4rem;color:#04141a;flex-shrink:0;background-size:cover;background-position:center;
 }
+.acc-avatar-stats-hitarea{position:absolute;inset:0;z-index:1;border:0;border-radius:50%;padding:0;background:transparent;cursor:pointer}
 .acc-hero-name{font-family:var(--font-display);font-weight:700;font-size:1.1rem}
 .verified-badge{display:inline-flex;vertical-align:middle;margin-left:4px;position:relative;top:-1px}
 .acc-hero-email{font-size:.8rem;color:var(--muted);margin-top:2px}
@@ -2689,6 +2690,22 @@ function updateHeroIdentity(){
   document.getElementById('heroEmail').textContent = profile.username ? ('@' + profile.username) : profile.email;
 }
 
+async function openAccountRatingsCard(){
+  if (!profile) return;
+  try {
+    const { openPlayerCard } = await import('/player-card.js');
+    openPlayerCard({
+      uid: profile.uid,
+      name: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.username,
+      username: profile.username,
+      photo: profile.photoURL || profile.photo || null,
+      verified: !!(profile.isAdmin || profile.verified),
+    }, { url: '/api/profile/game-stats', editUrl: '/account' });
+  } catch (err) {
+    showToast('Could not open your game stats. Please try again.');
+  }
+}
+
 function updateSaveButtonState(){
   const anyConfirmed = editableFieldNames.some(f => fieldState[f]?.confirmed);
   document.getElementById('saveProfileBtn').disabled = !anyConfirmed;
@@ -2958,8 +2975,23 @@ async function loadProfile(){
     avatar.style.backgroundImage = 'url(https://www.gravatar.com/avatar/' + hash + '?s=200&d=identicon)';
     avatar.textContent = '';
   }
-  
-  import('/profile-badge-ring.js').then((m) => m.attachBadgeRing(avatar, { tight: true })).catch(() => {});
+
+  const statsHitArea = document.createElement('button');
+  statsHitArea.type = 'button';
+  statsHitArea.className = 'acc-avatar-stats-hitarea';
+  statsHitArea.setAttribute('aria-label', 'View your overall game stats');
+  statsHitArea.title = 'Tap to view your overall game stats';
+  statsHitArea.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openAccountRatingsCard();
+  });
+  avatar.appendChild(statsHitArea);
+  import('/profile-badge-ring.js').then((m) => m.attachBadgeRing(avatar, {
+    tight: true,
+    playerName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.username,
+    onBadgeTap: () => openAccountRatingsCard(),
+  })).catch(() => {});
   document.getElementById('heroName').innerHTML = 'Hi, ' + esc(profile.firstName) + ((profile.isAdmin || profile.verified) ? VERIFIED_BADGE : '');
   updateVerificationUI();
   initSupportFab();

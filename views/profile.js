@@ -349,9 +349,10 @@ body:has(.page-overlay.show){overflow:hidden}
 }
 .mpv-avatar{
   width:76px;height:76px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));
-  display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;
+  position:relative;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;
   font-size:1.7rem;color:#04141a;margin:0 auto 12px;background-size:cover;background-position:center;
 }
+.mpv-avatar-stats-hitarea{position:absolute;inset:0;z-index:1;border:0;border-radius:50%;padding:0;background:transparent;cursor:pointer}
 .mpv-name{font-family:var(--font-display);font-weight:700;font-size:1.05rem}
 .mpv-username{font-size:.82rem;color:var(--muted);margin-top:2px;margin-bottom:16px}
 .mpv-stats{display:flex;justify-content:center;gap:22px;margin-bottom:20px}
@@ -2774,23 +2775,38 @@ document.getElementById('flistSearch').addEventListener('input', (e) => {
   flistRender(flistData.filter(u => (u.username || '').toLowerCase().includes(q)));
 });
 
-function mpvBadgeRing(uid){
-  import('/profile-badge-ring.js').then((m) => { const av = document.getElementById('mpvAvatar'); if (uid) m.attachBadgeRing(av, { uid }); else m.clearBadgeRing(av); }).catch(() => {});
+function mpvBadgeRing(user){
+  import('/profile-badge-ring.js').then((m) => {
+    const av = document.getElementById('mpvAvatar');
+    if (user && user.uid) {
+      m.attachBadgeRing(av, {
+        uid: user.uid,
+        playerName: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username,
+        onBadgeTap: () => openPlayerRatingsCard(user),
+      });
+    } else {
+      m.clearBadgeRing(av);
+    }
+  }).catch(() => {});
 }
 async function openMiniPreview(username){
   const overlay = document.getElementById('mpvOverlay');
   mpvBadgeRing(null);
+  const previewAvatar = document.getElementById('mpvAvatar');
+  const oldStatsHitArea = previewAvatar.querySelector('.mpv-avatar-stats-hitarea');
+  if (oldStatsHitArea) oldStatsHitArea.remove();
+  previewAvatar.style.cursor = '';
   document.getElementById('mpvName').innerHTML = 'Loading…';
   document.getElementById('mpvUsername').textContent = '';
-  document.getElementById('mpvAvatar').style.backgroundImage = '';
-  document.getElementById('mpvAvatar').textContent = '-';
+  previewAvatar.style.backgroundImage = '';
+  previewAvatar.textContent = '-';
   document.getElementById('mpvFollowers').textContent = '0';
   document.getElementById('mpvFollowing').textContent = '0';
   document.getElementById('mpvLikes').textContent = '0';
   overlay.classList.add('show');
   try {
     const u = await getJSON('/api/users/' + encodeURIComponent(username) + '/public');
-    const avatar = document.getElementById('mpvAvatar');
+    const avatar = previewAvatar;
     if (u.uid) avatar.setAttribute('data-st-uid', u.uid);
     if (u.photoURL) {
       avatar.style.backgroundImage = 'url(' + u.photoURL + ')';
@@ -2804,7 +2820,21 @@ async function openMiniPreview(username){
     document.getElementById('mpvFollowing').textContent = formatCount(u.following ?? 0);
     document.getElementById('mpvLikes').textContent = formatCount(u.likes ?? 0);
     document.getElementById('mpvViewBtn').onclick = () => { window.location.href = '/u/' + encodeURIComponent(u.username); };
-    if (u.isViewerLoggedIn && u.uid) mpvBadgeRing(u.uid);
+    if (u.isViewerLoggedIn && u.uid) {
+      const statsHitArea = document.createElement('button');
+      statsHitArea.type = 'button';
+      statsHitArea.className = 'mpv-avatar-stats-hitarea';
+      statsHitArea.setAttribute('aria-label', 'View ' + (u.username || 'player') + ' game rating breakdown');
+      statsHitArea.title = 'Tap to view this player’s game rating breakdown';
+      statsHitArea.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openPlayerRatingsCard(u);
+      });
+      avatar.appendChild(statsHitArea);
+      avatar.style.cursor = 'pointer';
+      mpvBadgeRing(u);
+    }
   } catch (err) {
     document.getElementById('mpvName').textContent = 'Could not load this profile.';
   }
@@ -2818,6 +2848,26 @@ document.getElementById('mpvOverlay').addEventListener('click', (e) => {
 
 const PHOTO_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 let ownProfile = null;
+
+async function openPlayerRatingsCard(user, { selfEndpoint = false } = {}){
+  if (!user || !user.uid) return;
+  const isSelf = !!(user.isSelf || (ownProfile && ownProfile.uid && ownProfile.uid === user.uid));
+  try {
+    const { openPlayerCard } = await import('/player-card.js');
+    openPlayerCard({
+      uid: user.uid,
+      name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username,
+      username: user.username,
+      photo: user.showProfilePhoto === false ? null : (user.photoURL || user.photo || null),
+      verified: !!(user.isAdmin || user.verified),
+    }, {
+      url: selfEndpoint ? '/api/profile/game-stats' : '/api/profile/game-stats/' + encodeURIComponent(user.uid),
+      editUrl: isSelf ? '/account' : undefined,
+    });
+  } catch (err) {
+    showToast(isSelf ? 'Could not open your game stats. Please try again.' : 'Could not open this player’s game stats. Please try again.');
+  }
+}
 
 function resizeImageFile(file, maxDim){
   return new Promise((resolve, reject) => {
@@ -2902,7 +2952,11 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     document.getElementById('pfWrap').style.display = 'block';
     setAvatar(user);
     setProfileAvatarCrown(user.uid, !!user.isSelf);
-    if (user.isViewerLoggedIn && user.uid) import('/profile-badge-ring.js').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), { uid: user.uid })).catch(() => {});
+    if (user.isViewerLoggedIn && user.uid) import('/profile-badge-ring.js').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
+      uid: user.uid,
+      playerName: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username,
+      onBadgeTap: () => openPlayerRatingsCard(user),
+    })).catch(() => {});
     const statsHitArea = user.isViewerLoggedIn && user.uid ? document.createElement('button') : null;
     if (statsHitArea) {
       statsHitArea.type = 'button';
@@ -2910,21 +2964,10 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
       statsHitArea.setAttribute('aria-label', 'View ' + (user.username || 'player') + ' game rating breakdown');
       statsHitArea.title = 'Tap to view this player’s game rating breakdown';
       document.getElementById('pfAvatarWrap').appendChild(statsHitArea);
-      statsHitArea.addEventListener('click', async (e) => {
+      statsHitArea.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        try {
-          const { openPlayerCard } = await import('/player-card.js');
-          openPlayerCard({
-            uid: user.uid,
-            name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username,
-            username: user.username,
-            photo: user.showProfilePhoto === false ? null : (user.photoURL || null),
-            verified: !!(user.isAdmin || user.verified),
-          }, { url: '/api/profile/game-stats/' + encodeURIComponent(user.uid), editUrl: user.isSelf ? '/account' : undefined });
-        } catch (err) {
-          showToast('Could not open this player’s game stats. Please try again.');
-        }
+        openPlayerRatingsCard(user);
       });
     }
     if (window.EsStatus) {
@@ -3056,6 +3099,10 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   setAvatar(profile);
   setProfileAvatarCrown(profile.uid, true);
   renderAchievementsSection(profile.uid, true);
+  import('/profile-badge-ring.js').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
+    playerName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.username,
+    onBadgeTap: () => openPlayerRatingsCard(profile, { selfEndpoint: true }),
+  })).catch(() => {});
   const statsAvatar = document.getElementById('pfAvatar');
   const statsHitArea = document.createElement('button');
   statsHitArea.type = 'button';
@@ -3063,21 +3110,10 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   statsHitArea.setAttribute('aria-label', 'View your overall game stats');
   statsHitArea.title = 'Tap to view your overall game stats';
   document.getElementById('pfAvatarWrap').insertBefore(statsHitArea, editBadge);
-  openOwnGameStats = async (e) => {
+  openOwnGameStats = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    try {
-      const { openPlayerCard } = await import('/player-card.js');
-      openPlayerCard({
-        uid: profile.uid,
-        name: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.username,
-        username: profile.username,
-        photo: profile.photoURL || profile.photo || null,
-        verified: !!(profile.isAdmin || profile.verified),
-      }, { url: '/api/profile/game-stats', editUrl: '/account' });
-    } catch (err) {
-      showToast('Could not open your game stats. Please try again.');
-    }
+    openPlayerRatingsCard(profile, { selfEndpoint: true });
   };
   statsHitArea.addEventListener('click', openOwnGameStats);
   if (window.EsStatus) {
