@@ -92,6 +92,7 @@ const VERIFIED_BADGE = '<svg class="gh-verified" viewBox="0 0 24 24" aria-label=
 function playerAvatar(player) {
   const avatar = document.createElement("span");
   avatar.className = "gh-player-avatar";
+  avatar.dataset.esUid = (player && player.uid) || '';
   const label = nameOf(player).trim().charAt(0).toUpperCase() || "?";
   if (isGuest(player)) {
     avatar.classList.add("is-guest");

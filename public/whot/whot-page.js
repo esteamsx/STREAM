@@ -186,6 +186,7 @@ function pcAvatar(p, status) {
 function avatar(p, status) {
   const letter = ((p && (p.name || p.username)) || "?").trim().charAt(0).toUpperCase() || "?";
   const box = h("div", { class: "cx-av" });
+  box.dataset.esUid = (p && p.uid) || '';
   if (p && p.bot) box.appendChild(h("img", { alt: "Computer", class: "bot", src: BOT_IMG }));
   else if (p && p.photo) {
     const img = h("img", { alt: "", referrerpolicy: "no-referrer" });

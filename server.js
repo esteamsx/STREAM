@@ -28,6 +28,7 @@ import { renderLiveTv } from "./views/live-tv.js";
 import { renderProfile } from "./views/profile.js";
 import { renderAchievements } from "./views/achievements.js";
 import { createAchievements, historicalProgressFromProfile } from "./services/achievements.js";
+import { createProfileBadgeRouter, injectProfileBadges } from "./routes/profile-badges.js";
 import { createAchievementRouter } from "./routes/achievements.js";
 import { renderReset } from "./views/reset.js";
 import { renderDmca } from "./views/dmca.js";
@@ -483,6 +484,7 @@ app.use(compression());
 
 app.use(cspNonce);
 app.use(injectPromoSlot);
+app.use(injectProfileBadges);
 app.use(enhanceIosPhysicsPage);
 app.use(helmetMiddleware);
 app.use((req, res, next) => {
@@ -907,6 +909,7 @@ const ratingMilestones = createRatingMilestones({
 });
 const playerStats = createPlayerStats({ db, onMilestones: (payload) => ratingMilestones.handle(payload), onSettled: (payload) => achievements.onGameSettled(payload) });
 app.use(createAchievementRouter({ engine: achievements, requireAdmin: (req, res, next) => requireAdmin(req, res, next), searchUsers: (q, excludeUid, limit) => searchUsersByUsername(q, excludeUid, limit), loadSharp: async () => (await import("sharp")).default }));
+app.use(createProfileBadgeRouter({ requireAuth, achievements, playerStats }));
 const gameReplayHistory = createGameReplayHistory({ db, resolveAttribution: (name) => playerStats.resolveGuestAttribution(name) });
 mpRuntime.persistence = mpPersistence;
 mpRuntime.playerStats = playerStats;

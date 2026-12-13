@@ -12,7 +12,7 @@ const liveTvPage = read("../views/live-tv.js");
 test("one level badge and one rating badge sit on opposite corners", () => {
   assert.match(ring, /\.esbr-level\{left:4%;top:88%/);
   assert.match(ring, /\.esbr-rank\{left:96%;top:14%/);
-  assert.match(ring, /\/api\/achievements\/user\//);
+  assert.match(ring, /\/api\/profile-badges/);
 });
 
 test("floating badges are accessible buttons and call the supplied ratings action", () => {

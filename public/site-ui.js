@@ -535,6 +535,7 @@ function fsRenderUser(u){
 
   var avatar = document.createElement('div');
   avatar.className = 'fs-avatar';
+  avatar.dataset.esUid = (u && u.uid) || '';
   if (u.photoURL) {
     avatar.style.backgroundImage = 'url(' + u.photoURL + ')';
   } else {
@@ -1370,6 +1371,7 @@ function esApplyMe() {
     card.setAttribute("href", me.username ? "/u/" + encodeURIComponent(me.username) : "/profile");
     card.textContent = "";
     const av = esEl("span", { class: "es-menu-avatar" });
+    av.dataset.esUid = "me";
     if (me.photoURL) av.style.backgroundImage = 'url("' + me.photoURL + '")';
     else av.textContent = (((me.firstName || "")[0] || (me.username || "?")[0] || "?")).toUpperCase();
     card.appendChild(av);

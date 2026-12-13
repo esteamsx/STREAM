@@ -51,6 +51,7 @@ function percentage(value) {
 function makeAvatar(row) {
   const initial = (row.name || row.username || "?").trim().charAt(0).toUpperCase() || "?";
   const avatar = element("div", { class: "cx-av cx-leader-av" });
+  avatar.dataset.esUid = (row && row.uid) || '';
   if (row.photo) {
     const image = element("img", { alt: "", referrerpolicy: "no-referrer", src: row.photo });
     image.addEventListener("error", () => { image.remove(); avatar.textContent = initial; });

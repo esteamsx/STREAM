@@ -379,6 +379,7 @@
 
   function avatar(u, small) {
     var a = h("div", { class: "st-av" + (small ? " sm" : "") });
+    a.dataset.esUid = (u && u.uid) || '';
     paint(a, u);
     return a;
   }

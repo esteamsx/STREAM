@@ -770,7 +770,7 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
 <div class="ad-wrap">
 
   <div class="ad-hero" id="adminOverview">
-    <div class="ad-avatar" id="adAvatar">A</div>
+    <div class="ad-avatar" id="adAvatar" data-es-uid="me">A</div>
     <div>
       <div class="ad-hero-name" id="adName"><span class="sk-line" style="display:inline-block;width:130px;height:15px;vertical-align:-2px"></span></div>
       <div class="ad-hero-sub">Admin / Control Panel account</div>
@@ -2772,6 +2772,7 @@ function renderUserRow(u){
 
   const avatar = document.createElement('div');
   avatar.className = 'ad-row-avatar';
+  avatar.dataset.esUid = u.uid || '';
   if (u.photoURL) { avatar.style.backgroundImage = 'url(' + u.photoURL + ')'; }
   else { avatar.textContent = initialsOf(u); }
 
@@ -2845,6 +2846,7 @@ function renderBannedRow(u){
 
   const avatar = document.createElement('div');
   avatar.className = 'ad-row-avatar';
+  avatar.dataset.esUid = u.uid || '';
   if (u.photoURL) { avatar.style.backgroundImage = 'url(' + u.photoURL + ')'; }
   else { avatar.textContent = initialsOf(u); }
 
@@ -2883,6 +2885,7 @@ function renderVerifyRow(u){
 
   const avatar = document.createElement('div');
   avatar.className = 'ad-row-avatar';
+  avatar.dataset.esUid = u.uid || '';
   if (u.photoURL) { avatar.style.backgroundImage = 'url(' + u.photoURL + ')'; }
   else { avatar.textContent = initialsOf(u); }
 
@@ -3258,6 +3261,7 @@ function renderBotUserRow(u){
 
   const avatar = document.createElement('div');
   avatar.className = 'ad-row-avatar';
+  avatar.dataset.esUid = u.uid || '';
   if (u.photoURL) { avatar.style.backgroundImage = 'url(' + u.photoURL + ')'; }
   else { avatar.textContent = initialsOf(u); }
 

@@ -5077,6 +5077,7 @@ function renderSupportThreadRow(t){
   const initials = ((t.firstName || '')[0] || (t.username || '?')[0] || '?').toUpperCase();
   const avatar = document.createElement('div');
   avatar.className = 'sc-thread-avatar';
+  avatar.dataset.esUid = (t && t.uid) || '';
   if (t.photoURL) { avatar.style.backgroundImage = 'url(' + t.photoURL + ')'; }
   else { avatar.textContent = initials; }
   const info = document.createElement('div');

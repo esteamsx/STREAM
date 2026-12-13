@@ -33,6 +33,7 @@ export const whoOf = (replay, seat) => { const p = playerOfSeat(replay, seat); r
 
 function avatar(p) {
   const a = h("span", { class: "gr-av" + (isGuest(p) ? " guest" : "") });
+  a.dataset.esUid = (p && p.uid) || '';
   if (isGuest(p)) a.innerHTML = GUEST_ICON;
   else if (p.photo) {
     const img = h("img", { alt: "", referrerpolicy: "no-referrer", src: p.photo });

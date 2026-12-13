@@ -330,6 +330,7 @@ async function runTagSearch(q){
       row.style.cursor = 'pointer';
       const avatar = document.createElement('div');
       avatar.className = 'flist-avatar';
+      avatar.dataset.esUid = (u && u.uid) || '';
       if (u.uid) avatar.setAttribute('data-st-uid', u.uid);
       if (u.photoURL) {
         avatar.style.backgroundImage = 'url(' + u.photoURL + ')';
@@ -725,6 +726,7 @@ function renderCommentRow(c, postId){
 
   const avatar = document.createElement('div');
   avatar.className = 'comment-avatar';
+  avatar.dataset.esUid = (c.author && c.author.uid) || '';
   if (c.author && c.author.uid) avatar.setAttribute('data-st-uid', c.author.uid);
   if (c.author && c.author.photoURL) {
     avatar.style.backgroundImage = 'url(' + c.author.photoURL + ')';
@@ -1107,6 +1109,7 @@ function createHomePostCard(post){
 
   const avatar = document.createElement('div');
   avatar.className = 'feed-post-avatar';
+  avatar.dataset.esUid = (author && author.uid) || '';
   if (author.uid) avatar.setAttribute('data-st-uid', author.uid);
   if (author.photoURL) {
     avatar.style.backgroundImage = 'url(' + author.photoURL + ')';

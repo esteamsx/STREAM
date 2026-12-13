@@ -102,6 +102,7 @@
   }
 
   function paintAvatar(node, user) {
+  node.dataset.esUid = (user && user.uid) || '';
     node.textContent = "";
     node.style.backgroundImage = "";
     if (user && user.photoURL) node.style.backgroundImage = 'url("' + user.photoURL + '")';

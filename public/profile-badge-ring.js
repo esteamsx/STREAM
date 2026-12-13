@@ -3,19 +3,19 @@ import { TIER_IDS, tierById } from "/rating-tiers.js";
 
 const STYLE_ID = "esBadgeRingStyle";
 const RING_CLASS = "esbr";
-const CACHE_MS = 20 * 1000;
-const LEVEL_CACHE_MS = 5 * 60 * 1000;
-const POLL_MS = 45 * 1000;
+const BADGE_CACHE_MS = 2 * 60 * 1000;
+const POLL_MS = 2 * 60 * 1000;
 
 const CSS = `
 .esbr{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:visible}
 .esbr-b{appearance:none;position:absolute;padding:0;border:0;background:none;line-height:0;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.esbr-level{left:4%;top:88%;width:max(22px,42%)}
-.esbr-rank{left:96%;top:14%;width:max(22px,44%)}
+.esbr-level{left:4%;top:88%;width:max(14px,42%)}
+.esbr-rank{left:96%;top:14%;width:max(14px,44%)}
 .esbr-b svg{display:block;width:100%;height:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55)) drop-shadow(0 0 6px var(--rt-glow,rgba(0,0,0,.2)))}
 .esbr-b:focus-visible{outline:2px solid var(--accent,#00E0FF);border-radius:8px}
 .esbr-b:active{transform:translate(-50%,-50%) scale(.92)}
 .esbr .rb-sparkle{animation:rbTwinkle 2.6s ease-in-out infinite}
+.esbr-passive .esbr-b{pointer-events:none}
 @media (prefers-reduced-motion:reduce){.esbr .rb-sparkle{animation:none}}
 `;
 
@@ -51,7 +51,7 @@ export function levelBadgeSvg(level) {
 
 function buildRing(state) {
   const ring = document.createElement("span");
-  ring.className = RING_CLASS;
+  ring.className = RING_CLASS + (state.passive ? " esbr-passive" : "");
   ring.setAttribute("role", "group");
   const who = state.playerName || "player";
   ring.setAttribute("aria-label", who + "'s badges");
@@ -76,51 +76,38 @@ function buildRing(state) {
   return ring;
 }
 
-// ---- tier lookup (existing endpoints, short cache, one request per uid) ----
+const badgeCache = new Map();
+let queue = new Map();
 
-const tierCache = new Map();
-const inflight = new Map();
-
-function tierUrl(uid) {
-  return uid ? "/api/profile/game-stats/" + encodeURIComponent(uid) : "/api/profile/game-stats";
-}
-
-function loadTier(uid, { force = false } = {}) {
-  const key = uid || "self";
-  const hit = tierCache.get(key);
-  if (!force && hit && Date.now() - hit.at < CACHE_MS) return Promise.resolve(hit.tier);
-  if (inflight.has(key)) return inflight.get(key);
-  const p = fetch(tierUrl(uid), { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } })
-    .then((res) => (res.ok ? res.json() : null))
-    .then((data) => {
-      const stats = data && data.stats;
-      const tier = stats && stats.rated && TIER_IDS.includes(stats.tier) ? stats.tier : null;
-      tierCache.set(key, { at: Date.now(), tier });
-      return tier;
-    })
-    .catch(() => null)
-    .finally(() => inflight.delete(key));
-  inflight.set(key, p);
-  return p;
-}
-
-const levelCache = new Map();
-
-function loadLevel(uid) {
-  const key = uid || "self";
-  const hit = levelCache.get(key);
-  if (hit && Date.now() - hit.at < LEVEL_CACHE_MS) return hit.value;
-  const value = fetch(uid ? "/api/achievements/user/" + encodeURIComponent(uid) : "/api/achievements", { credentials: "same-origin", headers: { Accept: "application/json" } })
-    .then((res) => (res.ok ? res.json() : null))
-    .then((data) => {
-      const level = Number(data && data.level && typeof data.level === "object" ? data.level.level : data && data.level);
-      if (level >= 1) return Math.floor(level);
-      levelCache.delete(key);
-      return null;
-    })
-    .catch(() => { levelCache.delete(key); return null; });
-  levelCache.set(key, { at: Date.now(), value });
+function loadBadges(uid, force) {
+  const key = uid || "me";
+  const hit = badgeCache.get(key);
+  if (hit && !force && Date.now() - hit.at < BADGE_CACHE_MS) return hit.value;
+  if (!queue.size) setTimeout(flush, 60);
+  if (!queue.has(key)) {
+    let resolve;
+    const value = new Promise((done) => { resolve = done; });
+    queue.set(key, { value, resolve });
+  }
+  const { value } = queue.get(key);
+  badgeCache.set(key, { at: Date.now(), value });
   return value;
+}
+
+function flush() {
+  const entries = [...queue];
+  queue = new Map();
+  for (let i = 0; i < entries.length; i += 50) {
+    const part = entries.slice(i, i + 50);
+    fetch("/api/profile-badges?ids=" + part.map(([id]) => encodeURIComponent(id)).join(","), { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null)
+      .then((data) => part.forEach(([id, job]) => {
+        const found = data && data.badges && data.badges[id];
+        if (!found) badgeCache.delete(id);
+        job.resolve(found || {});
+      }));
+  }
 }
 
 // ---- attaching to avatars ----
@@ -139,6 +126,10 @@ function render(host, state) {
     ensureRatingBadgeStyle();
     ensureStyle();
     if (getComputedStyle(host).position === "static") host.style.position = "relative";
+    if (getComputedStyle(host).overflow !== "visible") {
+      host.style.overflow = "visible";
+      host.querySelectorAll(":scope > img").forEach((img) => { img.style.borderRadius = "inherit"; });
+    }
     host.appendChild(buildRing(state));
   }
   if (state.observer) state.observer.takeRecords();
@@ -147,7 +138,9 @@ function render(host, state) {
 
 function update(host, state, force) {
   const token = state.token;
-  Promise.all([loadTier(state.uid, { force }), loadLevel(state.uid)]).then(([tier, level]) => {
+  loadBadges(state.uid, force).then((found) => {
+    const tier = TIER_IDS.includes(found.tier) ? found.tier : null;
+    const level = found.level >= 1 ? Math.floor(found.level) : null;
     if (attached.get(host) !== state || state.token !== token) return;
     if (state.tier === tier && state.level === level && host.querySelector(":scope > ." + RING_CLASS)) return;
     state.tier = tier;
@@ -185,6 +178,7 @@ export function attachBadgeRing(host, opts = {}) {
   const state = {
     uid: opts.uid ? String(opts.uid) : "",
     playerName: opts.playerName ? String(opts.playerName) : "",
+    passive: !!opts.passive,
     onBadgeTap: typeof opts.onBadgeTap === "function" ? opts.onBadgeTap : null,
     tier: null,
     level: null,
@@ -216,11 +210,34 @@ function startPolling() {
     if (document.visibilityState === "visible") refreshAll(false);
   }, POLL_MS);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") refreshAll(true);
+    if (document.visibilityState === "visible") refreshAll(false);
   });
-  window.addEventListener("pageshow", () => refreshAll(true));
+  window.addEventListener("pageshow", () => refreshAll(false));
 }
 
 if (typeof window !== "undefined") {
   window.EsBadgeRing = { attachBadgeRing, clearBadgeRing };
+}
+
+const seen = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
+  if (!isIntersecting) return;
+  seen.unobserve(target);
+  const uid = target.dataset.esUid;
+  if (uid && !uid.startsWith("guest_") && !attached.has(target)) attachBadgeRing(target, { uid: uid === "me" ? "" : uid, passive: true });
+}));
+
+function scan(root) {
+  if (root.matches && root.matches("[data-es-uid]")) seen.observe(root);
+  if (root.querySelectorAll) root.querySelectorAll("[data-es-uid]").forEach((node) => seen.observe(node));
+}
+
+if (typeof document !== "undefined") {
+  new MutationObserver((records) => records.forEach((record) => {
+    if (record.type === "attributes") {
+      clearBadgeRing(record.target);
+      seen.unobserve(record.target);
+      scan(record.target);
+    } else record.addedNodes.forEach(scan);
+  })).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-es-uid"] });
+  scan(document.documentElement);
 }
