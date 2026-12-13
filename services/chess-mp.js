@@ -5,9 +5,12 @@ import { Chess } from "../public/chess/chess-engine.js";
 export const TIME_OPTIONS = [3, 5, 10, 15, 30];     // kept only so older callers keep working
 export const MOVE_MS = 30 * 1000;
 export const GAME_MAX_MS = 30 * 60 * 1000;
-export const STANDARD_CLOCK_MS = 10 * 60 * 1000;
+// Every mode gives each player their own clock (minutes, no increment). It only runs on that player's turn.
+export const CLOCK_MODES = { bullet: 1, blitz: 5, rapid: 10, standard: 30 };
+export const DEFAULT_MODE = "bullet";
+export const STANDARD_CLOCK_MS = CLOCK_MODES.standard * 60 * 1000;
 export const STANDARD_TOTAL_MS = STANDARD_CLOCK_MS * 2;
-export const GAME_MODES = ["quick", "standard"];
+export const GAME_MODES = Object.keys(CLOCK_MODES);
 export function materialAdvantagePoints(fen, color) {
   const values = { p: 1, n: 3, b: 3, r: 5, q: 9 };
   const placement = String(fen || "").trim().split(/\s+/)[0] || "";
@@ -95,10 +98,18 @@ const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 const err = (code) => new HubError(code, MESSAGES[code]);
 
-const isStandard = (game) => !!game && game.gameMode === "standard";
-const modeOf = (game) => (isStandard(game) ? "standard" : "quick");
+// "Standard" in the code below means "runs on per-player clocks", which is now every mode. Games that were already
+// running as the old per-move "quick" mode have no mode in CLOCK_MODES and keep their original behaviour until they end.
+const isStandard = (game) => !!game && Object.hasOwn(CLOCK_MODES, game.gameMode);
+const modeOf = (game) => (isStandard(game) ? game.gameMode : "quick");
+// What a rematch of a finished game uses: the same time, and old per-move games become Bullet.
+const rematchModeOf = (game) => {
+  if (!isStandard(game)) return DEFAULT_MODE;
+  return GAME_MODES.find((m) => CLOCK_MODES[m] === game.minutes) || game.gameMode;
+};
 function parseMode(raw) {
-  if (raw === undefined || raw === null || raw === "") return "quick";
+  if (raw === undefined || raw === null || raw === "") return DEFAULT_MODE;
+  if (raw === "quick") return DEFAULT_MODE;   // old invitations and links created before the four modes
   if (GAME_MODES.includes(raw)) return raw;
   throw err("bad_mode");
 }
@@ -362,7 +373,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
     if (incoming >= MAX_INCOMING) throw err("too_many_in");
     if ((cooldowns.get(`${fromUid}>${toUid}`) || 0) > now()) throw err("cooldown");
 
-    const ch = { id: randomHex(8), from: fromUid, to: toUid, color, minutes: Number(minutes), mode, friendly: friendly === true, createdAt: now(), expiresAt: now() + CHALLENGE_TTL_MS };
+    const ch = { id: randomHex(8), from: fromUid, to: toUid, color, minutes: CLOCK_MODES[mode], mode, friendly: friendly === true, createdAt: now(), expiresAt: now() + CHALLENGE_TTL_MS };
     challenges.set(ch.id, ch);
     from.lastChallengeAt = now();
     const to = users.get(toUid);
@@ -412,9 +423,10 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
 
   function createGame(fromUid, toUid, fromIsWhite, minutes, gameMode, friendly = false) {
     if (games.size >= MAX_GAMES) throw err("server_full");
-    const std = gameMode === "standard";
-    const gameMinutes = std ? (Number(minutes) > 0 ? Number(minutes) : 10) : 30;
-    const gameClock = std ? gameMinutes * 60 * 1000 : MOVE_MS;
+    const std = true;   // new games always use per-player clocks
+    gameMode = Object.hasOwn(CLOCK_MODES, gameMode) ? gameMode : DEFAULT_MODE;
+    const gameMinutes = CLOCK_MODES[gameMode];
+    const gameClock = gameMinutes * 60 * 1000;
     const players = fromIsWhite ? { w: fromUid, b: toUid } : { w: toUid, b: fromUid };
     const game = {
       id: randomHex(16),
@@ -422,7 +434,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       keys: { w: randomHex(16), b: randomHex(16) },
       profiles: { [fromUid]: users.get(fromUid).profile, [toUid]: users.get(toUid).profile },
       chess: new Chess(),
-      gameMode: std ? "standard" : "quick",
+      gameMode,
       friendly: friendly === true,
       minutes: gameMinutes,
       clocks: { w: gameClock, b: gameClock },
@@ -685,7 +697,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
       return { ok: true };
     }
     rematches.delete(game.id);
-    const newGame = createGame(game.players.b, game.players.w, true, game.minutes, modeOf(game), game.friendly);
+    const newGame = createGame(game.players.b, game.players.w, true, game.minutes, rematchModeOf(game), game.friendly);
     startGameFor(newGame);
     rematchUpdate(game, "accepted", { offerer: offer.offerer, newGameId: newGame.id });
     return { gameId: newGame.id };
@@ -866,7 +878,7 @@ export function createChessHub({ now = () => Date.now(), randomHex = (n) => cryp
         const base = graceful ? Number(d.savedAt) : rec.savedAt || t;
         delete game.savedAt;
         if (game.status === "active") {
-          const std = game.gameMode === "standard";
+          const std = isStandard(game);
           const turn = chess.turnColor();
           const deadline = std
             ? game.turnStartedAt + game.clocks[turn]

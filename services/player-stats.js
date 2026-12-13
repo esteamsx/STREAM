@@ -1,4 +1,4 @@
-import { RATING_START, rateMatch, displayRating, roundRating } from "./player-rating.js";
+import { RATING_START, rateMatch, displayRating, roundRating, glickoRate, deriveRd } from "./player-rating.js";
 import { leaderboardWritesForChessResult } from "./chess-leaderboard.js";
 import { milestonesReached, tierForRating, DIAMOND_TIER_ID } from "../public/rating-tiers.js";
 
@@ -20,7 +20,7 @@ const ABORT_REASONS = {
 
 export const isGuestUid = (uid) => String(uid || "").startsWith("guest_");
 
-const emptyGame = () => ({ played: 0, wins: 0, losses: 0, draws: 0, rating: RATING_START, ratingChangePercent: null, ratedGames: 0, guestRating: RATING_START, drawStreak: 0, guestRatingState: "", pairs: {}, recent: [] });
+const emptyGame = () => ({ played: 0, wins: 0, losses: 0, draws: 0, rating: RATING_START, ratingChangePercent: null, ratedGames: 0, guestRating: RATING_START, drawStreak: 0, guestRatingState: "", pairs: {}, recent: [], rd: deriveRd(0), guestRd: deriveRd(0), lastRatedAt: 0 });
 
 function cleanGame(g) {
   const e = emptyGame();
@@ -30,6 +30,10 @@ function cleanGame(g) {
   e.ratingChangePercent = g.ratingChangePercent == null || !Number.isFinite(Number(g.ratingChangePercent)) ? null : Number(g.ratingChangePercent);
   e.guestRating = Number.isFinite(Number(g.guestRating)) ? roundRating(Number(g.guestRating)) : RATING_START;
   e.drawStreak = Math.max(0, Math.floor(Number(g.drawStreak) || 0));
+  // Glicko rating deviation. Records saved before it existed get one worked out from how many rated games they have.
+  e.rd = Number.isFinite(Number(g.rd)) && Number(g.rd) > 0 ? Number(g.rd) : deriveRd(e.ratedGames);
+  e.guestRd = Number.isFinite(Number(g.guestRd)) && Number(g.guestRd) > 0 ? Number(g.guestRd) : deriveRd(e.ratedGames);
+  e.lastRatedAt = Math.max(0, Math.floor(Number(g.lastRatedAt) || 0));
   e.guestRatingState = g.guestRatingState === "unrated_identity" ? g.guestRatingState : "";
   e.pairs = g.pairs && typeof g.pairs === "object" ? g.pairs : {};
   e.recent = Array.isArray(g.recent) ? g.recent.slice(-RECENT_KEEP) : [];
@@ -55,8 +59,7 @@ export function outcomesFromChess(game) {
     gameId: game.id,
     reason: game.result ? game.result.reason : null,
     length: game.moves ? game.moves.length : 0,
-    gameMode: game.gameMode === "quick" ? "quick" : "standard",
-    ratingMultiplier: game.gameMode === "quick" ? 1.1 : 1,
+    gameMode: String(game.gameMode || "quick"),
     friendly: game.friendly === true,
     players: ["w", "b"].map((color) => {
       const uid = game.players[color];
@@ -250,9 +253,12 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         }
       }
       if (!counted) return { skipped: "pair_limit" };
-      const rating = rated ? rateMatch(entries.map((e) => ({ uid: e.uid, rating: isGuestUid(e.uid) ? e.g.guestRating : e.g.rating, ratedGames: e.g.ratedGames, outcome: e.outcome })), {
+      const ratingInputs = entries.map((e) => ({ uid: e.uid, rating: isGuestUid(e.uid) ? e.g.guestRating : e.g.rating, rd: isGuestUid(e.uid) ? e.g.guestRd : e.g.rd, lastRatedAt: e.g.lastRatedAt, ratedGames: e.g.ratedGames, outcome: e.outcome }));
+      // Chess uses Glicko (rating deviation, no per-mode or fixed amounts). The other games keep their existing calculation.
+      const glicko = rated && kind === "chess" && ratingInputs.length === 2;
+      const rating = !rated ? null : glicko ? glickoRate(ratingInputs[0], ratingInputs[1], t) : rateMatch(ratingInputs, {
         deltaMultiplier: Number.isFinite(Number(result.ratingMultiplier)) ? Number(result.ratingMultiplier) : 1,
-      }) : null;
+      });
       const recordedRatings = {};
       for (const e of entries) {
         e.g.played += 1;
@@ -260,6 +266,8 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
         else if (e.outcome === "loss") e.g.losses += 1;
         else e.g.draws += 1;
         if (rating) {
+          const change = rating.get(e.uid);
+          if (glicko) { if (isGuestUid(e.uid)) e.g.guestRd = change.rd; else e.g.rd = change.rd; e.g.lastRatedAt = t; }
           if (isGuestUid(e.uid)) {
             e.g.guestRating = rating.get(e.uid).after;
             e.g.ratedGames += 1;
@@ -349,7 +357,6 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     const winner = game.result.winner;
     const outcome = winner == null ? "draw" : winner === guestColor ? "win" : "loss";
     const opponentOutcome = winner == null ? "draw" : winner === opponentColor ? "win" : "loss";
-    const multiplier = game.gameMode === "quick" ? 1.1 : 1;
     const t = now();
     const correctionId = `guest-name-attribution:${targetUid}:chess:${game.id}:v1`;
     return db.runTransaction(async (tx) => {
@@ -362,11 +369,14 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       if (correctionSnap.exists || current.recent.includes(String(game.id))) return { skipped: "duplicate", gameId: String(game.id) };
       const opponentDoc = opponentSnap.exists ? opponentSnap.data() || {} : {};
       const opponentGame = cleanGame(opponentDoc.games && opponentDoc.games.chess);
-      const ratings = rateMatch([
-        { uid: String(targetUid), rating: current.rating, ratedGames: current.ratedGames, outcome },
-        { uid: String(opponentUid), rating: roundRating(Number(opponentRating)), ratedGames: opponentGame.ratedGames, outcome: opponentOutcome },
-      ], { deltaMultiplier: multiplier });
+      const ratings = glickoRate(
+        { uid: String(targetUid), rating: current.rating, rd: current.rd, lastRatedAt: current.lastRatedAt, outcome },
+        { uid: String(opponentUid), rating: roundRating(Number(opponentRating)), rd: opponentGame.rd, lastRatedAt: opponentGame.lastRatedAt, outcome: opponentOutcome },
+        t,
+      );
       const next = { ...current };
+      next.rd = ratings.get(String(targetUid)).rd;
+      next.lastRatedAt = t;
       next.played += 1;
       if (outcome === "win") next.wins += 1;
       else if (outcome === "loss") next.losses += 1;

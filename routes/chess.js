@@ -43,6 +43,8 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
   const guests = new Map();   // guestUid -> { secret, name, token, createdAt }
   const links = new Map();    // token -> guest game link
   const LINK_LIFETIME_MS = 24 * 60 * 60 * 1000;      // a link nobody plays on stops working after a day
+  // Links made before the four time controls say "quick" (or nothing) and now start as Bullet.
+  const normalMode = (m) => (["bullet", "blitz", "rapid", "standard"].includes(m) ? m : "bullet");
   const LINK_AFTER_END_MS = 5 * 60 * 1000;           // after the game it stays for 5 more minutes, then expires
   const MAX_OPEN_LINKS = 3;
   const GUEST_COOKIE = "cx_guest";
@@ -56,7 +58,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     if (l.status === "ended") return l.endedAt && Date.now() - l.endedAt <= LINK_AFTER_END_MS && l.result ? "finished" : "expired";
     return l.status;
   };
-  const linkView = (l) => ({ token: l.token, status: linkStatus(l), color: l.color, mode: l.mode || "quick", friendly: l.friendly === true, expiresAt: l.expiresAt, createdAt: l.createdAt, requireGoogle: l.requireGoogle === true });
+  const linkView = (l) => ({ token: l.token, status: linkStatus(l), color: l.color, mode: normalMode(l.mode), friendly: l.friendly === true, expiresAt: l.expiresAt, createdAt: l.createdAt, requireGoogle: l.requireGoogle === true });
   const linkByGame = (gameId) => { for (const l of links.values()) if (l.gameId === gameId) return l; return null; };
   hub.setOnGameOver((game) => {
     const l = linkByGame(game.id);
@@ -640,10 +642,10 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
   router.post("/api/chess/guest/links", requireAuth, requireSiteOrigin, challengeLimiter, (req, res) => {
     const b = req.body || {};
     const color = ["white", "black", "random"].includes(b.color) ? b.color : "random";
-    const mode = b.mode === undefined || b.mode === null || b.mode === "" ? "quick" : b.mode;
+    const mode = b.mode === undefined || b.mode === null || b.mode === "" || b.mode === "quick" ? "bullet" : b.mode;
     const friendly = b.friendly === true;
     const requireGoogle = b.requireGoogle === true;
-    if (mode !== "quick" && mode !== "standard") return res.status(400).json({ error: "Pick a valid game mode.", code: "bad_mode" });
+    if (!["bullet", "blitz", "rapid", "standard"].includes(mode)) return res.status(400).json({ error: "Pick a valid game mode.", code: "bad_mode" });
     let open = 0;
     for (const l of links.values()) if (l.hostUid === req.uid && ["open", "playing"].includes(linkStatus(l))) open++;
     if (open >= MAX_OPEN_LINKS) return res.status(400).json({ error: "You already have " + MAX_OPEN_LINKS + " active multiplayer links. End one first." });
@@ -694,7 +696,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     const status = linkStatus(l);
     const me = readGuest(req);
     const you = !!((me && l.guestUid === me.uid) || (req.uid && l.guestUid === req.uid));
-    const out = { status, expiresAt: l.expiresAt, you, mode: l.mode || "quick", friendly: l.friendly === true, requireGoogle: l.requireGoogle === true };
+    const out = { status, expiresAt: l.expiresAt, you, mode: normalMode(l.mode), friendly: l.friendly === true, requireGoogle: l.requireGoogle === true };
     if (status === "finished") out.result = l.result;
     if (status === "open" || (status === "playing" && you)) {
       try {

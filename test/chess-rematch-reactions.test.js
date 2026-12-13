@@ -17,7 +17,7 @@ function setup() {
     all: (uid, event) => inbox.get(uid).filter((x) => x.event === event).map((x) => x.data),
   };
 }
-function completed(ctx, options = { mode: "standard", minutes: 5, friendly: true }) {
+function completed(ctx, options = { mode: "blitz", friendly: true }) {
   const id = ctx.hub.startDirect("guest_a", "guest_b", { color: "white", mode: options.mode, minutes: options.minutes, friendly: options.friendly });
   const a = ctx.last("guest_a", "game_start"), b = ctx.last("guest_b", "game_start");
   ctx.hub.resign("guest_a", id, a.key);
@@ -26,7 +26,7 @@ function completed(ctx, options = { mode: "standard", minutes: 5, friendly: true
 
 test("reactions whitelist, authenticate, cooldown per user/game, deliver only to opponent without changing game", () => {
   const ctx = setup();
-  const id = ctx.hub.startDirect("guest_a", "guest_b", { color: "white", mode: "standard", minutes: 5 });
+  const id = ctx.hub.startDirect("guest_a", "guest_b", { color: "white", mode: "blitz" });
   const a = ctx.last("guest_a", "game_start"), before = ctx.hub.syncState("guest_a", id, a.key);
   assert.throws(() => ctx.hub.react("guest_a", id, "bad", "Wow!"), /session is not valid/i);
   assert.throws(() => ctx.hub.react("guest_a", id, a.key, "hello"));
@@ -81,7 +81,7 @@ test("accept creates distinct reversed-color game with original settings and fre
   assert.equal(b2.color, "w");
   assert.notEqual(a2.key, g.a.key);
   assert.notEqual(b2.key, g.b.key);
-  assert.equal(a2.gameMode, "standard");
+  assert.equal(a2.gameMode, "blitz");
   assert.equal(a2.minutes, 5);
   assert.equal(a2.friendly, true);
   assert.equal(ctx.last("guest_a", "rematch_update").status, "accepted");

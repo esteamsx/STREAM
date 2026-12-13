@@ -1,4 +1,4 @@
-import { RATING_START, rateMatch, roundRating } from "./player-rating.js";
+import { RATING_START, rateMatch, roundRating, glickoRate, GLICKO_RD_MAX } from "./player-rating.js";
 import { classifyEnding, isGuestUid } from "./player-stats.js";
 
 // Keep these aligned with player-stats.js. Replay uses the same 24-hour pair
@@ -46,6 +46,7 @@ const emptyState = () => ({
   played: 0, wins: 0, losses: 0, draws: 0,
   rating: RATING_START, ratedGames: 0,
   guestRating: RATING_START, ratingChangePercent: null,
+  rd: GLICKO_RD_MAX, guestRd: GLICKO_RD_MAX, lastRatedAt: 0,
   pairs: Object.create(null), recent: [],
 });
 
@@ -79,8 +80,7 @@ export function replayRatingChanges(matches) {
     if (entries.some((entry) => entry.state.recent.includes(match.gameId))) { summary.skippedDuplicate += 1; continue; }
 
     let counted = true;
-    let rated = entries.every((entry) => !isGuestUid(entry.uid)) ||
-      (match.kind === "chess" && entries.some((entry) => !isGuestUid(entry.uid)));
+    let rated = entries.some((entry) => !isGuestUid(entry.uid));
     const activePairStamps = new Map();
     for (const a of entries) {
       for (const b of entries) {
@@ -93,14 +93,19 @@ export function replayRatingChanges(matches) {
     }
     if (!counted) { summary.skippedPairLimit += 1; continue; }
 
-    const ratingChanges = rated ? rateMatch(entries.map((entry) => ({
+    const ratingInputs = entries.map((entry) => ({
       uid: entry.uid,
       rating: isGuestUid(entry.uid) ? entry.state.guestRating : entry.state.rating,
+      rd: isGuestUid(entry.uid) ? entry.state.guestRd : entry.state.rd,
+      lastRatedAt: entry.state.lastRatedAt,
       ratedGames: entry.state.ratedGames,
       outcome: entry.outcome,
-    })), {
+    }));
+    // Same split as live recording: Chess uses Glicko, the other games keep their original calculation.
+    const glicko = rated && match.kind === "chess" && ratingInputs.length === 2;
+    const ratingChanges = !rated ? null : glicko ? glickoRate(ratingInputs[0], ratingInputs[1], match.recordedAt) : rateMatch(ratingInputs, {
       deltaMultiplier: Number.isFinite(Number(match.ratingMultiplier)) ? Number(match.ratingMultiplier) : 1,
-    }) : null;
+    });
 
     for (const entry of entries) {
       const state = entry.state;
@@ -111,6 +116,10 @@ export function replayRatingChanges(matches) {
 
       if (ratingChanges) {
         const after = ratingChanges.get(entry.uid).after;
+        if (glicko) {
+          if (isGuestUid(entry.uid)) state.guestRd = ratingChanges.get(entry.uid).rd; else state.rd = ratingChanges.get(entry.uid).rd;
+          state.lastRatedAt = match.recordedAt;
+        }
         if (isGuestUid(entry.uid)) {
           state.guestRating = after;
           state.ratedGames += 1;

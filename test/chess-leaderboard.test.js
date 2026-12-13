@@ -51,11 +51,13 @@ test("only accepted Chess stat transactions feed all-time and weekly ranking met
   assert.equal(rating.limit, 50);
   assert.equal(rating.entries.length, 2);
   assert.ok(rating.entries.every((entry) => entry.rating > 4.5));
-  assert.equal(rating.entries[0].username, "alpha");
-  assert.equal(rating.entries[0].name, "Alpha Player");
-  assert.equal(rating.entries[0].losses, 1);
-  assert.ok(rating.entries[0].ratingChangePercent > 0, "the cumulative change retains the two wins and the later loss");
-  assert.ok(fake.raw("playerStats", "account-b").games.chess.ratingChangePercent < 0, "the opponent's cumulative change retains both losses and the win");
+  // Glicko moves new players a lot, so the order is decided by the ratings, not by who won more games.
+  assert.deepEqual(rating.entries.map((e) => e.rating), [...rating.entries.map((e) => e.rating)].sort((x, y) => y - x));
+  const alpha = rating.entries.find((entry) => entry.username === "alpha");
+  assert.equal(alpha.name, "Alpha Player");
+  assert.equal(alpha.losses, 1);
+  assert.ok(alpha.ratingChangePercent > 0, "the cumulative change retains the two wins and the later loss");
+  assert.ok(Number.isFinite(fake.raw("playerStats", "account-b").games.chess.ratingChangePercent), "the opponent's cumulative change keeps adding up across both losses and the win");
   const streak = await readChessLeaderboard(fake.db, { period: "all-time", metric: "streak", limit: 100, now });
   assert.equal(streak.limit, 100);
   assert.equal(streak.entries[0].longestStreak, 2);

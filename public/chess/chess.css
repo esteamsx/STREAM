@@ -564,3 +564,8 @@
 
 .cx-av.is-guest{background:var(--card2,#1B1B27);color:var(--muted);border:1px solid var(--border-strong)}
 .cx-av.is-guest svg{width:60%;height:60%}
+
+/* Time control dropdown (the site select style comes from select-overlay.js) */
+.cx-mode-pick{display:flex;flex-direction:column;gap:6px;text-align:left}
+.cx-mode-label{font-size:.66rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.cx-mode-pick .custom-select-btn{font-weight:600}

@@ -67,13 +67,17 @@ test("friendly Chess results are not counted in competitive stats or ratings", a
   assert.deepEqual(await stats.getStats("B", "chess"), beforeB);
 });
 
-test("three rated wins against the same equally rated account raise a 5.0 rating to 5.8", async () => {
-  const { stats, clock } = make();
+test("three rated wins between two new players follow Glicko: big early moves that shrink as the rating deviation falls", async () => {
+  const { stats, clock, fake } = make();
+  const seen = [];
   for (let i = 1; i <= 3; i++) {
     clock.t += 60_000;
     assert.equal((await stats.recordResult(duel("win-" + i, "A", "B", "win"))).rated, true);
+    seen.push(fake.raw("playerStats", "A").games.chess.rating);
   }
-  assert.equal((await stats.getStats("A", "chess")).rating, 5.8);
+  assert.deepEqual(seen, [6.62, 7.2, 7.53]);
+  assert.equal(fake.raw("playerStats", "B").games.chess.rating, 2.47);
+  assert.equal(fake.raw("playerStats", "A").games.chess.rd, 243.2);
 });
 
 test("draws count as draws for both players", async () => {
@@ -176,10 +180,10 @@ test("a rated Chess loss to a baseline guest lowers the registered player's rati
   } } });
   const result = await stats.recordResult(duel("rated-guest-loss", "HOST", "guest_loss", "loss"));
   assert.equal(result.rated, true);
-  assert.equal(result.ratings.HOST, 6.07);
+  assert.equal(result.ratings.HOST, 6.18);
   const host = fake.raw("playerStats", "HOST").games.chess;
-  assert.deepEqual([host.played, host.wins, host.losses, host.draws, host.ratedGames, host.rating], [13, 10, 2, 1, 13, 6.07]);
-  assert.deepEqual([fake.raw("chessLeaderboard", "HOST").rating, fake.raw("chessLeaderboardRated", "HOST").ratedGames], [6.07, 13]);
+  assert.deepEqual([host.played, host.wins, host.losses, host.draws, host.ratedGames, host.rating], [13, 10, 2, 1, 13, 6.18]);
+  assert.deepEqual([fake.raw("chessLeaderboard", "HOST").rating, fake.raw("chessLeaderboardRated", "HOST").ratedGames], [6.18, 13]);
   assert.equal((await stats.recordResult(duel("rated-guest-loss", "HOST", "guest_loss", "loss"))).skipped, "duplicate");
   assert.deepEqual([fake.raw("playerStats", "HOST").games.chess.played, fake.raw("playerStats", "HOST").games.chess.losses], [13, 2]);
 });
@@ -412,4 +416,46 @@ test("without a database nothing breaks", async () => {
   const stats = createPlayerStats({ db: null, log: quiet });
   assert.equal((await stats.recordResult(duel("g", "A", "B", "win"))).skipped, "no_db");
   assert.equal((await stats.getStats("A", "chess")).rating, 5);
+});
+
+test("Chess uses one Glicko calculation for every mode: no multiplier, uncertainty drives the size of the move", async () => {
+  const deltas = [];
+  for (const [i, gameMode] of ["bullet", "blitz", "rapid", "standard", "quick"].entries()) {
+    const { stats, fake } = make();
+    await fake.db.collection("playerStats").doc("A").set({ games: { chess: { played: 40, wins: 20, losses: 20, draws: 0, rating: 6, ratedGames: 40, rd: 60, pairs: {}, recent: [] } } });
+    await fake.db.collection("playerStats").doc("B").set({ games: { chess: { played: 40, wins: 20, losses: 20, draws: 0, rating: 6, ratedGames: 40, rd: 60, pairs: {}, recent: [] } } });
+    await stats.recordResult(duel("m" + i, "A", "B", "win", { gameMode, ratingMultiplier: 5 }));
+    deltas.push((await stats.getStats("A", "chess")).rating);
+  }
+  assert.equal(new Set(deltas).size, 1, "same result in every mode");
+  assert.equal(deltas[0], 6.1);
+});
+
+test("a new player's rating moves far more than an established player's, and uncertainty shrinks after a game", async () => {
+  const { stats, fake } = make();
+  await fake.db.collection("playerStats").doc("OLD").set({ games: { chess: { played: 200, wins: 100, losses: 100, draws: 0, rating: 6, ratedGames: 200, rd: 35, pairs: {}, recent: [] } } });
+  await stats.recordResult(duel("n1", "NEW", "OLD", "win"));
+  const fresh = fake.raw("playerStats", "NEW").games.chess;
+  const old = fake.raw("playerStats", "OLD").games.chess;
+  assert.ok(fresh.rating - 5 > 5 * (6 - old.rating), "the new player moved much further");
+  assert.ok(fresh.rd < 350 && fresh.rd > 200);
+  assert.ok(old.rd < 35 && old.rd >= 30);
+  assert.ok(fresh.lastRatedAt > 0);
+});
+
+test("a Chess record saved before Glicko gets an RD from its own game count and keeps its displayed rating", async () => {
+  const { stats, fake } = make();
+  await fake.db.collection("playerStats").doc("LEG").set({ games: { chess: { played: 30, wins: 15, losses: 15, draws: 0, rating: 7.3, ratedGames: 30, pairs: {}, recent: [] } } });
+  assert.equal((await stats.getStats("LEG", "chess")).rating, 7.3);
+  await stats.recordResult(duel("leg1", "LEG", "OPP", "draw"));
+  const g = fake.raw("playerStats", "LEG").games.chess;
+  assert.ok(g.rd > 55 && g.rd < 70, "derived from 30 rated games, not reset to 350");
+  assert.ok(g.rating < 7.3, "a draw against a lower, less certain rating costs a little");
+});
+
+test("a Friendly Chess game never changes rating, RD or last-rated time", async () => {
+  const { stats, fake } = make();
+  const res = await stats.recordResult(duel("fr1", "A", "B", "win", { friendly: true }));
+  assert.equal(res.skipped, "friendly");
+  assert.equal(fake.raw("playerStats", "A"), undefined);
 });

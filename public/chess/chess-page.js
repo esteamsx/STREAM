@@ -400,11 +400,18 @@ function renderOnlinePanel(card) {
   card.appendChild(guestBox());
 }
 
+// Four time controls. Each player gets their own clock, no increment. Every mode counts toward the same rating.
 const GAME_MODES = [
-  { id: "quick", name: "Quick Play", note: "30 seconds a move. A game lasts up to 30 minutes." },
-  { id: "standard", name: "Standard Play", note: "10 minutes per player (20 minutes total)." },
+  { id: "bullet", name: "Bullet", minutes: 1 },
+  { id: "blitz", name: "Blitz", minutes: 5 },
+  { id: "rapid", name: "Rapid", minutes: 10 },
+  { id: "standard", name: "Standard", minutes: 30 },
 ];
-const modeName = (m) => (m === "standard" ? "Standard Play" : "Quick Play");
+const DEFAULT_MODE = "bullet";
+const modeInfo = (m) => GAME_MODES.find((x) => x.id === m) || GAME_MODES[0];   // old "quick" links and requests start as Bullet
+const modeTime = (m) => { const n = modeInfo(m).minutes; return n + (n === 1 ? " minute" : " minutes"); };
+const modeName = (m) => modeInfo(m).name + " — " + modeTime(m);
+const gameModeOf = (m) => (GAME_MODES.some((x) => x.id === m) ? m : "quick");   // "quick" = a game that was already running as the old per-move mode
 const ratingLabel = (friendly) => friendly ? "FRIENDLY · UNRATED" : "RATED";
 
 function matchBadge(friendly, id) {
@@ -428,16 +435,12 @@ function friendlyChoice(current, set) {
   return row;
 }
 
-function modeCards(current, set) {
-  const wrap = h("div", { class: "cx-modes", role: "radiogroup", "aria-label": "Game mode" });
-  for (const m of GAME_MODES) {
-    const on = current() === m.id;
-    wrap.appendChild(h("button", { type: "button", class: "cx-mode" + (on ? " on" : ""), "data-mode": m.id, role: "radio", "aria-checked": on ? "true" : "false", onclick: () => { if (current() !== m.id) set(m.id); } }, [
-      h("span", { class: "cx-mode-box", "aria-hidden": "true" }),
-      h("span", { class: "cx-mode-txt" }, [h("b", { text: m.name }), h("span", { text: m.note })]),
-    ]));
-  }
-  return wrap;
+// Compact dropdown in the site's own select style (select-overlay.js turns the native select into it).
+function modeSelect(current, set) {
+  const select = h("select", { class: "cx-mode-select", "aria-label": "Time control" }, GAME_MODES.map((m) => h("option", { value: m.id, text: modeName(m.id) })));
+  select.value = modeInfo(current()).id;
+  select.addEventListener("change", () => { if (current() !== select.value) set(select.value); });
+  return h("div", { class: "cx-mode-pick" }, [h("span", { class: "cx-mode-label", text: "Time control" }), select]);
 }
 
 const GUEST_VALID = [10, 30, 60, 180, 1440];
@@ -467,7 +470,7 @@ function guestBox() {
   box.appendChild(h("button", { type: "button", class: "cx-btn", id: "cxMakeLink", onclick: () => openCreateSheet() }, ["Create Multiplayer Link"]));
   box.appendChild(learnMore([
     "Create a multiplayer link so someone can join as a guest or sign in with Google.",
-    "Pick Quick Play (30 seconds a move, up to 30 minutes total) or Standard Play (10 minutes per player, 20 minutes total) when you create the link.",
+    "Pick a time control when you create the link: Bullet (1 minute), Blitz (5), Rapid (10) or Standard (30). Each player gets that time on their own clock, and it only runs on their turn.",
     "A link nobody plays on stops working after 24 hours, and it stops working when the game ends.",
   ]));
   if (state.links && state.links.length) {
@@ -515,15 +518,15 @@ async function loadLinks() {
 }
 
 function openCreateSheet() {
-  let mode = "quick";
+  let mode = DEFAULT_MODE;
   let friendly = false;
   const requireGoogleInput = h("input", { type: "checkbox", id: "cxRequireGoogle" });
   const cards = h("div");
-  const paint = () => { cards.textContent = ""; cards.appendChild(modeCards(() => mode, (v) => { mode = v; paint(); })); };
+  const paint = () => { cards.textContent = ""; cards.appendChild(modeSelect(() => mode, (v) => { mode = v; })); };
   paint();
   const m = modal([
     h("h2", { text: "Create Multiplayer Link" }),
-    h("p", { text: "Choose how this game is timed." }),
+    h("p", { text: "Choose the time control. Each player gets their own clock." }),
     h("div", { style: "margin-top:12px" }, [cards]),
     friendlyChoice(() => friendly, (v) => { friendly = v; }),
     h("div", { class: "cx-google-access" }, [
@@ -637,10 +640,10 @@ function paintPlayers() {
 
 function openChallengeSheet(p) {
   let color = state.challengeColor;
-  let mode = "quick";
+  let mode = DEFAULT_MODE;
   let friendly = false;
   const modeBox = h("div", { style: "margin-top:12px" });
-  const paintMode = () => { modeBox.textContent = ""; modeBox.appendChild(modeCards(() => mode, (v) => { mode = v; paintMode(); })); };
+  const paintMode = () => { modeBox.textContent = ""; modeBox.appendChild(modeSelect(() => mode, (v) => { mode = v; })); };
   paintMode();
   const colorRow = h("div", { class: "cx-chips", style: "justify-content:center;margin-top:12px" });
   const paint = () => {
@@ -655,8 +658,8 @@ function openChallengeSheet(p) {
     friendlyChoice(() => friendly, (v) => { friendly = v; }),
     learnMore([
       "They will see your request and can accept or decline.",
-      "Quick Play: each player must make each move within 30 seconds, and a game lasts up to 30 minutes. If it is still undecided, the stronger position wins.",
-      "Standard Play: each player has 10 minutes on their own clock (20 minutes total), which runs only on their turn.",
+      "Time control: Bullet is 1 minute each, Blitz 5, Rapid 10 and Standard 30. Each player has their own clock, which runs only on their turn, and there is no increment.",
+      "Every time control counts toward the same chess rating.",
     ]),
     h("div", { class: "row" }, [
       h("button", { type: "button", class: "cx-btn ghost", onclick: () => m.close() }, ["Cancel"]),
@@ -1825,7 +1828,7 @@ function tickClocks() {
     const ms = left(c);
     el.textContent = fmtClock(ms);
     el.classList.toggle("run", !g.over && !g.paused && turn === c);
-    el.classList.toggle("low", ms < (g.gameMode === "standard" ? 60000 : 10000) && ms >= 0);
+    el.classList.toggle("low", ms < (g.gameMode === "quick" ? 10000 : Math.min(60000, Math.max(10000, (g.minutes || 10) * 12000))) && ms >= 0);
   };
   paint("cxOppClk", oppC);
   paint("cxMeClk", g.myColor);
@@ -1895,7 +1898,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeGameT
 
 function updateGameTimer(g) {
   const gameEl = $("cxGame");
-  const show = !!(g && (g.mode === "online" || g.mode === "bot") && g.gameMode !== "standard" && !g.over && g.endsAt && gameEl && !gameEl.hidden);
+  const show = !!(g && (g.mode === "online" || g.mode === "bot") && g.gameMode === "quick" && !g.over && g.endsAt && gameEl && !gameEl.hidden);
   if (!show) {
     if (gtBtn) { gtBtn.remove(); gtBtn = null; }
     closeGameTimer();
@@ -2050,7 +2053,7 @@ function startOnlineGame(v, { resume }) {
   if (state.game && state.game.drawModal) state.game.drawModal.close();
   const uci = (v.moves || []).length ? v.moves[v.moves.length - 1].uci : null;
   const g = {
-    mode: "online", gameMode: v.gameMode === "standard" ? "standard" : "quick", friendly: v.friendly === true, chess: board, myColor: v.color, flipped: v.color === "b", id: v.id, key: v.key, myUid: state.me && state.me.uid || null,
+    mode: "online", gameMode: gameModeOf(v.gameMode), friendly: v.friendly === true, chess: board, myColor: v.color, flipped: v.color === "b", id: v.id, key: v.key, myUid: state.me && state.me.uid || null,
     opponent: v.opponent, minutes: v.minutes, endsAt: v.endsAt, paused: !!v.paused, clocks: v.clocks, clockAt: Date.now() + state.offset - 0, pending: null,
     selected: null, targets: new Map(), legal: [], last: uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4) } : null,
     over: v.status === "over", result: v.result, opponentOnline: v.opponentOnline !== false, drawOffer: v.drawOffer, forfeitAt: null,
@@ -2416,7 +2419,7 @@ function startSpectate(v, code) {
   const uci = (v.moves || []).length ? v.moves[v.moves.length - 1].uci : null;
   if (v.serverTime) state.offset = v.serverTime - Date.now();
   const g = {
-    mode: "online", gameMode: v.gameMode === "standard" ? "standard" : "quick", spectator: true, chess, myColor: "w", flipped: false, id: v.id, key: null,
+    mode: "online", gameMode: gameModeOf(v.gameMode), spectator: true, chess, myColor: "w", flipped: false, id: v.id, key: null,
     opponent: v.players.b, meProfile: v.players.w, minutes: v.minutes, endsAt: v.endsAt, paused: !!v.paused, clocks: v.clocks, clockAt: v.serverTime || serverNow(), pending: null,
     selected: null, targets: new Map(), legal: [], last: uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4) } : null,
     over: v.status === "over", result: v.result, opponentOnline: true, drawOffer: null, forfeitAt: null,
@@ -2683,7 +2686,7 @@ function renderGuest() {
     hostLine,
     h("h2", { text: (host.name || host.username || "Someone") + " invited you to play chess" }),
     matchBadge(info.friendly === true),
-    h("p", { class: "cx-hint", style: "margin-top:8px", text: info.requireGoogle ? "This invite requires Google sign-in." : (info.mode === "standard" ? "10 minutes per player (20 minutes total)." : "30 seconds a move, up to 30 minutes total.") + " Choose how you want to join." }),
+    h("p", { class: "cx-hint", style: "margin-top:8px", text: info.requireGoogle ? "This invite requires Google sign-in." : modeName(info.mode) + ", each player has their own clock." + " Choose how you want to join." }),
   ];
   if (!state.guest.choice) {
     if (!info.requireGoogle) kids.push(h("button", { type: "button", class: "cx-btn", id: "cxPlayAsGuest", onclick: () => choose("guest") }, ["Play as Guest"]));

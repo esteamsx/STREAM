@@ -18,9 +18,9 @@ async function setup(seed = {}) {
 }
 const duel = (gameId, a, b, outcomeA) => ({ kind: "chess", gameId, reason: "checkmate", length: 30, players: [{ uid: a, outcome: outcomeA }, { uid: b, outcome: outcomeA === "win" ? "loss" : "win" }] });
 
-test("new players start in Iron and the first game announces nothing", async () => {
+test("new players start in Iron and a first game that leaves the rating at 5.0 announces nothing", async () => {
   const { stats, events, fake } = await setup();
-  await stats.recordResult(duel("g1", "A", "B", "win"));
+  await stats.recordResult({ ...duel("g1", "A", "B", "win"), players: [{ uid: "A", outcome: "draw" }, { uid: "B", outcome: "draw" }] });
   await tick();
   assert.deepEqual(events, []);
   const s = await stats.getOverallStats("A");
