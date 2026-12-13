@@ -6,17 +6,46 @@ const RING_CLASS = "esbr";
 const BADGE_CACHE_MS = 2 * 60 * 1000;
 const POLL_MS = 2 * 60 * 1000;
 
+const SCATTER_SLOTS = [
+  { x: -115, y: 10, s: 0.16, o: 0.9, r: -23 },
+  { x: -42, y: 5, s: 0.23, o: 0.86, r: 14 },
+  { x: -78, y: 49, s: 0.14, o: 0.94, r: -8 },
+  { x: -96, y: 87, s: 0.2, o: 0.85, r: 21 },
+  { x: 126, y: 11, s: 0.24, o: 1, r: -13 },
+  { x: 174, y: 8, s: 0.15, o: 0.96, r: 26 },
+  { x: 197, y: 42, s: 0.21, o: 0.9, r: -22 },
+  { x: 153, y: 83, s: 0.17, o: 0.88, r: 10 },
+];
+const TIGHT_SLOTS = [
+  { x: -28, y: 8, s: 0.13, o: 0.9, r: -14 },
+  { x: -20, y: -15, s: 0.15, o: 0.86, r: 8 },
+  { x: 36, y: -25, s: 0.17, o: 1, r: -8 },
+  { x: 70, y: -14, s: 0.13, o: 0.88, r: 14 },
+  { x: 106, y: 8, s: 0.14, o: 0.98, r: -12 },
+  { x: 113, y: 48, s: 0.15, o: 0.9, r: 10 },
+  { x: 102, y: 76, s: 0.13, o: 0.82, r: -17 },
+  { x: -27, y: 68, s: 0.14, o: 0.92, r: 9 },
+];
+
+const round = (n) => Math.round(n * 100) / 100;
+
 const CSS = `
-.esbr{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:visible}
-.esbr-b{appearance:none;position:absolute;padding:0;border:0;background:none;line-height:0;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.esbr-level{left:4%;top:88%;width:max(14px,42%)}
-.esbr-rank{left:96%;top:14%;width:max(14px,44%)}
-.esbr-b svg{display:block;width:100%;height:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55)) drop-shadow(0 0 6px var(--rt-glow,rgba(0,0,0,.2)))}
-.esbr-b:focus-visible{outline:2px solid var(--accent,#00E0FF);border-radius:8px}
-.esbr-b:active{transform:translate(-50%,-50%) scale(.92)}
-.esbr .rb-sparkle{animation:rbTwinkle 2.6s ease-in-out infinite}
-.esbr-passive .esbr-b{pointer-events:none}
-@media (prefers-reduced-motion:reduce){.esbr .rb-sparkle{animation:none}}
+.esbr{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:visible}
+.esbr-b{appearance:none;position:absolute;left:var(--x);top:var(--y);width:var(--s);padding:0;border:0;background:transparent;transform:translate(-50%,-50%) rotate(var(--r));opacity:var(--o);pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.esbr-b:focus-visible{outline:2px solid var(--accent,#00E0FF);outline-offset:2px;border-radius:50%}
+.esbr-b:active .esbr-in{transform:scale(.9)}
+.esbr-in{position:relative;display:block;line-height:0;animation:esbrPop .6s cubic-bezier(.2,.9,.3,1.25) both,esbrFloat var(--fd) ease-in-out infinite}
+.esbr-in::before{content:"";position:absolute;inset:-8%;border-radius:50%;background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.24),rgba(255,255,255,.06) 55%,rgba(255,255,255,0) 74%);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+:root[data-theme="light"] .esbr-in::before{background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.75),rgba(255,255,255,.3) 58%,rgba(255,255,255,0) 76%);border-color:rgba(255,255,255,.7)}
+.esbr-in svg{position:relative;display:block;width:100%;height:auto;filter:drop-shadow(0 2px 5px var(--rt-glow,rgba(0,0,0,.35)))}
+.esbr-diamond .rb-sparkle{animation:rbTwinkle 2.6s ease-in-out infinite;transform-origin:center}
+@keyframes esbrPop{from{opacity:0;transform:translateY(8px) scale(.4) rotate(-40deg)}to{opacity:1;transform:translateY(0) scale(1) rotate(0)}}
+@keyframes esbrFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(4deg)}}
+.esbr-frame{position:absolute;left:50%;top:50%;width:144%;height:144%;max-width:none;transform:translate(-50%,-50%);pointer-events:none;overflow:visible;filter:drop-shadow(0 0 5px var(--rt-glow))}
+.esbr-level{position:absolute;left:50%;top:99%;width:max(16px,48%);line-height:0;transform:translate(-50%,-50%);z-index:1;pointer-events:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+.esbr-level svg{display:block;width:100%;height:auto}
+.esbr-passive .esbr-level{pointer-events:none}
+@media (prefers-reduced-motion:reduce){.esbr-in{animation:none}.esbr-diamond .rb-sparkle{animation:none}}
 `;
 
 function ensureStyle() {
@@ -49,30 +78,72 @@ export function levelBadgeSvg(level) {
     gems + `</svg>`;
 }
 
+let frameArtId = 0;
+
+export function frameSvg(tierId) {
+  const tier = tierById(tierId);
+  const rank = TIER_IDS.indexOf(tierId);
+  const { light, main, dark } = tier.colors;
+  const id = "esfr" + (++frameArtId);
+  const paint = `fill="url(#${id})" stroke="${light}" stroke-width=".8" stroke-linejoin="round"`;
+  let side = "";
+  if (rank >= 2) side += `<path d="M-49 -16 L-66 -24 L-58 -6 L-68 4 L-55 10 L-60 24 L-46 22 Z" ${paint}/>`;
+  if (rank >= 3) side += `<path d="M-44 -28 C-58 -36 -66 -48 -62 -62 C-56 -50 -46 -48 -38 -44 C-46 -42 -48 -36 -44 -28 Z" ${paint}/>`;
+  if (rank >= 4) side += `<path d="M-42 32 C-64 34 -72 18 -68 0 C-64 14 -58 16 -54 18 C-64 24 -56 34 -38 44 C-52 46 -58 54 -56 62 C-48 50 -36 56 -24 50 Z" ${paint}/>`;
+  if (rank >= 5) side += `<path d="M-34 -42 L-40 -66 L-24 -50 Z M-53 -8 L-71 -12 L-56 4 Z" ${paint}/>`;
+  let top = "";
+  if (rank >= 4) top = `<path d="M-18 -51 L-22 -68 L-9 -59 L0 -72 L9 -59 L22 -68 L18 -51 Z" ${paint}/><circle cy="-58" r="3.5" fill="${light}"/>`;
+  else if (rank >= 2) top = `<path d="M0 -66 L8 -54 L0 -46 L-8 -54 Z" ${paint}/>`;
+  let extra = "";
+  if (rank === 0) extra = `<path d="M28 -46 L36 -36 L31 -31 L42 -22" fill="none" stroke="${dark}" stroke-width="2.5"/>`;
+  if (rank === 1) extra = `<g fill="${light}"><circle cx="37.5" cy="37.5" r="2.6"/><circle cx="-37.5" cy="37.5" r="2.6"/><circle cx="-37.5" cy="-37.5" r="2.6"/><circle cx="37.5" cy="-37.5" r="2.6"/></g>`;
+  if (rank === 6) extra = `<g class="rb-sparkle" fill="#fff"><path d="M54 -54 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2 Z"/><path d="M-62 36 l1.5 4 4 1.5 -4 1.5 -1.5 4 -1.5 -4 -4 -1.5 4 -1.5 Z"/></g>`;
+  return `<svg class="esbr-frame rt-${tierId}" viewBox="-72 -72 144 144" role="img" aria-label="${tier.name} frame">` +
+    `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="-60" y1="-60" x2="60" y2="60"><stop offset="0" stop-color="${light}"/><stop offset=".45" stop-color="${main}"/><stop offset=".75" stop-color="${dark}"/><stop offset="1" stop-color="${main}"/></linearGradient></defs>` +
+    `<g>${side}</g><g transform="scale(-1 1)">${side}</g>` +
+    `<circle r="53" fill="none" stroke="url(#${id})" stroke-width="7"/>` +
+    `<circle r="49.6" fill="none" stroke="${light}" stroke-width=".9"/><circle r="56.6" fill="none" stroke="${dark}" stroke-width="1.2"/>` +
+    top + extra + `</svg>`;
+}
+
 function buildRing(state) {
   const ring = document.createElement("span");
   ring.className = RING_CLASS + (state.passive ? " esbr-passive" : "");
   ring.setAttribute("role", "group");
   const who = state.playerName || "player";
   ring.setAttribute("aria-label", who + "'s badges");
-  const add = (kind, html, label) => {
+  const tap = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const detail = { uid: state.uid, tier: state.tier, level: state.level };
+    if (state.onBadgeTap) state.onBadgeTap(event, detail);
+    else state.host.dispatchEvent(new CustomEvent("es-rating-badge-tap", { bubbles: true, detail }));
+  };
+  if (state.tier) ring.insertAdjacentHTML("beforeend", frameSvg(state.tier));
+  if (state.level) {
+    const emblem = document.createElement("span");
+    emblem.className = "esbr-level";
+    emblem.title = "Achievement level " + state.level;
+    emblem.innerHTML = levelBadgeSvg(state.level);
+    if (!state.passive) emblem.addEventListener("click", tap);
+    ring.appendChild(emblem);
+  }
+  const slots = state.passive || !state.tier ? [] : state.tight ? TIGHT_SLOTS : SCATTER_SLOTS;
+  slots.forEach((slot, i) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "esbr-b esbr-" + kind + (kind === "rank" ? " rt-" + state.tier : "");
-    button.setAttribute("aria-label", "View " + who + "'s game ratings. " + label);
-    button.title = label;
-    button.innerHTML = html;
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const detail = { uid: state.uid, tier: state.tier, level: state.level };
-      if (state.onBadgeTap) state.onBadgeTap(event, detail);
-      else state.host.dispatchEvent(new CustomEvent("es-rating-badge-tap", { bubbles: true, detail }));
-    });
+    button.className = "esbr-b rt-" + state.tier;
+    button.setAttribute("aria-label", "View " + who + "'s game ratings");
+    button.title = "View " + who + "'s game ratings";
+    button.style.cssText = "--x:" + slot.x + "%;--y:" + slot.y + "%;--s:" + round(slot.s * 100) + "%;--o:" + slot.o + ";--r:" + slot.r + "deg;--fd:" + round(3.2 + (i % 4) * 0.55) + "s";
+    const inner = document.createElement("span");
+    inner.className = "esbr-in" + (state.tier === "diamond" ? " esbr-diamond" : "");
+    inner.style.animationDelay = round(0.05 * i) + "s," + round(0.65 + 0.05 * i + (i % 3) * 0.4) + "s";
+    inner.innerHTML = badgeSvg(state.tier, { size: 48 });
+    button.appendChild(inner);
+    button.addEventListener("click", tap);
     ring.appendChild(button);
-  };
-  if (state.level) add("level", levelBadgeSvg(state.level), "Achievement level " + state.level);
-  if (state.tier) add("rank", badgeSvg(state.tier, { size: 48 }), tierById(state.tier).name + " rating");
+  });
   return ring;
 }
 
@@ -179,6 +250,7 @@ export function attachBadgeRing(host, opts = {}) {
     uid: opts.uid ? String(opts.uid) : "",
     playerName: opts.playerName ? String(opts.playerName) : "",
     passive: !!opts.passive,
+    tight: !!opts.tight,
     onBadgeTap: typeof opts.onBadgeTap === "function" ? opts.onBadgeTap : null,
     tier: null,
     level: null,

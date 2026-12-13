@@ -9,9 +9,10 @@ const profilePage = read("../views/profile.js");
 const siteUi = read("../public/site-ui.js");
 const liveTvPage = read("../views/live-tv.js");
 
-test("one level badge and one rating badge sit on opposite corners", () => {
-  assert.match(ring, /\.esbr-level\{left:4%;top:88%/);
-  assert.match(ring, /\.esbr-rank\{left:96%;top:14%/);
+test("rating frame surrounds the avatar and the level badge sits beneath it", () => {
+  assert.match(ring, /\.esbr-frame\{position:absolute;left:50%;top:50%;width:144%/);
+  assert.match(ring, /\.esbr-level\{position:absolute;left:50%;top:99%/);
+  assert.match(ring, /frameSvg\(state\.tier\)/);
   assert.match(ring, /\/api\/profile-badges/);
 });
 
