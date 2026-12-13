@@ -13,12 +13,9 @@ const NIGERIA_TZ = "Africa/Lagos";
 const ERROR_WINDOW_MS = 2 * 60 * 1000;
 const ERROR_THRESHOLD = 2;
 const CONFIRM_COOLDOWN_MS = 60 * 1000;
-const RETRY_BASE_MS = 60 * 1000;
-const RETRY_MAX_MS = 60 * 60 * 1000;
-const MAX_HOLD_MS = 26 * 60 * 60 * 1000;
+const HOURLY_CHECK_MS = 60 * 60 * 1000;
 const MIN_DISPLAY_MS = 15 * 1000;
 const PROBE_TIMEOUT_MS = 8000;
-const RESET_SLACK_MS = 1000;
 const MAX_TIMER_MS = 2147483647;
 const TRANSIENT_LOG_GAP_MS = 60 * 1000;
 
@@ -97,10 +94,8 @@ function createQuotaGuard(options = {}) {
   let lastConfirmAt = 0;
   let lastTransientLogAt = 0;
   let recovering = null;
-  let resetTimer = null;
   let retryTimer = null;
-  let scheduled = null;
-  const executed = new Set();
+  let retryAt = null;
 
   function stamp() {
     const t = now();
@@ -161,11 +156,19 @@ function createQuotaGuard(options = {}) {
   }
 
   function armRetryTimer(atMs) {
+    if (retryTimer && retryAt === atMs) return;
     if (retryTimer) clearTimer(retryTimer);
+    retryAt = atMs;
     const delay = Math.max(1000, Math.min(atMs - now(), MAX_TIMER_MS));
     retryTimer = unrefTimer(setTimer(() => {
+      if (retryAt !== atMs) return;
       retryTimer = null;
-      attemptRecovery("backoff-retry");
+      retryAt = null;
+      if (now() < atMs) {
+        armRetryTimer(atMs);
+        return;
+      }
+      attemptRecovery("scheduled-check");
     }, delay));
   }
 
@@ -174,15 +177,23 @@ function createQuotaGuard(options = {}) {
     const existing = readState();
     if (existing && Number(existing.until) > t) return false;
     const resets = nextResets(t);
-    const state = { reason: "quota", setAt: t, until: resets.next, nextRetryAt: t + RETRY_BASE_MS, failures: 0, trigger };
+    const state = {
+      reason: "quota",
+      setAt: t,
+      until: resets.next,
+      nextCheckAt: resets.next,
+      nextRetryAt: resets.next,
+      failures: 0,
+      trigger,
+    };
     if (!writeState(state)) {
       log.error("[quota-recovery] " + stamp() + " could not persist the quota maintenance state, maintenance not activated");
       return false;
     }
     log.error("[quota-recovery] " + stamp() + " quota maintenance activated trigger=" + trigger
-      + " nextVerificationInSec=" + Math.round(RETRY_BASE_MS / 1000)
+      + " nextVerificationInSec=" + Math.round((resets.next - t) / 1000)
       + " nextPacificReset=\"" + formatPacific(resets.pacific) + "\" nextNigeriaReset=\"" + formatNigeria(resets.nigeria) + "\"");
-    armRetryTimer(state.nextRetryAt);
+    armRetryTimer(state.nextCheckAt);
     return true;
   }
 
@@ -240,20 +251,15 @@ function createQuotaGuard(options = {}) {
     const failures = (Number(state.failures) || 0) + 1;
     const reason = describeFailure(err);
     const kind = classifyQuotaError(err);
-    if (state.setAt && t - Number(state.setAt) >= MAX_HOLD_MS) {
-      clearState();
-      errorTimes = [];
-      log.warn("[quota-recovery] " + stamp() + " trigger=" + trigger + " verification=failed maintenance=released cause=maximum hold time reached reason=" + reason);
-      return { status: "released", reason, kind };
+    const nextCheckAt = t + HOURLY_CHECK_MS;
+    if (!writeState({ ...state, failures, lastProbeAt: t, lastFailure: reason, nextCheckAt, nextRetryAt: nextCheckAt, until: nextCheckAt })) {
+      log.error("[quota-recovery] " + stamp() + " could not persist the next hourly check time; the in-process timer remains armed");
     }
-    const nextRetryAt = t + Math.min(RETRY_MAX_MS, RETRY_BASE_MS * Math.pow(2, failures));
-    const resets = nextResets(t);
-    writeState({ ...state, failures, lastProbeAt: t, lastFailure: reason, nextRetryAt, until: resets.next });
-    armRetryTimer(nextRetryAt);
+    armRetryTimer(nextCheckAt);
     const cause = kind === "daily" || kind === "ambiguous" || kind === "transient" ? "quota still exhausted" : "firestore not reachable";
     log.warn("[quota-recovery] " + stamp() + " trigger=" + trigger + " verification=failed maintenance=retained cause=\"" + cause + "\" reason=" + reason
-      + " nextRetryInSec=" + Math.round((nextRetryAt - t) / 1000)
-      + " nextPacificReset=\"" + formatPacific(resets.pacific) + "\" nextNigeriaReset=\"" + formatNigeria(resets.nigeria) + "\"");
+      + " nextRetryInSec=" + Math.round((nextCheckAt - t) / 1000)
+      + " nextCheckAt=\"" + formatNigeria(nextCheckAt) + "\"");
     return { status: "retained", reason, kind };
   }
 
@@ -278,6 +284,9 @@ function createQuotaGuard(options = {}) {
 
   function attemptRecovery(trigger) {
     if (recovering) return recovering;
+    if (retryTimer) clearTimer(retryTimer);
+    retryTimer = null;
+    retryAt = null;
     recovering = performRecovery(trigger).catch((err) => {
       log.error("[quota-recovery] " + stamp() + " recovery attempt failed unexpectedly reason=" + describeFailure(err));
       return { status: "error" };
@@ -285,80 +294,41 @@ function createQuotaGuard(options = {}) {
     return recovering;
   }
 
-  async function runReset(names, instants) {
-    log.log("[quota-recovery] " + stamp() + " reset executed mechanisms=" + names.join("+")
-      + " scheduledPacific=\"" + formatPacific(instants.pacific) + "\" scheduledNigeria=\"" + formatNigeria(instants.nigeria) + "\"");
-    errorTimes = [];
-    lastConfirmAt = 0;
-    const state = readState();
-    if (!state) {
-      log.log("[quota-recovery] " + stamp() + " reset found no quota maintenance active, nothing to clear");
-      return { status: "idle" };
-    }
-    return attemptRecovery("reset:" + names.join("+"));
-  }
-
-  function armResetTimer() {
-    if (resetTimer) clearTimer(resetTimer);
-    const t = now();
-    const resets = nextResets(t);
-    scheduled = { pacific: resets.pacific, nigeria: resets.nigeria };
-    const delay = Math.max(1000, Math.min(resets.next - t, MAX_TIMER_MS));
-    resetTimer = unrefTimer(setTimer(() => {
-      resetTimer = null;
-      onResetTimer();
-    }, delay));
-  }
-
-  function onResetTimer() {
-    const t = now();
-    const due = [];
-    const plan = scheduled || nextResets(t);
-    if (plan.pacific <= t + RESET_SLACK_MS) due.push(["pacific-midnight", plan.pacific]);
-    const fresh = due.filter(([name, instant]) => !executed.has(name + "@" + instant));
-    for (const [name, instant] of fresh) executed.add(name + "@" + instant);
-    while (executed.size > 12) executed.delete(executed.values().next().value);
-    armResetTimer();
-    if (!fresh.length) return null;
-    return runReset(fresh.map(([name]) => name), plan);
-  }
-
   function getQuotaMaintenanceUntil() {
     const state = readState();
     if (!state) return null;
     const t = now();
-    if (!isQuotaState(state) || !probe) {
+    if (!isQuotaState(state)) {
       if (!state.until || t >= state.until) {
         clearState();
         return null;
       }
       return state.until;
     }
-    if (state.setAt && t - Number(state.setAt) >= MAX_HOLD_MS) {
-      clearState();
-      log.warn("[quota-recovery] " + stamp() + " trigger=maximum-hold maintenance=released cause=maximum hold time reached");
-      return null;
-    }
-    if (t >= (Number(state.nextRetryAt) || 0) && !recovering) attemptRecovery("overdue-retry");
+    const persistedCheckAt = Number(state.nextCheckAt || state.nextRetryAt || state.until) || 0;
+    const checkAt = retryAt === null ? persistedCheckAt : retryAt;
+    if (probe && t >= checkAt && !recovering) attemptRecovery("overdue-check");
     return Math.max(Number(state.until) || 0, t + MIN_DISPLAY_MS);
   }
 
   function start(config = {}) {
     if (config.probe) probe = config.probe;
-    armResetTimer();
     const state = readState();
     if (state && isQuotaState(state)) {
       const t = now();
-      log.warn("[quota-recovery] " + stamp() + " startup found quota maintenance active, verification scheduled");
-      armRetryTimer(t + 5000);
+      const checkAt = Number(state.nextCheckAt || state.nextRetryAt || state.until) || nextPacificMidnight(t);
+      if (state.nextCheckAt !== checkAt || state.nextRetryAt !== checkAt) {
+        writeState({ ...state, nextCheckAt: checkAt, nextRetryAt: checkAt });
+      }
+      log.warn("[quota-recovery] " + stamp() + " startup found quota maintenance active, persisted verification schedule restored");
+      armRetryTimer(checkAt);
     }
   }
 
   function stop() {
-    if (resetTimer) clearTimer(resetTimer);
     if (retryTimer) clearTimer(retryTimer);
-    resetTimer = null;
     retryTimer = null;
+    retryAt = null;
   }
 
   return {
@@ -366,7 +336,6 @@ function createQuotaGuard(options = {}) {
     markQuotaExceeded,
     getQuotaMaintenanceUntil,
     attemptRecovery,
-    onResetTimer,
     start,
     stop,
     getState: readState,

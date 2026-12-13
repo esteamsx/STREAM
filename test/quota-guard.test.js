@@ -24,7 +24,7 @@ function unavailableErr() {
   return Object.assign(new Error("14 UNAVAILABLE: No connection established"), { code: 14 });
 }
 
-function harness({ start, probe, withProbe = true }) {
+function harness({ start, probe, withProbe = true, stateFile: suppliedStateFile }) {
   const clock = { t: start };
   const timers = [];
   let nextId = 1;
@@ -34,7 +34,7 @@ function harness({ start, probe, withProbe = true }) {
     warn: (m) => logs.push(["warn", m]),
     error: (m) => logs.push(["error", m]),
   };
-  const stateFile = path.join(workDir, "state-" + Math.random().toString(36).slice(2) + ".json");
+  const stateFile = suppliedStateFile || path.join(workDir, "state-" + Math.random().toString(36).slice(2) + ".json");
   const probeCalls = [];
   const wrappedProbe = async () => {
     probeCalls.push(clock.t);
@@ -186,8 +186,7 @@ test("PST day: the single Pacific midnight reset verifies and clears", async () 
   assert.equal(iso(h.guard.getState().until), "2026-11-27T08:00:00.000Z");
 
   await h.advanceTo(utc(2026, 10, 27, 8, 0, 30));
-  assert.ok(h.has("reset executed mechanisms=pacific-midnight"));
-  assert.ok(h.has("verification=succeeded maintenance=cleared"));
+  assert.ok(h.has("trigger=scheduled-check verification=succeeded maintenance=cleared"));
   assert.equal(h.guard.getState(), null);
 });
 
@@ -204,9 +203,8 @@ test("PDT day: the Pacific reset runs exactly one verification", async () => {
   await h.advanceTo(resetAt + 5000);
   const atReset = h.probeCalls.filter((t) => t >= resetAt && t <= resetAt + 1000);
   assert.equal(atReset.length, 1);
-  assert.ok(before >= 1);
-  assert.equal(h.logs.filter(([, m]) => m.includes("reset executed")).length, 1);
-  assert.ok(h.has("mechanisms=pacific-midnight"));
+  assert.equal(before, 0);
+  assert.equal(h.probeCalls.length, 1);
   assert.equal(h.guard.getState(), null);
 });
 
@@ -216,76 +214,90 @@ test("log lines show both Pacific and Nigeria time", async () => {
   h.guard.start({});
   h.guard.markQuotaExceeded();
   await h.advanceTo(resetAt + 2000);
-  const line = h.logs.map(([, m]) => m).find((m) => m.includes("reset executed"));
+  const line = h.logs.map(([, m]) => m).find((m) => m.includes("trigger=scheduled-check verification=succeeded"));
   assert.match(line, /pacific="Nov 28, 2026, 12:00:0\d AM PST"/);
   assert.match(line, /nigeria="Nov 28, 2026, 9:00:0\d AM WAT"/);
 });
 
-test("the same reset can never execute twice", async () => {
+test("the same persisted check is scheduled only once across repeated starts", async () => {
   const h = harness({ start: utc(2026, 6, 15, 6, 0, 0), probe: async () => {} });
+  h.guard.start({});
   h.guard.start({});
   h.guard.markQuotaExceeded();
   h.timers.sort((a, b) => a.at - b.at);
-  const resetTimer = h.timers.find((x) => x.at === utc(2026, 6, 15, 7, 0, 0));
-  assert.ok(resetTimer);
-  const fire = resetTimer.fn;
-  h.clock.t = utc(2026, 6, 15, 7, 0, 0);
-  fire();
-  await tick();
-  await h.guard.whenIdle();
-  fire();
-  await tick();
-  await h.guard.whenIdle();
-  assert.equal(h.logs.filter(([, m]) => m.includes("reset executed")).length, 1);
+  assert.equal(h.timers.filter((x) => x.at === utc(2026, 6, 15, 7, 0, 0)).length, 1);
+  await h.advanceTo(utc(2026, 6, 15, 7, 0, 0));
+  assert.equal(h.probeCalls.length, 1);
 });
 
-test("a timer that fires slightly early does not run the reset twice", async () => {
+test("a timer firing early rearms for the persisted due time instead of checking early", async () => {
   const instant = utc(2026, 10, 27, 8, 0, 0);
-  const h = harness({ start: instant - 600, probe: async () => {} });
+  const h = harness({ start: instant - 2000, probe: async () => {} });
   h.guard.start({});
   h.guard.markQuotaExceeded();
-  await h.advanceTo(instant + 5000);
-  assert.equal(h.logs.filter(([, m]) => m.includes("reset executed")).length, 1);
+  h.timers.sort((a, b) => a.at - b.at);
+  const scheduled = h.timers.find((x) => x.at === instant);
+  assert.ok(scheduled);
+  h.clock.t = instant - 100;
+  scheduled.fn();
+  await tick();
+  await h.guard.whenIdle();
+  assert.equal(h.probeCalls.length, 0);
+  await h.advanceTo(instant + 1000);
+  assert.equal(h.probeCalls.length, 1);
 });
 
-test("temporary quota exhaustion recovers by itself on the first backoff retry", async () => {
+test("a failed first reset-time check starts a one-hour countdown and recovers on the next check", async () => {
   let available = false;
-  const h = harness({ start: utc(2026, 10, 27, 12), probe: async () => { if (!available) throw quotaErr(); } });
+  const firstCheck = utc(2026, 10, 27, 8, 0, 0);
+  const h = harness({ start: firstCheck - 1000, probe: async () => { if (!available) throw quotaErr(); } });
   h.guard.start({});
   h.guard.markQuotaExceeded();
-  await h.advanceTo(utc(2026, 10, 27, 12, 0, 30));
+  await h.advanceTo(firstCheck + 1000);
   assert.ok(h.guard.getState());
+  assert.equal(h.guard.getState().until, firstCheck + 60 * 60 * 1000);
+  assert.equal(h.guard.getState().nextCheckAt, firstCheck + 60 * 60 * 1000);
   available = true;
-  await h.advanceTo(utc(2026, 10, 27, 12, 1, 30));
+  await h.advanceTo(firstCheck + 60 * 60 * 1000);
   assert.equal(h.guard.getState(), null);
-  assert.ok(h.has("trigger=backoff-retry verification=succeeded maintenance=cleared"));
+  assert.ok(h.has("trigger=scheduled-check verification=succeeded maintenance=cleared"));
 });
 
-test("genuine outage keeps maintenance, retries with growing backoff, and is not aggressive", async () => {
-  const h = harness({ start: utc(2026, 10, 27, 12), probe: async () => { throw unavailableErr(); } });
+test("unavailable Firebase restarts the countdown hourly until recovery without restoring 24 hours", async () => {
+  let available = false;
+  const firstCheck = utc(2026, 10, 27, 8, 0, 0);
+  const h = harness({ start: firstCheck - 1000, probe: async () => { if (!available) throw unavailableErr(); } });
   h.guard.start({});
   h.guard.markQuotaExceeded();
-  await h.advanceTo(utc(2026, 10, 28, 9, 0, 0));
-  assert.ok(h.guard.getState(), "an outage must never clear the state");
-  const gaps = h.probeCalls.slice(1).map((t, i) => t - h.probeCalls[i]);
-  const resetRuns = h.logs.filter(([, m]) => m.includes("reset executed")).length;
-  assert.ok(h.probeCalls.length < 40, "too many probes: " + h.probeCalls.length);
-  assert.ok(gaps[1] > gaps[0] && gaps[2] > gaps[1], "backoff must grow");
-  assert.ok(Math.max(...gaps) <= 3600000 + 1000);
+  await h.advanceTo(firstCheck + 3 * 60 * 60 * 1000);
+  assert.ok(h.guard.getState(), "an outage must remain in maintenance");
+  assert.deepEqual(h.probeCalls, [firstCheck, firstCheck + 3600000, firstCheck + 7200000, firstCheck + 10800000]);
+  assert.equal(h.guard.getState().until, firstCheck + 4 * 3600000);
+  assert.equal(h.guard.getState().until - firstCheck, 4 * 3600000);
   assert.ok(h.has("firestore not reachable"));
   assert.ok(h.has("code=14"));
-  assert.ok(resetRuns >= 1);
+  available = true;
+  await h.advanceTo(firstCheck + 4 * 3600000);
+  assert.equal(h.guard.getState(), null);
+  assert.ok(h.has("trigger=scheduled-check verification=succeeded maintenance=cleared"));
 });
 
-test("a stuck quota state is released after the maximum hold time", async () => {
-  const h = harness({ start: utc(2026, 10, 27, 12), probe: async () => { throw unavailableErr(); } });
-  h.guard.start({});
-  h.guard.markQuotaExceeded();
-  await h.advanceTo(utc(2026, 10, 28, 12, 0, 0));
-  assert.ok(h.guard.getState());
-  await h.advanceTo(utc(2026, 10, 28, 15, 0, 0));
-  assert.equal(h.guard.getState(), null);
-  assert.ok(h.has("maximum hold time reached"));
+test("backend restart restores the persisted scheduled check time", async () => {
+  const firstCheck = utc(2026, 10, 27, 8, 0, 0);
+  const stateFile = path.join(workDir, "restart-state.json");
+  const first = harness({ start: firstCheck - 1000, stateFile, probe: async () => { throw unavailableErr(); } });
+  first.guard.start({});
+  first.guard.markQuotaExceeded();
+  first.guard.stop();
+
+  const restarted = harness({ start: firstCheck - 1000, stateFile, probe: async () => { throw unavailableErr(); } });
+  restarted.guard.start({});
+  restarted.guard.start({});
+  assert.equal(restarted.guard.getState().nextCheckAt, firstCheck);
+  assert.equal(restarted.timers.filter((x) => x.at === firstCheck).length, 1);
+  await restarted.advanceTo(firstCheck);
+  assert.deepEqual(restarted.probeCalls, [firstCheck]);
+  assert.equal(restarted.guard.getState().nextCheckAt, firstCheck + 3600000);
 });
 
 test("manually enabled maintenance or any non-quota state is never touched", async () => {
@@ -297,7 +309,7 @@ test("manually enabled maintenance or any non-quota state is never touched", asy
     await h.advanceTo(utc(2026, 10, 27, 9, 0, 0));
     assert.equal(h.probeCalls.length, 0);
     assert.equal(h.guard.getState().reason, reason);
-    assert.ok(h.has("not quota related, left untouched"));
+    assert.equal(h.logs.some(([, m]) => m.includes("not quota related")), false);
     assert.equal(h.guard.getQuotaMaintenanceUntil(), until);
     h.clock.t = until + 1;
     assert.equal(h.guard.getQuotaMaintenanceUntil(), null);
@@ -306,22 +318,23 @@ test("manually enabled maintenance or any non-quota state is never touched", asy
 
 test("a stale quota state left by the old logic recovers after verification", async () => {
   const h = harness({ start: utc(2026, 10, 27, 9, 0, 0), probe: async () => {} });
-  fs.writeFileSync(h.stateFile, JSON.stringify({ until: utc(2026, 10, 28, 7, 0, 0), setAt: utc(2026, 10, 27, 7, 5, 0) }));
+  fs.writeFileSync(h.stateFile, JSON.stringify({ until: utc(2026, 10, 28, 8, 0, 0), setAt: utc(2026, 10, 27, 7, 5, 0) }));
   h.guard.start({});
-  await h.advanceTo(utc(2026, 10, 27, 9, 0, 10));
+  await h.advanceTo(utc(2026, 10, 28, 8, 0, 0));
   assert.equal(h.guard.getState(), null);
-  assert.ok(h.has("trigger=backoff-retry verification=succeeded maintenance=cleared"));
+  assert.ok(h.has("trigger=scheduled-check verification=succeeded maintenance=cleared"));
 });
 
 test("an overdue check is triggered by traffic even if a timer was missed", async () => {
   const h = harness({ start: utc(2026, 10, 27, 12), probe: async () => {} });
   h.guard.markQuotaExceeded();
-  h.clock.t += 10 * 60 * 1000;
+  const state = h.guard.getState();
+  h.clock.t = state.nextCheckAt + 10 * 60 * 1000;
   const shown = h.guard.getQuotaMaintenanceUntil();
   assert.ok(shown > h.clock.t);
   await h.guard.whenIdle();
   assert.equal(h.guard.getState(), null);
-  assert.ok(h.has("trigger=overdue-retry"));
+  assert.ok(h.has("trigger=overdue-check"));
 });
 
 test("the displayed countdown can never be in the past, so the page cannot reload in a loop", async () => {
@@ -335,9 +348,10 @@ test("the displayed countdown can never be in the past, so the page cannot reloa
 
 test("logs never contain project identifiers or credentials", async () => {
   const secret = Object.assign(new Error("7 PERMISSION_DENIED: projects/my-secret-project/databases/(default) denied"), { code: 7 });
-  const h = harness({ start: utc(2026, 10, 27, 12), probe: async () => { throw secret; } });
+  const firstCheck = utc(2026, 10, 28, 8, 0, 0);
+  const h = harness({ start: firstCheck - 1000, probe: async () => { throw secret; } });
   h.guard.markQuotaExceeded();
-  await h.advanceTo(utc(2026, 10, 27, 12, 2, 0));
+  await h.advanceTo(firstCheck);
   assert.ok(h.logs.every(([, m]) => !m.includes("my-secret-project")));
   assert.ok(h.has("projects/[redacted]"));
 });
