@@ -1,9 +1,7 @@
 
 import { clientIp, isPrivateIp } from "./client-ip.js";
 
-const DISABLED = /^(1|true|yes)$/i.test(String(process.env.VPN_BLOCK_DISABLED || ""));
-const API_KEY = DISABLED ? "" : (process.env.PROXYCHECK_API_KEY || "");
-const ALLOWED_IPS = new Set(String(process.env.VPN_ALLOWED_IPS || "").split(",").map((s) => s.trim()).filter(Boolean));
+const API_KEY = process.env.PROXYCHECK_API_KEY || "";
 
 const TTL_RESULT_MS = 12 * 60 * 60 * 1000;
 const TTL_FLAGGED_MS = 60 * 60 * 1000;
@@ -11,9 +9,7 @@ const TTL_FAILED_MS = 5 * 60 * 1000;
 const LOOKUP_TIMEOUT_MS = 1500;
 const MAX_CACHE = 20000;
 
-const BLOCK_TYPES = new Set(
-  String(process.env.VPN_BLOCK_TYPES || "vpn,tor").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
-);
+const BLOCK_TYPES = new Set(["vpn", "tor"]);
 const CARRIER_RE = new RegExp(
   process.env.VPN_CARRIER_ALLOW_REGEX ||
     "\\b(mtn|airtel|glo|globacom|9mobile|etisalat|vodafone|t-mobile|verizon|safaricom|orange|telkom|ntel)\\b",
@@ -68,18 +64,9 @@ function remember(ip, result) {
   cache.set(ip, { vpn: !!result.vpn, until: Date.now() + (result.ok ? (result.vpn ? TTL_FLAGGED_MS : TTL_RESULT_MS) : TTL_FAILED_MS) });
 }
 
-const recent = [];
-let pausedUntil = 0;
 function noteResult(ip, result) {
   if (!result.ok) return;
   if (result.vpn) console.warn(`[vpn-guard] flagged ip=${ip} type=${result.type}`);
-  recent.push(!!result.vpn);
-  if (recent.length > 40) recent.shift();
-  if (recent.length >= 12 && recent.filter(Boolean).length / recent.length >= 0.8) {
-    pausedUntil = Date.now() + 30 * 60 * 1000;
-    recent.length = 0;
-    console.warn("[vpn-guard] almost every visitor was flagged as VPN. Blocking paused for 30 minutes. Check /api/security/my-ip.");
-  }
 }
 
 function startLookup(ip) {
@@ -96,7 +83,7 @@ function startLookup(ip) {
 
 export async function isVpnIp(rawIp) {
   const ip = normalizeIp(rawIp);
-  if (!API_KEY || isPrivateIp(ip) || ALLOWED_IPS.has(ip)) return false;
+  if (!API_KEY || isPrivateIp(ip)) return false;
   const hit = cache.get(ip);
   if (hit && hit.until > Date.now()) return hit.vpn;
   const result = await Promise.race([
@@ -196,12 +183,11 @@ export async function vpnGuard(req, res, next) {
   if (!API_KEY) {
     if (!warnedNoKey) {
       warnedNoKey = true;
-      console.warn("[vpn-guard] PROXYCHECK_API_KEY is not set, VPN blocking is OFF.");
+      console.warn("[vpn-guard] PROXYCHECK_API_KEY is not set; configure it in the production environment to enable VPN blocking.");
     }
     return next();
   }
   if (isExempt(req)) return next();
-  if (Date.now() < pausedUntil) return next();
   let blocked = false;
   try {
     blocked = await isVpnIp(clientIp(req));

@@ -4180,7 +4180,7 @@ app.post("/api/session", requireSiteOrigin, passwordLoginLimiter, async (req, re
     if (authTimeMs === null) {
       return res.status(401).json({ code: "invalid-auth-time", error: "Could not verify the sign-in time. Please sign in again." });
     }
-    if (req.body && req.body.privateMode === true && !/^(1|true|yes)$/i.test(String(process.env.ALLOW_PRIVATE_BROWSING || process.env.ALLOW_PRIVATE_LOGIN || ""))) {
+    if (req.body && req.body.privateMode === true) {
       return res.status(403).json({ code: "private-mode", error: "Private browsing detected. Open this page in a normal browser window to log in." });
     }
     const deviceBlock = await enforceLoginDevice(req, decoded.uid);

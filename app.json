@@ -11,6 +11,10 @@
     "NODE_ENV": {
       "value": "production"
     },
+    "PROXYCHECK_API_KEY": {
+      "description": "Proxycheck API key required to identify and block VPN/Tor connections.",
+      "required": true
+    },
     "FIREBASE_SERVICE_ACCOUNT_KEY": {
       "description": "The complete Firebase Admin service-account JSON object, including its surrounding braces.",
       "required": true

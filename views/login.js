@@ -807,10 +807,19 @@ async function captureFaceForDevice(){
   }
 }
 
+async function refreshPrivateModeStatus(){
+  if (window.EsPrivate && typeof window.EsPrivate.gate === 'function') {
+    const detected = await window.EsPrivate.gate();
+    window.__esPrivateMode = window.__esPrivateMode === true || detected === true;
+  }
+  return window.__esPrivateMode === true;
+}
+
 async function establishSession(idToken, remember, altcha, faceDescriptor){
   let data;
   try {
-    data = await postJSON('/api/session', { idToken, remember, altcha, faceDescriptor, privateMode: window.__esPrivateMode === true });
+    const privateMode = await refreshPrivateModeStatus();
+    data = await postJSON('/api/session', { idToken, remember, altcha, faceDescriptor, privateMode });
   } catch (err) {
     if (err.code === 'device/face-required' && !faceDescriptor) {
       const descriptor = await captureFaceForDevice();
@@ -1055,7 +1064,8 @@ document.getElementById('signupForm').addEventListener('submit', async (e) => {
       relay: { type: 'customToken', customToken },
       label: 'Firebase sign-in',
     });
-    await postJSON('/api/session', { idToken, remember: true });
+    const privateMode = await refreshPrivateModeStatus();
+    await postJSON('/api/session', { idToken, remember: true, privateMode });
     window.location.href = postSignInTarget();
   } catch (err) {
     btn.disabled = false;
