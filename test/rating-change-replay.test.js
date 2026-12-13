@@ -71,9 +71,19 @@ test("friendly and short-aborted results are excluded from reconstructed totals"
   const replayed = replayRatingChanges(matches);
   assert.deepEqual(replayed.summary, {
     input: 3, rated: 1, countedUnrated: 0, skippedFriendly: 1,
-    skippedAborted: 1, skippedDuplicate: 0, skippedPairLimit: 0,
+    skippedAborted: 1, skippedMinimumMoves: 0, skippedDuplicate: 0, skippedPairLimit: 0,
   });
   assert.equal(replayed.states.get("chess").get("A").played, 1);
+});
+
+test("replay skips verified short Chess games but keeps legacy records without color metadata", () => {
+  const replayed = replayRatingChanges([
+    chess("legacy", 100),
+    chess("verified-short", 200, "win", { moveColorsKnown: true, movesByColor: { w: 3, b: 2 } }),
+    chess("verified-enough", 300, "win", { moveColorsKnown: true, movesByColor: { w: 3, b: 3 } }),
+  ]);
+  assert.equal(replayed.summary.skippedMinimumMoves, 1);
+  assert.equal(replayed.states.get("chess").get("A").played, 2);
 });
 
 test("history without an exact timestamp or match length is rejected", () => {

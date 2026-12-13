@@ -7,6 +7,7 @@ const CHESS_CORRECTIONS = "chessRatingCorrections";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RATED_PAIR_LIMIT = 5;
 const COUNTED_PAIR_LIMIT = 12;
+export const MIN_COUNTED_CHESS_MOVES = 3;
 const RECENT_KEEP = 12;
 const GAME_KEYS = ["chess", "whot", "snakes", "ttt", "ludo"];
 
@@ -54,11 +55,20 @@ export function classifyEnding(kind, reason, length) {
 export function outcomesFromChess(game) {
   const winner = game.result ? game.result.winner : null;
   const outcome = (c) => (winner == null ? "draw" : winner === c ? "win" : "loss");
+  const moves = Array.isArray(game.moves) ? game.moves : [];
+  const movesByColor = { w: 0, b: 0 };
+  let moveColorsKnown = true;
+  for (const move of moves) {
+    if (move && (move.color === "w" || move.color === "b")) movesByColor[move.color] += 1;
+    else moveColorsKnown = false;
+  }
   return {
     kind: "chess",
     gameId: game.id,
     reason: game.result ? game.result.reason : null,
-    length: game.moves ? game.moves.length : 0,
+    length: moves.length,
+    movesByColor,
+    moveColorsKnown,
     gameMode: String(game.gameMode || "quick"),
     friendly: game.friendly === true,
     players: ["w", "b"].map((color) => {
@@ -227,6 +237,12 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     ))) return { skipped: "bad_outcome" };
     if (result.friendly === true) return { skipped: "friendly" };
     if (classifyEnding(kind, result.reason, result.length) === "aborted") return { skipped: "aborted" };
+    if (kind === "chess" && result.moveColorsKnown === true) {
+      const movesByColor = result.movesByColor || {};
+      if (Number(movesByColor.w) < MIN_COUNTED_CHESS_MOVES || Number(movesByColor.b) < MIN_COUNTED_CHESS_MOVES) {
+        return { skipped: "minimum_moves" };
+      }
+    }
     const t = now();
     return db.runTransaction(async (tx) => {
       const refs = players.map((p) => refOf(p.uid));

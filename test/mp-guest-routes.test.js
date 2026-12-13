@@ -23,7 +23,7 @@ function profileOf(uid) {
   return { uid, firstName: uid, lastName: "", username: uid.toLowerCase(), showProfilePhoto: false };
 }
 
-async function boot(kind, fake) {
+async function boot(kind, fake, profileResolver = profileOf) {
   const cfg = KINDS[kind];
   const handlers = new Map();
   const router = {
@@ -37,7 +37,7 @@ async function boot(kind, fake) {
     requireAuth: (req, res, next) => (req.uid ? next() : res.status(401).json({ error: "not_authenticated" })),
     requireSiteOrigin: pass,
     SimpleRateLimiter: Limiter,
-    getUserProfile: async (uid) => profileOf(uid),
+    getUserProfile: async (uid) => profileResolver(uid),
     searchUsersByUsername: async () => [],
     creditCompetitiveGameWin: async () => {},
     persistence,
@@ -270,6 +270,23 @@ test("guest links expire only by their own rules, not because of a restart", asy
   const gone = await c.call("GET", "/api/chess/guest/info/:token", { params: { token } });
   assert.notEqual(gone.body.status, "open", "a record past its own expiry is removed on boot");
   assert.equal(docs.has(key), false);
+});
+
+test("chess guest info keeps hosted photos direct and scopes embedded photos to the guest token", async () => {
+  const fake = createFakeFirestore();
+  let photoURL = "https://images.example.test/host.jpg";
+  const w = await boot("chess", fake, (uid) => ({ ...profileOf(uid), photoURL, showProfilePhoto: true }));
+  w.connectUser("HOST");
+  const created = await w.call("POST", "/api/chess/guest/links", { uid: "HOST", body: { color: "white" } });
+  const token = created.body.link.token;
+
+  const hosted = await w.call("GET", "/api/chess/guest/info/:token", { params: { token } });
+  assert.equal(hosted.body.host.photo, photoURL);
+
+  photoURL = "data:image/png;base64,QUJD";
+  const embedded = await w.call("GET", "/api/chess/guest/info/:token", { params: { token } });
+  assert.equal(embedded.body.host.photo, `/api/chess/guest/avatar/${token}`);
+  await w.persistence.shutdown();
 });
 
 test("chess: a friendly Standard challenge stays unrated after acceptance and a completed result", async () => {

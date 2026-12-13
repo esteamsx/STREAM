@@ -701,7 +701,18 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
     if (status === "open" || (status === "playing" && you)) {
       try {
         const host = await getUserProfile(l.hostUid);
-        if (host) out.host = { name: [host.firstName, host.lastName].filter(Boolean).join(" ") || host.username || "", username: host.username || "", photo: photoFor(l.hostUid, host) ? `/api/chess/guest/avatar/${encodeURIComponent(l.token)}` : null };
+        if (host) {
+          const hostPhoto = photoFor(l.hostUid, host);
+          out.host = {
+            name: [host.firstName, host.lastName].filter(Boolean).join(" ") || host.username || "",
+            username: host.username || "",
+            // Hosted photos are safe to load directly. Embedded photos stay
+            // behind the token-scoped endpoint because they have no public URL.
+            photo: hostPhoto && hostPhoto.startsWith("/api/chess/avatar/")
+              ? `/api/chess/guest/avatar/${encodeURIComponent(l.token)}`
+              : hostPhoto || null,
+          };
+        }
       } catch { /* the page still works without the host details */ }
     }
     res.json(out);

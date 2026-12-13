@@ -23,6 +23,27 @@ test("a finished game updates games, wins, losses and the rating for both player
   assert.ok(a.rating > 5 && b.rating < 5);
 });
 
+test("verified Chess results with fewer than three moves by either color are skipped", async () => {
+  const { stats, fake } = make();
+  const result = duel("too-short", "A", "B", "win", {
+    moveColorsKnown: true,
+    movesByColor: { w: 3, b: 2 },
+  });
+  assert.equal((await stats.recordResult(result)).skipped, "minimum_moves");
+  assert.equal(fake.raw("playerStats", "A"), undefined);
+  assert.equal(fake.raw("chessLeaderboard", "A"), undefined);
+});
+
+test("verified Chess results with at least three moves by both colors are counted", async () => {
+  const { stats } = make();
+  const result = duel("long-enough", "A", "B", "win", {
+    moveColorsKnown: true,
+    movesByColor: { w: 3, b: 3 },
+  });
+  assert.equal((await stats.recordResult(result)).rated, true);
+  assert.deepEqual(await stats.getStats("A", "chess"), { played: 1, wins: 1, losses: 0, draws: 0, rating: 6.6, rated: true });
+});
+
 test("rated results store trend percentages independently for other games", async () => {
   const { stats, fake } = make();
   const ludo = outcomesFromSeats("ludo", {
@@ -88,7 +109,7 @@ test("draws count as draws for both players", async () => {
   assert.equal(a.rating, 5);
 });
 
-test("material advantage timeout protection is counted and rated as a draw exactly once", async () => {
+test("a verified material-advantage timeout with no moves is skipped as too short", async () => {
   const { stats } = make();
   const result = outcomesFromChess({
     id: "timeout-material-draw",
@@ -97,11 +118,11 @@ test("material advantage timeout protection is counted and rated as a draw exact
     result: { winner: null, reason: "timeout_material_draw" },
   });
   assert.deepEqual(result.players.map((p) => p.outcome), ["draw", "draw"]);
-  assert.equal((await stats.recordResult(result)).rated, true);
-  assert.equal((await stats.recordResult(result)).skipped, "duplicate");
+  assert.equal((await stats.recordResult(result)).skipped, "minimum_moves");
+  assert.equal((await stats.recordResult(result)).skipped, "minimum_moves");
   for (const uid of ["A", "B"]) {
     const player = await stats.getStats(uid, "chess");
-    assert.deepEqual([player.played, player.wins, player.losses, player.draws, player.rating], [1, 0, 0, 1, 5]);
+    assert.deepEqual([player.played, player.wins, player.losses, player.draws, player.rating], [0, 0, 0, 0, 5]);
   }
 });
 

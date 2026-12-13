@@ -1,5 +1,5 @@
 import { RATING_START, rateMatch, roundRating, glickoRate, GLICKO_RD_MAX } from "./player-rating.js";
-import { classifyEnding, isGuestUid } from "./player-stats.js";
+import { classifyEnding, isGuestUid, MIN_COUNTED_CHESS_MOVES } from "./player-stats.js";
 
 // Keep these aligned with player-stats.js. Replay uses the same 24-hour pair
 // window and caps so skipped/unrated rematches do not distort later ratings.
@@ -64,7 +64,7 @@ export function replayRatingChanges(matches) {
     .sort((a, b) => a.match.recordedAt - b.match.recordedAt || a.index - b.index)
     .map(({ match }) => match);
   const states = new Map();
-  const summary = { input: ordered.length, rated: 0, countedUnrated: 0, skippedFriendly: 0, skippedAborted: 0, skippedDuplicate: 0, skippedPairLimit: 0 };
+  const summary = { input: ordered.length, rated: 0, countedUnrated: 0, skippedFriendly: 0, skippedAborted: 0, skippedMinimumMoves: 0, skippedDuplicate: 0, skippedPairLimit: 0 };
 
   const stateFor = (kind, uid) => {
     if (!states.has(kind)) states.set(kind, new Map());
@@ -77,6 +77,13 @@ export function replayRatingChanges(matches) {
     const entries = match.players.map((player) => ({ ...player, state: stateFor(match.kind, player.uid) }));
     if (match.friendly === true) { summary.skippedFriendly += 1; continue; }
     if (classifyEnding(match.kind, match.reason, match.length) === "aborted") { summary.skippedAborted += 1; continue; }
+    if (match.kind === "chess" && match.moveColorsKnown === true) {
+      const movesByColor = match.movesByColor || {};
+      if (Number(movesByColor.w) < MIN_COUNTED_CHESS_MOVES || Number(movesByColor.b) < MIN_COUNTED_CHESS_MOVES) {
+        summary.skippedMinimumMoves += 1;
+        continue;
+      }
+    }
     if (entries.some((entry) => entry.state.recent.includes(match.gameId))) { summary.skippedDuplicate += 1; continue; }
 
     let counted = true;
