@@ -1,100 +1,78 @@
 import { badgeSvg, ensureRatingBadgeStyle } from "/rating-badges.js";
-import { TIER_IDS } from "/rating-tiers.js";
+import { TIER_IDS, tierById } from "/rating-tiers.js";
 
-// Floating rating badges use the existing tier artwork and game-stats data.
-// Positions are intentionally irregular rather than arranged on a circle.
 const STYLE_ID = "esBadgeRingStyle";
 const RING_CLASS = "esbr";
 const CACHE_MS = 20 * 1000;
+const LEVEL_CACHE_MS = 5 * 60 * 1000;
 const POLL_MS = 45 * 1000;
-const HIDE_TIERS = [];
-
-// Coordinates and sizes are percentages of the avatar box, so the scatter scales
-// naturally on small and large avatars. The standard profile scatter deliberately
-// reaches well into the open space at either side instead of forming a close halo.
-const SCATTER_SLOTS = [
-  { x: -115, y: 10, s: 0.16, o: 0.9, r: -23 },
-  { x: -42, y: 5, s: 0.23, o: 0.86, r: 14 },
-  { x: -78, y: 49, s: 0.14, o: 0.94, r: -8 },
-  { x: -96, y: 87, s: 0.2, o: 0.85, r: 21 },
-  { x: 126, y: 11, s: 0.24, o: 1, r: -13 },
-  { x: 174, y: 8, s: 0.15, o: 0.96, r: 26 },
-  { x: 197, y: 42, s: 0.21, o: 0.9, r: -22 },
-  { x: 153, y: 83, s: 0.17, o: 0.88, r: 10 },
-];
-const TIGHT_SLOTS = [
-  { x: -28, y: 8, s: 0.13, o: 0.9, r: -14 },
-  { x: -20, y: -15, s: 0.15, o: 0.86, r: 8 },
-  { x: 36, y: -25, s: 0.17, o: 1, r: -8 },
-  { x: 70, y: -14, s: 0.13, o: 0.88, r: 14 },
-  { x: 106, y: 8, s: 0.14, o: 0.98, r: -12 },
-  { x: 113, y: 48, s: 0.15, o: 0.9, r: 10 },
-  { x: 102, y: 76, s: 0.13, o: 0.82, r: -17 },
-  { x: -27, y: 68, s: 0.14, o: 0.92, r: 9 },
-];
 
 const CSS = `
-.esbr{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:visible}
-.esbr-b{appearance:none;position:absolute;left:var(--x);top:var(--y);width:var(--s);padding:0;border:0;background:transparent;transform:translate(-50%,-50%) rotate(var(--r));opacity:var(--o);pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.esbr-b:focus-visible{outline:2px solid var(--accent,#00E0FF);outline-offset:2px;border-radius:50%}
-.esbr-b:active .esbr-in{transform:scale(.9)}
-.esbr-in{position:relative;display:block;line-height:0;animation:esbrPop .6s cubic-bezier(.2,.9,.3,1.25) both,esbrFloat var(--fd) ease-in-out infinite}
-.esbr-in::before{content:"";position:absolute;inset:-8%;border-radius:50%;background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.24),rgba(255,255,255,.06) 55%,rgba(255,255,255,0) 74%);border:1px solid rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
-:root[data-theme="light"] .esbr-in::before{background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.75),rgba(255,255,255,.3) 58%,rgba(255,255,255,0) 76%);border-color:rgba(255,255,255,.7)}
-.esbr-in svg{position:relative;display:block;width:100%;height:auto;filter:drop-shadow(0 2px 5px var(--rt-glow,rgba(0,0,0,.35)))}
-.esbr-diamond .rb-sparkle{animation:rbTwinkle 2.6s ease-in-out infinite;transform-origin:center}
-@keyframes esbrPop{from{opacity:0;transform:translateY(8px) scale(.4) rotate(-40deg)}to{opacity:1;transform:translateY(0) scale(1) rotate(0)}}
-@keyframes esbrFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(4deg)}}
-@media (prefers-reduced-motion:reduce){.esbr-in{animation:none}.esbr-diamond .rb-sparkle{animation:none}}
+.esbr{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:visible}
+.esbr-b{appearance:none;position:absolute;padding:0;border:0;background:none;line-height:0;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.esbr-level{left:4%;top:88%;width:max(22px,42%)}
+.esbr-rank{left:96%;top:14%;width:max(22px,44%)}
+.esbr-b svg{display:block;width:100%;height:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55)) drop-shadow(0 0 6px var(--rt-glow,rgba(0,0,0,.2)))}
+.esbr-b:focus-visible{outline:2px solid var(--accent,#00E0FF);border-radius:8px}
+.esbr-b:active{transform:translate(-50%,-50%) scale(.92)}
+.esbr .rb-sparkle{animation:rbTwinkle 2.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.esbr .rb-sparkle{animation:none}}
 `;
 
 function ensureStyle() {
-  if (typeof document === "undefined" || document.getElementById(STYLE_ID)) return;
+  if (document.getElementById(STYLE_ID)) return;
   const s = document.createElement("style");
   s.id = STYLE_ID;
   s.textContent = CSS;
   document.head.appendChild(s);
 }
 
-const round = (n) => Math.round(n * 100) / 100;
+const METALS = [["#d6ffe9", "#22b978", "#064a32"], ["#d9ecff", "#2f7df0", "#0b2a6b"], ["#f0ddff", "#9446e8", "#33106b"], ["#ffd9df", "#e02f4f", "#5e0718"], ["#fff3b0", "#f0a500", "#6b2d00"]];
+const WING = "M24 40 L2 22 L10 42 L0 46 L14 58 L8 68 L30 72 Z";
+let levelArtId = 0;
 
-function buildRing(tierId, state) {
+export function levelBadgeSvg(level) {
+  const band = Math.floor((level - 1) / 5);
+  const [light, main, dark] = METALS[Math.min(band, METALS.length - 1)];
+  const id = "eslv" + (++levelArtId);
+  const wings = band > 0 ? `<path id="${id}w" d="${WING}" fill="url(#${id})" stroke="${light}"/><use href="#${id}w" transform="matrix(-1 0 0 1 100 0)"/>` : "";
+  const crown = band > 2 ? `<path d="M32 16 L38 1 L44 10 L50 -4 L56 10 L62 1 L68 16 Z" fill="url(#${id})" stroke="${light}"/>` : "";
+  const pips = (level - 1) % 5 + 1;
+  let gems = "";
+  for (let i = 0; i < pips; i++) gems += `<path d="M${50 + (i - (pips - 1) / 2) * 10} 76 l4 5 -4 5 -4 -5 Z" fill="${light}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -6 104 108" role="img" aria-label="Achievement level ${level}">` +
+    `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${light}"/><stop offset=".45" stop-color="${main}"/><stop offset="1" stop-color="${dark}"/></linearGradient></defs>` +
+    wings + crown +
+    `<path d="M50 10 L80 28 V68 L50 98 L20 68 V28 Z" fill="url(#${id})" stroke="${light}" stroke-width="3"/>` +
+    `<path d="M50 20 L71 33 V64 L50 85 L29 64 V33 Z" fill="${dark}" stroke="${main}" stroke-width="2"/>` +
+    `<text x="50" y="64" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="${level > 99 ? 22 : 34}" fill="#fff">${level}</text>` +
+    gems + `</svg>`;
+}
+
+function buildRing(state) {
   const ring = document.createElement("span");
   ring.className = RING_CLASS;
-  ring.dataset.tier = tierId;
   ring.setAttribute("role", "group");
-  ring.setAttribute("aria-label", (state.playerName ? state.playerName + "'s" : "Player") + " rating badges");
-  const slots = state.tight ? TIGHT_SLOTS : SCATTER_SLOTS;
-
-  slots.forEach((slot, i) => {
+  const who = state.playerName || "player";
+  ring.setAttribute("aria-label", who + "'s badges");
+  const add = (kind, html, label) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "esbr-b rt-" + tierId;
-    button.setAttribute("aria-label", "View " + (state.playerName || "player") + "'s game ratings");
-    button.title = "View " + (state.playerName || "player") + "'s game ratings";
-    button.style.cssText =
-      "--x:" + slot.x + "%;--y:" + slot.y + "%;--s:" + round(slot.s * 100) + "%;--o:" + slot.o +
-      ";--r:" + slot.r + "deg;--fd:" + round(3.2 + (i % 4) * 0.55) + "s";
-
-    const inner = document.createElement("span");
-    inner.className = "esbr-in" + (tierId === "diamond" ? " esbr-diamond" : "");
-    inner.style.animationDelay = round(0.05 * i) + "s," + round(0.65 + 0.05 * i + (i % 3) * 0.4) + "s";
-    inner.innerHTML = badgeSvg(tierId, { size: 48 });
-    button.appendChild(inner);
+    button.className = "esbr-b esbr-" + kind + (kind === "rank" ? " rt-" + state.tier : "");
+    button.setAttribute("aria-label", "View " + who + "'s game ratings. " + label);
+    button.title = label;
+    button.innerHTML = html;
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      if (typeof state.onBadgeTap === "function") {
-        state.onBadgeTap(event, { uid: state.uid, tier: tierId });
-      } else {
-        state.host.dispatchEvent(new CustomEvent("es-rating-badge-tap", {
-          bubbles: true,
-          detail: { uid: state.uid, tier: tierId },
-        }));
-      }
+      const detail = { uid: state.uid, tier: state.tier, level: state.level };
+      if (state.onBadgeTap) state.onBadgeTap(event, detail);
+      else state.host.dispatchEvent(new CustomEvent("es-rating-badge-tap", { bubbles: true, detail }));
     });
     ring.appendChild(button);
-  });
+  };
+  if (state.level) add("level", levelBadgeSvg(state.level), "Achievement level " + state.level);
+  if (state.tier) add("rank", badgeSvg(state.tier, { size: 48 }), tierById(state.tier).name + " rating");
   return ring;
 }
 
@@ -126,6 +104,25 @@ function loadTier(uid, { force = false } = {}) {
   return p;
 }
 
+const levelCache = new Map();
+
+function loadLevel(uid) {
+  const key = uid || "self";
+  const hit = levelCache.get(key);
+  if (hit && Date.now() - hit.at < LEVEL_CACHE_MS) return hit.value;
+  const value = fetch(uid ? "/api/achievements/user/" + encodeURIComponent(uid) : "/api/achievements", { credentials: "same-origin", headers: { Accept: "application/json" } })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      const level = Number(data && data.level && typeof data.level === "object" ? data.level.level : data && data.level);
+      if (level >= 1) return Math.floor(level);
+      levelCache.delete(key);
+      return null;
+    })
+    .catch(() => { levelCache.delete(key); return null; });
+  levelCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
 // ---- attaching to avatars ----
 
 const attached = new Map(); // host -> { uid, tight, tier, token, observer }
@@ -135,31 +132,36 @@ function removeRing(host) {
   host.querySelectorAll(":scope > ." + RING_CLASS).forEach((node) => node.remove());
 }
 
-function showTier(host, state, tier) {
-  if (state.tier === tier && host.querySelector(":scope > ." + RING_CLASS)) return;
-  state.tier = tier;
+function render(host, state) {
   state.mutating = true;
   removeRing(host);
-  if (tier && !HIDE_TIERS.includes(tier)) {
+  if (state.tier || state.level) {
     ensureRatingBadgeStyle();
     ensureStyle();
     if (getComputedStyle(host).position === "static") host.style.position = "relative";
-    state.host = host;
-    host.appendChild(buildRing(tier, state));
+    host.appendChild(buildRing(state));
   }
+  if (state.observer) state.observer.takeRecords();
   state.mutating = false;
+}
+
+function update(host, state, force) {
+  const token = state.token;
+  Promise.all([loadTier(state.uid, { force }), loadLevel(state.uid)]).then(([tier, level]) => {
+    if (attached.get(host) !== state || state.token !== token) return;
+    if (state.tier === tier && state.level === level && host.querySelector(":scope > ." + RING_CLASS)) return;
+    state.tier = tier;
+    state.level = level;
+    render(host, state);
+  });
 }
 
 function watchHost(host, state) {
   // Pages rewrite avatar text and images with textContent, which would wipe the
   // ring. Put it back whenever that happens.
   state.observer = new MutationObserver(() => {
-    if (state.mutating || !state.tier) return;
-    if (!host.querySelector(":scope > ." + RING_CLASS)) {
-      const tier = state.tier;
-      state.tier = null;
-      showTier(host, state, tier);
-    }
+    if (state.mutating || !(state.tier || state.level)) return;
+    if (!host.querySelector(":scope > ." + RING_CLASS)) render(host, state);
   });
   state.observer.observe(host, { childList: true });
 }
@@ -182,10 +184,10 @@ export function attachBadgeRing(host, opts = {}) {
   clearBadgeRing(host);
   const state = {
     uid: opts.uid ? String(opts.uid) : "",
-    tight: !!opts.tight,
     playerName: opts.playerName ? String(opts.playerName) : "",
     onBadgeTap: typeof opts.onBadgeTap === "function" ? opts.onBadgeTap : null,
     tier: null,
+    level: null,
     token: 1,
     observer: null,
     mutating: false,
@@ -193,11 +195,7 @@ export function attachBadgeRing(host, opts = {}) {
   };
   attached.set(host, state);
   watchHost(host, state);
-  const token = state.token;
-  loadTier(state.uid).then((tier) => {
-    if (attached.get(host) !== state || state.token !== token) return;
-    showTier(host, state, tier);
-  });
+  update(host, state, false);
   startPolling();
 }
 
@@ -208,11 +206,7 @@ function refreshAll(force) {
       return;
     }
     if (host.offsetParent === null && getComputedStyle(host).position !== "fixed") return;
-    const token = state.token;
-    loadTier(state.uid, { force }).then((tier) => {
-      if (attached.get(host) !== state || state.token !== token) return;
-      showTier(host, state, tier);
-    });
+    update(host, state, force);
   });
 }
 

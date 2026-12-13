@@ -9,25 +9,10 @@ const profilePage = read("../views/profile.js");
 const siteUi = read("../public/site-ui.js");
 const liveTvPage = read("../views/live-tv.js");
 
-test("rating badges use irregular responsive offsets instead of a circular arc", () => {
-  assert.match(ring, /const SCATTER_SLOTS = \[/);
-  assert.match(ring, /const TIGHT_SLOTS = \[/);
-  assert.match(ring, /left:var\(--x\);top:var\(--y\);width:var\(--s\)/);
-  assert.doesNotMatch(ring, /Math\.sin|Math\.cos|const SLOTS =|const TIGHT_SLOTS = SLOTS/);
-  assert.match(ring, /\{ x: -115, y: 10/);
-  assert.match(ring, /\{ x: 197, y: 42/);
-  assert.match(ring, /esbrFloat/);
-});
-
-test("side badges vary in scale and rotation for a naturally scattered look", () => {
-  const scatterBlock = ring.match(/const SCATTER_SLOTS = \[([\s\S]*?)\n\];/)?.[1] ?? "";
-  const badges = [...scatterBlock.matchAll(/s: ([\d.]+), o: [\d.]+, r: (-?\d+)/g)]
-    .map(([, size, angle]) => ({ size: Number(size), angle: Number(angle) }));
-  assert.equal(badges.length, 8);
-  assert.equal(new Set(badges.map(({ size }) => size)).size, 8);
-  assert.ok(Math.max(...badges.map(({ size }) => size)) - Math.min(...badges.map(({ size }) => size)) >= 0.09);
-  assert.ok(Math.min(...badges.map(({ angle }) => angle)) <= -23);
-  assert.ok(Math.max(...badges.map(({ angle }) => angle)) >= 26);
+test("one level badge and one rating badge sit on opposite corners", () => {
+  assert.match(ring, /\.esbr-level\{left:4%;top:88%/);
+  assert.match(ring, /\.esbr-rank\{left:96%;top:14%/);
+  assert.match(ring, /\/api\/achievements\/user\//);
 });
 
 test("floating badges are accessible buttons and call the supplied ratings action", () => {
