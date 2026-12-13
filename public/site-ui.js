@@ -596,7 +596,7 @@ async function esOpenPreviewRatings(user){
   }
 }
 function esMpvBadgeRing(user){
-  import('/profile-badge-ring.js?v=3').then(function(m){
+  import('/profile-badge-ring.js?v=5').then(function(m){
     var av = document.getElementById('esMpvAvatar');
     if (user && user.uid) m.attachBadgeRing(av, {
       uid: user.uid,

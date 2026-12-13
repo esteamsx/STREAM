@@ -106,10 +106,12 @@ input{font-family:inherit}
 .pf-avatar-check svg{width:34px;height:34px;color:#3DDC84}
 .pf-avatar-edit-badge{
   position:absolute;bottom:-1px;right:-1px;width:26px;height:26px;border-radius:50%;
-  z-index:2;background:var(--accent);display:flex;align-items:center;justify-content:center;
+  z-index:6;background:var(--accent);display:flex;align-items:center;justify-content:center;
   border:2px solid var(--dark);color:#04141a;
 }
 .pf-avatar-edit-badge svg{width:13px;height:13px}
+.pf-avatar-wrap:has(.esbr-frame){margin:26px 30px}
+.pf-avatar-wrap:has(.esbr-frame) .pf-avatar-edit-badge{right:-28px;bottom:-12px}
 
 .pf-loader{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
@@ -2776,7 +2778,7 @@ document.getElementById('flistSearch').addEventListener('input', (e) => {
 });
 
 function mpvBadgeRing(user){
-  import('/profile-badge-ring.js?v=3').then((m) => {
+  import('/profile-badge-ring.js?v=5').then((m) => {
     const av = document.getElementById('mpvAvatar');
     if (user && user.uid) {
       m.attachBadgeRing(av, {
@@ -2952,7 +2954,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     document.getElementById('pfWrap').style.display = 'block';
     setAvatar(user);
     setProfileAvatarCrown(user.uid, !!user.isSelf);
-    if (user.isViewerLoggedIn && user.uid) import('/profile-badge-ring.js?v=3').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
+    if (user.isViewerLoggedIn && user.uid) import('/profile-badge-ring.js?v=5').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
       uid: user.uid,
       playerName: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username,
       onBadgeTap: () => openPlayerRatingsCard(user),
@@ -3099,7 +3101,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   setAvatar(profile);
   setProfileAvatarCrown(profile.uid, true);
   renderAchievementsSection(profile.uid, true);
-  import('/profile-badge-ring.js?v=3').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
+  import('/profile-badge-ring.js?v=5').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
     playerName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.username,
     onBadgeTap: () => openPlayerRatingsCard(profile, { selfEndpoint: true }),
   })).catch(() => {});

@@ -41,10 +41,11 @@ const CSS = `
 .esbr-diamond .rb-sparkle{animation:rbTwinkle 2.6s ease-in-out infinite;transform-origin:center}
 @keyframes esbrPop{from{opacity:0;transform:translateY(8px) scale(.4) rotate(-40deg)}to{opacity:1;transform:translateY(0) scale(1) rotate(0)}}
 @keyframes esbrFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(4deg)}}
-.esbr-frame{position:absolute;left:50%;top:50%;width:144%;height:144%;max-width:none;transform:translate(-50%,-50%);pointer-events:none;overflow:visible;filter:drop-shadow(0 0 5px var(--rt-glow))}
-.esbr-level{position:absolute;left:50%;top:99%;width:max(16px,48%);line-height:0;transform:translate(-50%,-50%);z-index:1;pointer-events:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+.esbr-frame{position:absolute;left:50%;top:50%;width:210%;height:210%;max-width:none;transform:translate(-50%,-50%);pointer-events:none;overflow:visible;filter:drop-shadow(0 0 5px var(--rt-glow))}
+.esbr-level{position:absolute;left:50%;top:103%;width:max(18px,60%);line-height:0;transform:translate(-50%,-50%);z-index:1;pointer-events:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
 .esbr-level svg{display:block;width:100%;height:auto}
 .esbr-passive .esbr-level{pointer-events:none}
+.esbr-passive .esbr-frame{width:150%;height:150%}
 @media (prefers-reduced-motion:reduce){.esbr-in{animation:none}.esbr-diamond .rb-sparkle{animation:none}}
 `;
 
@@ -60,51 +61,83 @@ const METALS = [["#d6ffe9", "#22b978", "#064a32"], ["#d9ecff", "#2f7df0", "#0b2a
 const WING = "M24 40 L2 22 L10 42 L0 46 L14 58 L8 68 L30 72 Z";
 let levelArtId = 0;
 
+const stops = (id, a, b, c) => `<linearGradient id="${id}" gradientUnits="objectBoundingBox" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".18" stop-color="${a}"/><stop offset=".45" stop-color="${b}"/><stop offset=".62" stop-color="${c}"/><stop offset=".8" stop-color="${b}"/><stop offset="1" stop-color="${a}"/></linearGradient>`;
+const gem = (x, y, s, fill) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 -11 L9 0 L0 11 L-9 0 Z" fill="${fill}" stroke="#fff" stroke-width="1.4"/><path d="M0 -11 L0 0 L-9 0 Z" fill="#fff" opacity=".75"/><path d="M0 0 L9 0 L0 11 Z" fill="#000" opacity=".3"/></g>`;
+
 export function levelBadgeSvg(level) {
   const band = Math.floor((level - 1) / 5);
   const [light, main, dark] = METALS[Math.min(band, METALS.length - 1)];
   const id = "eslv" + (++levelArtId);
-  const wings = band > 0 ? `<path id="${id}w" d="${WING}" fill="url(#${id})" stroke="${light}"/><use href="#${id}w" transform="matrix(-1 0 0 1 100 0)"/>` : "";
-  const crown = band > 2 ? `<path d="M32 16 L38 1 L44 10 L50 -4 L56 10 L62 1 L68 16 Z" fill="url(#${id})" stroke="${light}"/>` : "";
+  const wing = `<path d="M34 36 C22 34 10 28 0 14 C4 28 8 34 14 38 L4 37 C10 47 16 51 24 52 L14 55 C22 63 30 64 40 60 Z" fill="url(#${id})" stroke="${dark}" stroke-width="1.5"/><path d="M32 42 C22 40 14 36 8 28 M34 50 C28 51 22 49 18 45" fill="none" stroke="#fff" stroke-width="1.2" opacity=".65"/>`;
+  const crown = band > 1 ? `<path d="M34 18 L36 2 L46 11 L60 -6 L74 11 L84 2 L86 18 Z" fill="url(#${id})" stroke="${dark}" stroke-width="1.5"/>` : "";
   const pips = (level - 1) % 5 + 1;
-  let gems = "";
-  for (let i = 0; i < pips; i++) gems += `<path d="M${50 + (i - (pips - 1) / 2) * 10} 76 l4 5 -4 5 -4 -5 Z" fill="${light}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -6 104 108" role="img" aria-label="Achievement level ${level}">` +
-    `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${light}"/><stop offset=".45" stop-color="${main}"/><stop offset="1" stop-color="${dark}"/></linearGradient></defs>` +
-    wings + crown +
-    `<path d="M50 10 L80 28 V68 L50 98 L20 68 V28 Z" fill="url(#${id})" stroke="${light}" stroke-width="3"/>` +
-    `<path d="M50 20 L71 33 V64 L50 85 L29 64 V33 Z" fill="${dark}" stroke="${main}" stroke-width="2"/>` +
-    `<text x="50" y="64" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="${level > 99 ? 22 : 34}" fill="#fff">${level}</text>` +
-    gems + `</svg>`;
+  let pip = "";
+  for (let i = 0; i < pips; i++) pip += gem(60 + (i - (pips - 1) / 2) * 9, 87, 0.42, light);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -10 124 112" role="img" aria-label="Achievement level ${level}">` +
+    `<defs>${stops(id, light, main, dark)}${stops(id + "n", "#fff6c2", "#ffd34d", "#e08a00")}</defs>` +
+    wing + `<g transform="matrix(-1 0 0 1 120 0)">${wing}</g>` + crown +
+    `<path d="M60 8 L92 22 L88 64 Q80 86 60 99 Q40 86 32 64 L28 22 Z" fill="url(#${id})" stroke="${dark}" stroke-width="2.5"/>` +
+    `<path d="M60 17 L83 27 L80 62 Q74 78 60 88 Q46 78 40 62 L37 27 Z" fill="${dark}" stroke="#fff" stroke-width="1.4"/>` +
+    `<path d="M60 19 L81 28 L80 44 Q62 40 39 52 L39 28 Z" fill="#fff" opacity=".16"/>` +
+    `<text x="60" y="65" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-style="italic" font-weight="900" font-size="${level > 99 ? 27 : level > 9 ? 36 : 44}" fill="url(#${id}n)" stroke="#1a0b00" stroke-width="5" paint-order="stroke" stroke-linejoin="round">${level}</text>` +
+    pip + `</svg>`;
 }
+
 
 let frameArtId = 0;
 
-export function frameSvg(tierId) {
+export function frameSvg(tierId, animate = true) {
   const tier = tierById(tierId);
   const rank = TIER_IDS.indexOf(tierId);
   const { light, main, dark } = tier.colors;
   const id = "esfr" + (++frameArtId);
-  const paint = `fill="url(#${id})" stroke="${light}" stroke-width=".8" stroke-linejoin="round"`;
-  let side = "";
-  if (rank >= 2) side += `<path d="M-49 -16 L-66 -24 L-58 -6 L-68 4 L-55 10 L-60 24 L-46 22 Z" ${paint}/>`;
-  if (rank >= 3) [[-70, -44, 1], [-71, -30, .85], [-69, -17, .7]].forEach(([x, y, o]) => { side += `<path d="M-48 ${y + 16} Q-58 ${y - 4} ${x} ${y} Q-62 ${y + 14} -47 ${y + 26} Z" opacity="${o}" ${paint}/>`; });
-  if (rank >= 3) side += `<path d="M-44 -28 C-58 -36 -66 -48 -62 -62 C-56 -50 -46 -48 -38 -44 C-46 -42 -48 -36 -44 -28 Z" ${paint}/>`;
-  if (rank >= 4) side += `<path d="M-42 32 C-64 34 -72 18 -68 0 C-64 14 -58 16 -54 18 C-64 24 -56 34 -38 44 C-52 46 -58 54 -56 62 C-48 50 -36 56 -24 50 Z" ${paint}/>`;
-  if (rank >= 5) side += `<path d="M-34 -42 L-40 -66 L-24 -50 Z M-53 -8 L-71 -12 L-56 4 Z" ${paint}/>`;
-  let top = "";
-  if (rank >= 4) top = `<path d="M-18 -51 L-22 -68 L-9 -59 L0 -72 L9 -59 L22 -68 L18 -51 Z" ${paint}/><circle cy="-58" r="3.5" fill="${light}"/>`;
-  else if (rank >= 2) top = `<path d="M0 -66 L8 -54 L0 -46 L-8 -54 Z" ${paint}/>`;
-  let extra = "";
-  if (rank === 0) extra = `<path d="M28 -46 L36 -36 L31 -31 L42 -22" fill="none" stroke="${dark}" stroke-width="2.5"/>`;
-  if (rank === 1) extra = `<g fill="${light}"><circle cx="37.5" cy="37.5" r="2.6"/><circle cx="-37.5" cy="37.5" r="2.6"/><circle cx="-37.5" cy="-37.5" r="2.6"/><circle cx="37.5" cy="-37.5" r="2.6"/></g>`;
-  if (rank === 6) extra = `<g class="rb-sparkle" fill="#fff"><path d="M54 -54 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2 Z"/><path d="M-62 36 l1.5 4 4 1.5 -4 1.5 -1.5 4 -1.5 -4 -4 -1.5 4 -1.5 Z"/></g>`;
-  return `<svg class="esbr-frame rt-${tierId}" viewBox="-72 -72 144 144" role="img" aria-label="${tier.name} frame">` +
-    `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="-60" y1="-60" x2="60" y2="60"><stop offset="0" stop-color="${light}"/><stop offset=".45" stop-color="${main}"/><stop offset=".75" stop-color="${dark}"/><stop offset="1" stop-color="${main}"/></linearGradient></defs>` +
-    `<g>${side}</g><g transform="scale(-1 1)">${side}</g>` +
-    `<circle r="53" fill="none" stroke="url(#${id})" stroke-width="7"/>` +
-    `<circle r="49.6" fill="none" stroke="${light}" stroke-width=".9"/><circle r="56.6" fill="none" stroke="${dark}" stroke-width="1.2"/>` +
-    top + (rank >= 2 ? `<path d="M0 -61 l7 8 -7 8 -7 -8 Z" fill="${main}" stroke="#fff" stroke-width="1.2"/><path d="M0 -59 l4 6 -4 2 -4 -2 Z" fill="#fff" opacity=".8"/>` : "") + extra + `</svg>`;
+  const url = `url(#${id})`;
+  const m = `fill="${url}" stroke="${dark}" stroke-width=".8" stroke-linejoin="round"`;
+  const anim = (type, values, dur, extra = "") => animate ? `<animateTransform attributeName="transform" type="${type}" values="${values}" dur="${dur}s" repeatCount="indefinite" ${extra}/>` : "";
+  const blink = (values, dur) => animate ? `<animate attributeName="opacity" values="${values}" dur="${dur}s" repeatCount="indefinite"/>` : "";
+  const ring = (n, draw) => Array.from({ length: n }, (_, i) => `<g transform="rotate(${round(i * 360 / n)})">${draw(i)}</g>`).join("");
+  const mirror = (art) => `<g>${art}</g><g transform="scale(-1 1)">${art}</g>`;
+
+  const rays = `<g opacity="${rank >= 4 ? ".7" : ".4"}">${ring(rank >= 4 ? 24 : 12, (i) => `<path d="M48 -3 L${i % 2 ? 84 : 99} 0 L48 3 Z" fill="url(#${id}r)"/>`)}${anim("rotate", "0;360", 40)}</g>`;
+
+  const feather = (angle, len, w, fill) => `<g transform="rotate(${angle})"><path d="M46 ${w} C${len * 0.65} ${w + 7} ${len - 8} 2 ${len} -20 C${len - 14} -9 ${len * 0.68} ${-w} 46 ${-w} Z" fill="${fill}" stroke="${dark}" stroke-width=".8"/><path d="M52 1 C${len * 0.66} 3 ${len - 14} -5 ${len - 4} -16" fill="none" stroke="#fff" stroke-width=".9" opacity=".8"/></g>`;
+  const count = [3, 4, 5, 6, 7, 8, 9][rank];
+  let back = "", front = "";
+  for (let i = 0; i < count; i++) {
+    const angle = round(30 - i * (84 / count));
+    const len = 68 + i * (rank + 2) * 0.75 + rank * 2;
+    back += feather(angle - 5, len + 8, 9, `url(#${id}b)`);
+    front += feather(angle, len - 7, 6.5, url);
+  }
+  const wings = mirror(`<g>${back}${front}${anim("rotate", "0;-4;0", 3.6)}</g>`);
+
+  const flame = (angle, h, dur) => `<g transform="rotate(${angle}) translate(0 -52)"><g><path d="M-9 4 C-13 -10 2 -13 -3 ${-h} C10 -${h - 10} 3 -12 11 -9 C13 -4 12 1 9 4 Z" fill="url(#${id}f)"/>${anim("scale", "1 1;.85 1.3;1.1 .9;1 1", dur, 'additive="sum"')}</g></g>`;
+  let fire = "";
+  if (rank >= 3) for (let i = 0; i < 9; i++) fire += flame(-112 + i * 28, 20 + (i % 3) * 7 + rank * 2, 0.9 + (i % 4) * 0.17);
+
+  const bolt = (angle, dur) => `<g transform="rotate(${angle})"><path d="M60 -4 L74 3 L71 -5 L92 2" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="bevel" style="filter:drop-shadow(0 0 3px ${main})">${blink("0;0;1;0;1;0;0", dur)}</path></g>`;
+  const bolts = rank >= 5 ? bolt(34, 2.3) + bolt(146, 3.1) + bolt(-160, 2.7) + (rank === 6 ? bolt(-20, 1.9) + bolt(112, 2.1) : "") : "";
+
+  const horns = rank >= 2 ? mirror(`<path d="M14 -53 C30 -58 42 -70 40 -92 C54 -76 52 -54 36 -42 Z" ${m}/><path d="M22 -54 C34 -60 43 -70 42 -83" fill="none" stroke="#fff" stroke-width="1" opacity=".8"/>`) : "";
+  const crown = `<path d="M-26 -50 L-32 -74 L-16 -65 L-12 -84 L0 -70 L12 -84 L16 -65 L32 -74 L26 -50 Q0 -62 -26 -50 Z" ${m}/>` + gem(0, -65, 1.25, main) + (rank >= 4 ? gem(-20, -59, 0.65, light) + gem(20, -59, 0.65, light) : "");
+  const halo = rank >= 6 ? `<g><ellipse cy="-94" rx="24" ry="6" fill="none" stroke="#fff" stroke-width="3" style="filter:drop-shadow(0 0 5px ${main})"/>${anim("translate", "0 0;0 -4;0 0", 2.8)}</g>` : "";
+  const bottom = mirror(`<path d="M0 82 L12 68 C28 72 46 62 54 42 C54 66 40 76 24 78 C34 80 42 78 50 72 C40 90 18 90 0 82 Z" ${m}/>`);
+
+  const band = `<circle r="55" fill="none" stroke="${url}" stroke-width="11"/><circle r="49.4" fill="none" stroke="#fff" stroke-width="1.3"/><circle r="61" fill="none" stroke="${dark}" stroke-width="1.8"/><circle r="62.6" fill="none" stroke="${light}" stroke-width=".8"/>` +
+    `<g><circle r="55" fill="none" stroke="#fff" stroke-width="3.6" stroke-dasharray="1 5 4 3 2 8" opacity=".55"/>${anim("rotate", "360;0", 18)}</g>` +
+    `<g><circle r="55" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="38 135"/>${anim("rotate", "0;360", 4.6 - rank * 0.4)}</g>` +
+    ring(4, () => gem(55, 0, 0.75, main));
+
+  const orbit = `<g fill="#fff" style="filter:drop-shadow(0 0 3px ${main})">${ring(rank + 3, (i) => `<circle cx="${68 + (i % 3) * 8}" r="${1.2 + (i % 2)}">${blink("1;.15;1", 1.2 + (i % 4) * 0.4)}</circle>`)}${anim("rotate", "0;360", 11)}</g>`;
+  const crack = rank === 0 ? `<path d="M24 -50 L38 -38 L29 -33 L46 -22" fill="none" stroke="#1a0000" stroke-width="3.4"/>` : "";
+
+  return `<svg class="esbr-frame rt-${tierId}" viewBox="-105 -105 210 210" overflow="visible" role="img" aria-label="${tier.name} frame">` +
+    `<defs>${stops(id, light, main, dark)}${stops(id + "b", main, dark, dark)}` +
+    `<radialGradient id="${id}a"><stop offset=".45" stop-color="${main}" stop-opacity="0"/><stop offset=".6" stop-color="${main}" stop-opacity=".7"/><stop offset="1" stop-color="${main}" stop-opacity="0"/></radialGradient>` +
+    `<radialGradient id="${id}r" gradientUnits="userSpaceOnUse" r="100"><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="${main}" stop-opacity="0"/></radialGradient>` +
+    `<linearGradient id="${id}f" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${light}"/><stop offset=".65" stop-color="${main}"/><stop offset="1" stop-color="${main}" stop-opacity="0"/></linearGradient></defs>` +
+    `<g><circle r="92" fill="url(#${id}a)"/>${blink(".65;1;.65", 2.4)}</g>` +
+    rays + wings + fire + horns + bottom + band + crown + halo + crack + bolts + orbit + `</svg>`;
 }
 
 function buildRing(state) {
@@ -120,7 +153,7 @@ function buildRing(state) {
     if (state.onBadgeTap) state.onBadgeTap(event, detail);
     else state.host.dispatchEvent(new CustomEvent("es-rating-badge-tap", { bubbles: true, detail }));
   };
-  if (state.tier) ring.insertAdjacentHTML("beforeend", frameSvg(state.tier));
+  if (state.tier) ring.insertAdjacentHTML("beforeend", frameSvg(state.tier, !state.passive && !window.matchMedia("(prefers-reduced-motion: reduce)").matches));
   if (state.level) {
     const emblem = document.createElement("span");
     emblem.className = "esbr-level";
