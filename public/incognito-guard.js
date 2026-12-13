@@ -198,42 +198,77 @@
   }
 
   function show() {
-    if (overlay) return;
     css();
-    overlay = document.createElement("div");
-    overlay.className = "es-pv-ov";
-    overlay.setAttribute("role", "alertdialog");
-    overlay.innerHTML =
-      '<div class="es-pv-box">' +
-        '<div class="es-pv-icon">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
-            '<path d="M3 11l2.1-5.8A2 2 0 017 4h10a2 2 0 011.9 1.2L21 11"/><path d="M2 11h20"/>' +
-            '<g class="es-pv-eyes"><circle cx="7.5" cy="17" r="2.8"/><circle cx="16.5" cy="17" r="2.8"/><path d="M10.3 17h3.4"/></g>' +
-          '</svg>' +
-        '</div>' +
-        '<div class="es-pv-title">Private browsing detected</div>' +
-        '<div class="es-pv-text">To use this site, leave incognito or private mode and open it in a normal browser window.</div>' +
-        '<button type="button" class="es-pv-btn es-pv-retry">Try again</button>' +
-        '<ol class="es-pv-steps">' +
-          '<li>Close this private or incognito tab.</li>' +
-          '<li>Open the site in a normal browser window, then tap <b>Try again</b>.</li>' +
-          '<li>Still seeing this in a normal window? Clear your browser cache and cookies, then open the site again.</li>' +
-          '<li>Need a hand? Contact support and we will sort it out.</li>' +
-        '</ol>' +
-        '<button type="button" class="es-pv-btn es-pv-contact">Contact Support</button>' +
-      '</div>';
-    overlay.querySelector(".es-pv-retry").addEventListener("click", function () { location.reload(); });
-    overlay.querySelector(".es-pv-contact").addEventListener("click", openSupport);
-    document.documentElement.appendChild(overlay);
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.className = "es-pv-ov";
+      overlay.setAttribute("role", "alertdialog");
+      overlay.innerHTML =
+        '<div class="es-pv-box">' +
+          '<div class="es-pv-icon">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+              '<path d="M3 11l2.1-5.8A2 2 0 017 4h10a2 2 0 011.9 1.2L21 11"/><path d="M2 11h20"/>' +
+              '<g class="es-pv-eyes"><circle cx="7.5" cy="17" r="2.8"/><circle cx="16.5" cy="17" r="2.8"/><path d="M10.3 17h3.4"/></g>' +
+            '</svg>' +
+          '</div>' +
+          '<div class="es-pv-title">Private browsing detected</div>' +
+          '<div class="es-pv-text">To use this site, leave incognito or private mode and open it in a normal browser window.</div>' +
+          '<button type="button" class="es-pv-btn es-pv-retry">Try again</button>' +
+          '<ol class="es-pv-steps">' +
+            '<li>Close this private or incognito tab.</li>' +
+            '<li>Open the site in a normal browser window, then tap <b>Try again</b>.</li>' +
+            '<li>Still seeing this in a normal window? Clear your browser cache and cookies, then open the site again.</li>' +
+            '<li>Need a hand? Contact support and we will sort it out.</li>' +
+          '</ol>' +
+          '<button type="button" class="es-pv-btn es-pv-contact">Contact Support</button>' +
+        '</div>';
+      overlay.querySelector(".es-pv-retry").addEventListener("click", function () { location.reload(); });
+      overlay.querySelector(".es-pv-contact").addEventListener("click", openSupport);
+    }
+    if (!overlay.isConnected) document.documentElement.appendChild(overlay);
+    watchOverlay();
   }
 
+  // If something removes the restriction from the page while private mode is still on, put it back.
+  var watcher = null;
+  function watchOverlay() {
+    if (watcher || typeof MutationObserver === "undefined") return;
+    watcher = new MutationObserver(function () {
+      if (window.__esPrivateMode === true && overlay && !overlay.isConnected) document.documentElement.appendChild(overlay);
+    });
+    watcher.observe(document.documentElement, { childList: true });
+  }
+
+  var running = null;
+  var settled = false;
+
   function gate() {
-    return detect().then(function (isPrivate) {
+    if (running) return running;
+    running = detect().then(function (isPrivate) {
+      // One more attempt when the browser gave no answer (a timeout or a transient storage error).
+      if (isPrivate === null && !settled) {
+        return new Promise(function (resolve) { setTimeout(resolve, 1200); }).then(detect);
+      }
+      return isPrivate;
+    }).then(function (isPrivate) {
+      settled = true;
       window.__esPrivateMode = isPrivate === true;
       if (isPrivate === true) show();
+      running = null;
       return isPrivate;
-    });
+    }, function () { running = null; return null; });
+    return running;
   }
+
+  // Pages restored from the back/forward cache and in-page navigation keep the same document, so check again
+  // when they come back. Once private mode has been found the restriction stays up and is not shown twice.
+  function recheck() {
+    if (window.__esPrivateMode === true) { show(); return; }
+    gate();
+  }
+  window.addEventListener("pageshow", function (e) { if (e.persisted) recheck(); });
+  window.addEventListener("popstate", recheck);
+  window.addEventListener("hashchange", recheck);
 
   function showDiag(result) {
     try {

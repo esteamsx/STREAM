@@ -45,6 +45,7 @@ function setKind(kind, replace = false) {
   $("ghReplay").hidden = true;
   setViewer(false);
   $("ghBackGame").href = ROUTES[kind].page;
+  $("ghBackGame").textContent = "← Back to " + ROUTES[kind].label;
   $("ghBack").href = ROUTES[kind].page;
   for (const tab of document.querySelectorAll(".gh-tab")) tab.setAttribute("aria-selected", String(tab.dataset.kind === kind));
   if (replace) history.replaceState(null, "", `/game-history?kind=${encodeURIComponent(kind)}`);

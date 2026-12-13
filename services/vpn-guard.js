@@ -1,15 +1,26 @@
 
 import { clientIp, isPrivateIp } from "./client-ip.js";
 
-const API_KEY = process.env.PROXYCHECK_API_KEY || "";
+const DISABLED = /^(1|true|yes)$/i.test(String(process.env.VPN_BLOCK_DISABLED || ""));
+const API_KEY = DISABLED ? "" : (process.env.PROXYCHECK_API_KEY || "");
+// Without a key proxycheck.io still answers, but only for a small number of lookups per day.
+// That is much better than silently doing nothing, so it is used unless it is switched off.
+const KEYLESS = !DISABLED && !API_KEY && !/^(1|true|yes)$/i.test(String(process.env.VPN_KEYLESS_DISABLED || ""));
+const AUTOPAUSE_DISABLED = /^(1|true|yes)$/i.test(String(process.env.VPN_AUTOPAUSE_DISABLED || ""));
+const ALLOWED_IPS = new Set(String(process.env.VPN_ALLOWED_IPS || "").split(",").map((s) => s.trim()).filter(Boolean));
 
 const TTL_RESULT_MS = 12 * 60 * 60 * 1000;
 const TTL_FLAGGED_MS = 60 * 60 * 1000;
-const TTL_FAILED_MS = 5 * 60 * 1000;
+const TTL_FAILED_MS = 60 * 1000;
 const LOOKUP_TIMEOUT_MS = 1500;
+// A page load waits for the lookup to finish. Letting the first request through while the lookup was still
+// running is how a VPN user got into the site.
+const PAGE_LOOKUP_TIMEOUT_MS = 4500;
 const MAX_CACHE = 20000;
 
-const BLOCK_TYPES = new Set(["vpn", "tor"]);
+const BLOCK_TYPES = new Set(
+  String(process.env.VPN_BLOCK_TYPES || "vpn,tor,openvpn,wireguard,ssh,socks,socks4,socks5,http,https").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
+);
 const CARRIER_RE = new RegExp(
   process.env.VPN_CARRIER_ALLOW_REGEX ||
     "\\b(mtn|airtel|glo|globacom|9mobile|etisalat|vodafone|t-mobile|verizon|safaricom|orange|telkom|ntel)\\b",
@@ -37,22 +48,53 @@ function normalizeIp(ip) {
   return String(ip || "").replace(/^::ffff:/, "").trim();
 }
 
+let lastFailLog = 0;
+function logLookupFailure(reason) {
+  const t = Date.now();
+  if (t - lastFailLog < 5 * 60 * 1000) return;
+  lastFailLog = t;
+  console.warn(`[vpn-guard] lookup failed (${reason}). Visitors are let through until lookups work again.`);
+}
+
+const stats = { lookups: 0, failures: 0, flagged: 0, lastError: "", lastOkAt: 0 };
+
 async function lookup(ip) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4000);
+  stats.lookups += 1;
   try {
-    const url = `https://proxycheck.io/v2/${encodeURIComponent(ip)}?key=${encodeURIComponent(API_KEY)}&vpn=1&asn=1`;
+    const keyPart = API_KEY ? `key=${encodeURIComponent(API_KEY)}&` : "";
+    const url = `https://proxycheck.io/v2/${encodeURIComponent(ip)}?${keyPart}vpn=1&asn=1`;
     const r = await fetch(url, { signal: controller.signal });
     const data = await r.json();
-    if (!data || (data.status !== "ok" && data.status !== "warning")) return { ok: false };
-    const entry = data[ip];
-    if (!entry) return { ok: false };
+    if (!data || (data.status !== "ok" && data.status !== "warning")) {
+      stats.failures += 1;
+      stats.lastError = `status ${data && data.status}${data && data.message ? `: ${String(data.message).slice(0, 80)}` : ""}`;
+      logLookupFailure(stats.lastError);
+      return { ok: false };
+    }
+    // proxycheck keys the answer by the address it saw. IPv6 addresses can come back in a different
+    // spelling, so fall back to the one entry that is not a status field.
+    let entry = data[ip];
+    if (!entry || typeof entry !== "object") {
+      entry = Object.entries(data).find(([key, value]) => !["status", "node", "query time", "message"].includes(key) && value && typeof value === "object")?.[1];
+    }
+    if (!entry) {
+      stats.failures += 1;
+      stats.lastError = "no entry for ip";
+      logLookupFailure(stats.lastError);
+      return { ok: false };
+    }
     const type = String(entry.type || "");
     const owner = `${entry.provider || ""} ${entry.organisation || ""}`;
     const onCarrier = CARRIER_RE.test(owner);
-    const vpn = entry.proxy === "yes" && BLOCK_TYPES.has(type.toLowerCase()) && !onCarrier;
+    const vpn = String(entry.proxy || "").toLowerCase() === "yes" && BLOCK_TYPES.has(type.toLowerCase()) && !onCarrier;
+    stats.lastOkAt = Date.now();
     return { ok: true, vpn, type };
-  } catch {
+  } catch (error) {
+    stats.failures += 1;
+    stats.lastError = String((error && (error.name || error.message)) || "error").slice(0, 80);
+    logLookupFailure(stats.lastError);
     return { ok: false };
   } finally {
     clearTimeout(timer);
@@ -64,9 +106,21 @@ function remember(ip, result) {
   cache.set(ip, { vpn: !!result.vpn, until: Date.now() + (result.ok ? (result.vpn ? TTL_FLAGGED_MS : TTL_RESULT_MS) : TTL_FAILED_MS) });
 }
 
+const recent = [];
+let pausedUntil = 0;
 function noteResult(ip, result) {
   if (!result.ok) return;
   if (result.vpn) console.warn(`[vpn-guard] flagged ip=${ip} type=${result.type}`);
+  recent.push(!!result.vpn);
+  if (result.vpn) stats.flagged += 1;
+  if (recent.length > 60) recent.shift();
+  // Safety valve for a misconfigured proxy that makes every visitor share one flagged address.
+  // It needs a large sample so a handful of people testing with a VPN can no longer switch blocking off.
+  if (!AUTOPAUSE_DISABLED && recent.length >= 30 && recent.filter(Boolean).length / recent.length >= 0.9) {
+    pausedUntil = Date.now() + 10 * 60 * 1000;
+    recent.length = 0;
+    console.warn("[vpn-guard] almost every visitor was flagged as VPN. Blocking paused for 10 minutes. Check /api/security/my-ip.");
+  }
 }
 
 function startLookup(ip) {
@@ -81,16 +135,32 @@ function startLookup(ip) {
   return p;
 }
 
-export async function isVpnIp(rawIp) {
+const guardEnabled = () => !DISABLED && (!!API_KEY || KEYLESS);
+
+export async function isVpnIp(rawIp, { waitMs = LOOKUP_TIMEOUT_MS } = {}) {
   const ip = normalizeIp(rawIp);
-  if (!API_KEY || isPrivateIp(ip)) return false;
+  if (!guardEnabled() || isPrivateIp(ip) || ALLOWED_IPS.has(ip)) return false;
   const hit = cache.get(ip);
   if (hit && hit.until > Date.now()) return hit.vpn;
+  let timer;
   const result = await Promise.race([
     startLookup(ip),
-    new Promise((resolve) => setTimeout(() => resolve({ ok: false, timeout: true }), LOOKUP_TIMEOUT_MS)),
+    new Promise((resolve) => { timer = setTimeout(() => resolve({ ok: false, timeout: true }), waitMs); }),
   ]);
+  clearTimeout(timer);
   return !!(result && result.ok && result.vpn);
+}
+
+// Read-only state for the admin status route. Never includes the key itself.
+export function vpnGuardStatus() {
+  return {
+    enabled: guardEnabled(),
+    mode: DISABLED ? "disabled" : API_KEY ? "api-key" : KEYLESS ? "keyless-limited" : "off",
+    pausedUntil: pausedUntil > Date.now() ? pausedUntil : 0,
+    blockTypes: [...BLOCK_TYPES],
+    cacheSize: cache.size,
+    ...stats,
+  };
 }
 
 function blockedHtml() {
@@ -180,27 +250,32 @@ function isExempt(req) {
 }
 
 export async function vpnGuard(req, res, next) {
-  if (!API_KEY) {
+  if (!guardEnabled()) {
     if (!warnedNoKey) {
       warnedNoKey = true;
-      console.warn("[vpn-guard] PROXYCHECK_API_KEY is not set; configure it in the production environment to enable VPN blocking.");
+      console.warn("[vpn-guard] VPN blocking is OFF (VPN_BLOCK_DISABLED is set).");
     }
     return next();
   }
+  if (!warnedNoKey && !API_KEY) {
+    warnedNoKey = true;
+    console.warn("[vpn-guard] PROXYCHECK_API_KEY is not set. Using proxycheck.io without a key, which only allows a small number of lookups per day. Set PROXYCHECK_API_KEY for reliable VPN blocking.");
+  }
   if (isExempt(req)) return next();
+  if (Date.now() < pausedUntil) return next();
+  const wantsHtml = !req.path.startsWith("/api/") && String(req.headers.accept || "").includes("text/html");
   let blocked = false;
   try {
-    blocked = await isVpnIp(clientIp(req));
+    blocked = await isVpnIp(clientIp(req), { waitMs: wantsHtml ? PAGE_LOOKUP_TIMEOUT_MS : LOOKUP_TIMEOUT_MS });
   } catch {
     blocked = false;
   }
   if (!blocked) return next();
 
   res.locals.noRefusalCount = true;
-  const wantsHtml = !req.path.startsWith("/api/") && String(req.headers.accept || "").includes("text/html");
   if (wantsHtml) {
     res.status(403).set("Cache-Control", "no-store").type("html").send(blockedHtml());
     return;
   }
-  res.status(403).json({ error: "VPN Detected. To use this site turn off your VPN.", code: "vpn/detected" });
+  res.status(403).set("Cache-Control", "no-store").json({ error: "VPN Detected. To use this site turn off your VPN.", code: "vpn/detected" });
 }

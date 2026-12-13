@@ -392,7 +392,7 @@ test("only verified, rated, completed games reach the achievement engine", async
   await stats.recordResult({ kind: "chess", gameId: "abandon", reason: "abandoned", length: 2, players: players("A", "B", "win") });
   await stats.recordResult({ kind: "chess", gameId: "friendly", reason: "checkmate", length: 30, friendly: true, players: players("A", "B", "win") });
   await stats.recordResult({ kind: "chess", gameId: "ok1", reason: "checkmate", length: 30, players: players("A", "B", "win") });
-  await stats.recordResult({ kind: "whot", gameId: "vsguest", reason: "finished", length: 20, players: players("A", "guest_x", "win") });
+  await stats.recordResult({ kind: "whot", gameId: "vsguest", reason: "finished", length: 20, players: players("guest_y", "guest_x", "win") });
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(settled.map((e) => e.gameId), ["ok1"]);
   assert.deepEqual(settled[0].players.map((p) => p.outcome).sort(), ["loss", "win"]);

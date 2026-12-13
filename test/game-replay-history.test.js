@@ -111,6 +111,28 @@ test("stores Whot frames per seat without exposing another player's cards or rev
   assert.equal(JSON.stringify(bob.frames).includes("11"), false);
 });
 
+test("a Theoleo guest match is also saved to the matching account's history, and nobody else gets it", async () => {
+  const history = createGameReplayHistory({ db: memoryFirestore(), now: () => 5000, resolveAttribution: async (name) => (String(name).toLowerCase() === "theoleo" ? { uid: "THEO", username: "theodora" } : null) });
+  const game = {
+    id: "ludo-t", status: "over", createdAt: 1000, endedAt: 4000, result: { winner: 1 },
+    players: [{ uid: "alice", color: 0 }, { uid: "guest_t", color: 1 }],
+    profiles: { alice: { name: "Alice" }, guest_t: { name: "Theoleo" } },
+    replayFrames: [{ index: 0, event: { type: "initial" }, state: { seats: [0, 1] } }, { index: 1, event: { type: "roll", color: 1, value: 6 }, state: { seats: [0, 1] } }],
+  };
+  assert.equal((await history.archive("ludo", game)).saved, true);
+  assert.equal((await history.archive("ludo", game)).saved, true);
+  const theo = await history.list("THEO", "ludo");
+  assert.equal(theo.length, 1);
+  assert.equal((await history.list("alice", "ludo")).length, 1);
+  const replay = await history.get("THEO", "ludo", "ludo-t");
+  assert.equal(replay.frames.length, 2);
+  assert.deepEqual(replay.game.players.map((p) => p.seat), [0, 1], "Ludo colours are kept as seats, red included");
+  assert.equal(await history.get("mallory", "ludo", "ludo-t"), null);
+  const other = { ...game, id: "ludo-o", profiles: { alice: { name: "Alice" }, guest_t: { name: "Someone" } } };
+  await history.archive("ludo", other);
+  assert.equal((await history.list("THEO", "ludo")).length, 1);
+});
+
 test("serves surviving legacy Chess records and reconstructs FENs from UCI moves", async () => {
   const db = memoryFirestore();
   await db.collection("chessFairPlayGames").doc("legacy-1").set({

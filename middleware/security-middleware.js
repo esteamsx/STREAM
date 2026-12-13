@@ -25,8 +25,10 @@ function sessionUid(req) {
 }
 
 const PRIVATE_GUARD_TAG = '<script nonce="__CSP_NONCE__" src="/incognito-guard.js" defer></script>';
+const ACCESS_GUARD_TAG = '<script nonce="__CSP_NONCE__" src="/access-guard.js" defer></script>';
 const IOS_MOTION_TAG = '<script nonce="__CSP_NONCE__" src="/ios-motion.js" defer></script>';
 const PRIVATE_GUARD_SKIP = ["/api/", "/embed/", "/s/", "/.well-known/"];
+const ALLOW_PRIVATE = /^(1|true|yes)$/i.test(String(process.env.ALLOW_PRIVATE_BROWSING || process.env.ALLOW_PRIVATE_LOGIN || ""));
 
 export const cspNonce = (req, res, next) => {
   const nonce = crypto.randomBytes(16).toString("base64");
@@ -44,6 +46,17 @@ export const cspNonce = (req, res, next) => {
       body = body.replace("</head>", IOS_MOTION_TAG + "</head>");
     }
     if (
+      typeof body === "string" &&
+      res.statusCode < 400 &&
+      /^\s*<(!doctype|html)/i.test(body) &&
+      body.indexOf("</head>") !== -1 &&
+      body.indexOf("/access-guard.js") === -1 &&
+      !PRIVATE_GUARD_SKIP.some((p) => req.path.startsWith(p))
+    ) {
+      body = body.replace("</head>", ACCESS_GUARD_TAG + "</head>");
+    }
+    if (
+      !ALLOW_PRIVATE &&
       typeof body === "string" &&
       res.statusCode < 400 &&
       /^\s*<(!doctype|html)/i.test(body) &&

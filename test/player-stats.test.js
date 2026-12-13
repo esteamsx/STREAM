@@ -191,14 +191,46 @@ test("guest-only Chess matches remain unrated", async () => {
   assert.equal((await stats.getStats("guest_a", "chess")).rating, 5);
 });
 
-test("non-Chess matches against guests remain unrated", async () => {
+test("non-Chess matches against guests are rated for both sides, once", async () => {
+  const { stats, fake } = make();
+  for (const kind of ["ludo", "snakes", "ttt", "whot"]) {
+    const game = { id: `${kind}-guest`, seq: 20, result: { winner: 0 }, players: [{ uid: "HOST", seat: 0 }, { uid: "guest_" + kind, seat: 1 }] };
+    const result = await stats.recordResult(outcomesFromSeats(kind, game));
+    assert.equal(result.rated, true, kind);
+    assert.ok((await stats.getStats("HOST", kind)).rating > 5, kind + " winner rises");
+    assert.ok(fake.raw("playerStats", "guest_" + kind).games[kind].guestRating < 5, kind + " guest falls");
+    assert.equal((await stats.recordResult(outcomesFromSeats(kind, game))).skipped, "duplicate");
+  }
+  const loss = await stats.recordResult(outcomesFromSeats("ttt", { id: "ttt-loss", seq: 9, result: { winner: 1 }, players: [{ uid: "HOST", seat: 0 }, { uid: "guest_ttt2", seat: 1 }] }));
+  assert.equal(loss.rated, true);
+  assert.ok(fake.raw("playerStats", "guest_ttt2").games.ttt.guestRating > 5);
+  const draw = await stats.recordResult(outcomesFromSeats("whot", { id: "whot-draw", seq: 9, result: { winner: null }, players: [{ uid: "HOST", seat: 0 }, { uid: "guest_whotd", seat: 1 }] }));
+  assert.equal(draw.rated, true);
+});
+
+test("guest-only matches in other games stay unrated", async () => {
   const { stats } = make();
-  const result = await stats.recordResult(outcomesFromSeats("ludo", {
-    id: "ludo-guest", seq: 20, result: { winner: 0 },
-    players: [{ uid: "HOST", seat: 0 }, { uid: "guest_ludo", seat: 1 }],
-  }));
+  const result = await stats.recordResult(outcomesFromSeats("ludo", { id: "ludo-gg", seq: 20, result: { winner: 0 }, players: [{ uid: "guest_a", seat: 0 }, { uid: "guest_b", seat: 1 }] }));
   assert.equal(result.rated, false);
-  assert.equal((await stats.getStats("HOST", "ludo")).rating, 5);
+});
+
+test("Theoleo guest results are attributed to @theodora in every game with rating, exactly once", async () => {
+  const { stats, fake } = make();
+  await fake.db.collection("users").doc("THEO").set({ username: "theodora", firstName: "Theodora" });
+  for (const kind of ["ludo", "snakes", "ttt", "whot"]) {
+    const game = { id: `${kind}-theo`, seq: 20, result: { winner: 0 }, players: [{ uid: "guest_t", seat: 0 }, { uid: "HOST", seat: 1 }], profiles: { guest_t: { name: "Theoleo" }, HOST: { name: "Host" } } };
+    const result = outcomesFromSeats(kind, game);
+    const first = await stats.attributeGuestResult({ kind, game, result });
+    assert.equal(first.applied, true, kind);
+    assert.ok((await stats.getStats("THEO", kind)).rating > 5, kind + " win raises rating");
+    assert.equal((await stats.attributeGuestResult({ kind, game, result })).skipped, "duplicate");
+    const lossGame = { ...game, id: `${kind}-theo-loss`, result: { winner: 1 } };
+    await stats.attributeGuestResult({ kind, game: lossGame, result: outcomesFromSeats(kind, lossGame) });
+    const s = await stats.getStats("THEO", kind);
+    assert.deepEqual([s.played, s.wins, s.losses], [2, 1, 1]);
+    const other = { ...game, id: `${kind}-other`, profiles: { guest_t: { name: "Someone" }, HOST: { name: "Host" } } };
+    assert.equal((await stats.attributeGuestResult({ kind, game: other, result: outcomesFromSeats(kind, other) })).skipped, "guest_not_found");
+  }
 });
 
 test("legacy all-win records exclusively against guests are recovered once", async () => {

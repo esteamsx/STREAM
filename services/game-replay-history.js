@@ -57,7 +57,9 @@ function playersFor(kind, game) {
   }
   return (Array.isArray(game.players) ? game.players : []).map((p) => {
     const uid = typeof p?.uid === "string" ? p.uid : "";
-    return uid ? safePlayer(uid, p.color ?? p.seat, p, game.profiles?.[uid] || {}) : null;
+    // Ludo players are identified by a colour number (0 = red), which is falsy and was lost when saved as text. Keep it as the seat.
+    const source = kind === "ludo" && !Number.isInteger(p?.seat) && Number.isInteger(p?.color) ? { ...p, seat: p.color } : p;
+    return uid ? safePlayer(uid, source.color ?? source.seat, source, game.profiles?.[uid] || {}) : null;
   }).filter(Boolean);
 }
 
@@ -94,7 +96,7 @@ function frameCountOf(kind, game) {
   return kind === "chess" ? chessFrames(game).length : Math.min(MAX_FRAMES, Array.isArray(game.replayFrames) ? game.replayFrames.length : 0);
 }
 
-export function createGameReplayHistory({ db, now = () => Date.now() } = {}) {
+export function createGameReplayHistory({ db, now = () => Date.now(), resolveAttribution = null } = {}) {
   if (!db?.collection) throw new TypeError("A Firestore-compatible db is required.");
 
   async function archive(kind, game) {
@@ -116,6 +118,23 @@ export function createGameReplayHistory({ db, now = () => Date.now() } = {}) {
       participants = players.filter((p) => accountUid(p.uid));
     }
 
+    // A guest with a registered account's name (Theoleo -> @theodora) also gets the match in that account's history.
+    // The guest stays in the player list; only the account's own index and frames are added.
+    const attributions = header?.complete && header.attributions && typeof header.attributions === "object" ? { ...header.attributions } : {};
+    if (!header?.complete && typeof resolveAttribution === "function" && game.friendly !== true) {
+      for (const p of players) {
+        if (!p.guest) continue;
+        try {
+          const target = await resolveAttribution(p.name);
+          if (target && accountUid(target.uid) && !participants.some((x) => x.uid === target.uid) && !attributions[target.uid]) attributions[target.uid] = p.uid;
+        } catch { /* history must never fail because of the lookup */ }
+      }
+    }
+    for (const [targetUid, guestUid] of Object.entries(attributions)) {
+      const source = players.find((p) => p.uid === guestUid);
+      if (source && !participants.some((x) => x.uid === targetUid)) participants = participants.concat([{ ...source, uid: targetUid }]);
+    }
+
     if (!header?.complete) {
       const frames = kind === "chess" ? chessFrames(game) : (Array.isArray(game.replayFrames) ? game.replayFrames.slice(0, MAX_FRAMES) : []);
       if (!frames.length) return { saved: false, reason: "no_frames" };
@@ -131,6 +150,7 @@ export function createGameReplayHistory({ db, now = () => Date.now() } = {}) {
         endedAt,
         friendly: game.friendly === true,
         gameMode: cleanText(game.gameMode || game.mode, 24),
+        ...(Object.keys(attributions).length ? { attributions } : {}),
       };
       await headerRef.set(header, { merge: true });
 
@@ -234,7 +254,7 @@ export function createGameReplayHistory({ db, now = () => Date.now() } = {}) {
     const headerSnapshot = await db.collection(GAMES).doc(archiveId).get();
     if (!headerSnapshot.exists) return kind === "chess" ? legacyChessGet(uid, gameId) : null;
     const header = headerSnapshot.data() || {};
-    if (!header.complete || header.kind !== kind || !header.players?.some((p) => p.uid === uid)) return null;
+    if (!header.complete || header.kind !== kind || !(header.players?.some((p) => p.uid === uid) || (header.attributions && header.attributions[uid]))) return null;
     const frameSnapshot = await db.collection(GAMES).doc(archiveId).collection("players").doc(uid).collection("frames")
       .orderBy("chunkIndex", "asc").get();
     const frames = frameSnapshot.docs.flatMap((doc) => Array.isArray(doc.data()?.frames) ? doc.data().frames : [])

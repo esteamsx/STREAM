@@ -237,11 +237,10 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       });
       if (entries.some((e) => e.g.recent.includes(result.gameId))) return { skipped: "duplicate" };
       let counted = true;
-      // A non-friendly Chess match with a registered player is rated even when
+      // A non-friendly match with a registered player is rated in every game, even when
       // the opponent is a guest; guests use their per-link guestRating baseline.
-      // Guest-only matches and guest matches in other games remain unrated.
-      let rated = entries.every((e) => !isGuestUid(e.uid)) ||
-        (kind === "chess" && entries.some((e) => !isGuestUid(e.uid)));
+      // Matches between guests only stay unrated.
+      let rated = entries.some((e) => !isGuestUid(e.uid));
       for (const a of entries) {
         for (const b of entries) {
           if (a === b) continue;
@@ -327,6 +326,14 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     });
   }
 
+  // Used by the match history: which registered account (if any) a guest name stands for.
+  // The name and account are the same ones the result attribution uses.
+  async function resolveGuestAttribution(guestName, { guestNameToMatch = "Theoleo", targetUsername = "theodora" } = {}) {
+    if (String(guestName || "").trim().toLowerCase() !== String(guestNameToMatch).trim().toLowerCase()) return null;
+    const target = await guestAttributionTarget(targetUsername);
+    return target ? { uid: target.uid, username: target.profile.username || targetUsername } : null;
+  }
+
   async function attributeGuestChessResult({ game, guestName, targetUid, targetProfile = {}, opponentRating = RATING_START } = {}) {
     if (!db || !game || (game.kind && game.kind !== "chess") || game.friendly === true) return { skipped: "not_eligible" };
     if (!game.id || !game.players || !game.result) return { skipped: "bad_game" };
@@ -405,27 +412,48 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     if (result.players.some((player) => String(player.uid) === String(target.uid))) return { skipped: "target_is_player" };
     const opponents = result.players.filter((player) => player.uid && !isGuestUid(player.uid) && String(player.uid) !== String(target.uid));
     if (!opponents.length || String(target.uid) === String(guest.uid)) return { skipped: "not_eligible" };
+    if (!["win", "loss", "draw"].includes(guest.outcome)) return { skipped: "bad_outcome" };
+    const others = result.players.filter((player) => player.uid && String(player.uid) !== String(guest.uid));
+    const multiplier = Number.isFinite(Number(result.ratingMultiplier)) ? Number(result.ratingMultiplier) : 1;
     const t = now();
     const correctionId = `guest-name-attribution:${target.uid}:${kind}:${result.gameId}:v1`;
     return db.runTransaction(async (tx) => {
       const targetRef = refOf(target.uid);
       const correctionRef = db.collection(CHESS_CORRECTIONS).doc(correctionId);
-      const [targetSnap, correctionSnap] = await Promise.all([tx.get(targetRef), tx.get(correctionRef)]);
+      const otherRefs = others.map((player) => (isGuestUid(player.uid) ? null : refOf(player.uid)));
+      const [targetSnap, correctionSnap, ...otherSnaps] = await Promise.all([tx.get(targetRef), tx.get(correctionRef), ...otherRefs.map((ref) => (ref ? tx.get(ref) : Promise.resolve(null)))]);
       const targetDoc = targetSnap.exists ? targetSnap.data() || {} : {};
       const current = cleanGame(targetDoc.games && targetDoc.games[kind]);
       if (correctionSnap.exists || current.recent.includes(String(result.gameId))) return { skipped: "duplicate", gameId: String(result.gameId) };
+      // Same rule as Chess: the account is rated against the other players at the baseline rating, with their own experience deciding the K factor.
+      const rivals = others.map((player, i) => {
+        const snap = otherSnaps[i];
+        const doc = snap && snap.exists ? snap.data() || {} : {};
+        const g = cleanGame(doc.games && doc.games[kind]);
+        return { uid: String(player.uid), rating: RATING_START, ratedGames: isGuestUid(player.uid) ? 0 : g.ratedGames, outcome: player.outcome };
+      });
+      const ratings = rateMatch([{ uid: String(target.uid), rating: current.rating, ratedGames: current.ratedGames, outcome: guest.outcome }, ...rivals], { deltaMultiplier: multiplier });
       const next = { ...current };
       next.played += 1;
       if (guest.outcome === "win") next.wins += 1;
       else if (guest.outcome === "loss") next.losses += 1;
       else next.draws += 1;
-      next.guestRatingState = "unrated_identity";
+      next.ratedGames += 1;
+      const beforeRating = current.rating;
+      next.rating = roundRating(ratings.get(String(target.uid)).after);
+      const beforeOverall = overallRatingForDoc(targetDoc);
+      const nextOverall = roundRating(beforeOverall + (next.rating - beforeRating));
+      const changePercent = beforeRating > 0 ? ((next.rating - beforeRating) / beforeRating) * 100 : 0;
+      next.ratingChangePercent = (Number.isFinite(next.ratingChangePercent) ? next.ratingChangePercent : 0) + changePercent;
       next.pairs = { ...next.pairs };
       for (const opponent of opponents) next.pairs[opponent.uid] = pruneStamps(next.pairs[opponent.uid], t).concat([t]);
       next.recent = next.recent.concat([String(result.gameId)]).slice(-RECENT_KEEP);
-      tx.set(targetRef, { ...targetDoc, games: { ...(targetDoc.games || {}), [kind]: next }, updatedAt: t });
-      tx.set(correctionRef, { operationId: correctionId, status: "applied", uid: target.uid, username: target.profile.username || targetUsername, guestName, gameId: String(result.gameId), kind, opponentUids: opponents.map((player) => String(player.uid)), outcome: guest.outcome, before: current, after: next, preparedAt: t, appliedAt: t });
-      return { applied: true, gameId: String(result.gameId), kind, outcome: guest.outcome };
+      const verdict = evaluateMilestones(targetDoc.ratingMilestones, beforeOverall, nextOverall, t, { game: kind });
+      const updated = { ...targetDoc, games: { ...(targetDoc.games || {}), [kind]: next }, overallRating: nextOverall, updatedAt: t };
+      if (verdict.changed) updated.ratingMilestones = verdict.records;
+      tx.set(targetRef, updated);
+      tx.set(correctionRef, { operationId: correctionId, status: "applied", uid: target.uid, username: target.profile.username || targetUsername, guestName, gameId: String(result.gameId), kind, guestUid: String(guest.uid), opponentUids: opponents.map((player) => String(player.uid)), outcome: guest.outcome, before: current, after: next, preparedAt: t, appliedAt: t });
+      return { applied: true, gameId: String(result.gameId), kind, outcome: guest.outcome, ratings: { before: beforeRating, after: next.rating }, unlocks: verdict.unlocked };
     });
   }
 
@@ -594,6 +622,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
 
   const api = { recordResult, getStats, getExactRating, getOverallStats, getBadgeState, mergeGuest };
   Object.defineProperty(api, "attributeGuestResult", { value: attributeGuestResult, enumerable: false });
+  Object.defineProperty(api, "resolveGuestAttribution", { value: resolveGuestAttribution, enumerable: false });
   Object.defineProperty(api, "attributeGuestChessResult", { value: attributeGuestChessResult, enumerable: false });
   Object.defineProperty(api, "replaceResult", { value: replaceResult, enumerable: false });
   return api;

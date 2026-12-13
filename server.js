@@ -20,6 +20,7 @@ import { renderSnakes } from "./views/snakes.js";
 import { renderTtt } from "./views/tictactoe.js";
 import { renderGameHistory } from "./views/game-history.js";
 import { renderChessReplay } from "./views/chess-replay.js";
+import { renderGameReplay, REPLAY_GAMES } from "./views/game-replay.js";
 import { renderMovies } from "./views/movies.js";
 import { renderHome } from "./views/home.js";
 import { readAndroidApkVersion } from "./services/android-apk-version.js";
@@ -421,7 +422,7 @@ import { deviceBansRouter, enforceLoginDevice } from "./routes/device-bans.js";
 import { adminFacesRouter } from "./routes/admin-faces.js";
 import { blacklistMiddleware } from "./services/device-bans.js";
 import { initInspectGuard, inspectBlockGuard, inspectPageFetchGuard } from "./services/inspect-guard.js";
-import { vpnGuard } from "./services/vpn-guard.js";
+import { vpnGuard, vpnGuardStatus } from "./services/vpn-guard.js";
 import { clientIp } from "./services/client-ip.js";
 import admin from "firebase-admin";
 import { db, auth as firebaseAuth } from "./config/firebase.js";
@@ -513,6 +514,12 @@ app.get("/api/security/my-ip", (req, res) => {
     clientIp: clientIp(req),
     expressIp: req.ip,
   });
+});
+
+// Not exempt from the VPN guard on purpose: it answers 200 for a normal visitor and the guard's own 403 for a VPN.
+// The page calls it when it comes back from the back/forward cache or the tab is shown again.
+app.get("/api/security/access-check", (req, res) => {
+  res.set("Cache-Control", "no-store").json({ ok: true });
 });
 
 const cspReportLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.ip).middleware();
@@ -900,7 +907,7 @@ const ratingMilestones = createRatingMilestones({
 });
 const playerStats = createPlayerStats({ db, onMilestones: (payload) => ratingMilestones.handle(payload), onSettled: (payload) => achievements.onGameSettled(payload) });
 app.use(createAchievementRouter({ engine: achievements, requireAdmin: (req, res, next) => requireAdmin(req, res, next), searchUsers: (q, excludeUid, limit) => searchUsersByUsername(q, excludeUid, limit), loadSharp: async () => (await import("sharp")).default }));
-const gameReplayHistory = createGameReplayHistory({ db });
+const gameReplayHistory = createGameReplayHistory({ db, resolveAttribution: (name) => playerStats.resolveGuestAttribution(name) });
 mpRuntime.persistence = mpPersistence;
 mpRuntime.playerStats = playerStats;
 mpRuntime.gameReplayHistory = gameReplayHistory;
@@ -1131,6 +1138,7 @@ const cachedSnakesHtml = renderSnakes(authPageConfig);
 const cachedTttHtml = renderTtt(authPageConfig);
 const cachedGameHistoryHtml = renderGameHistory(authPageConfig);
 const cachedChessReplayHtml = renderChessReplay(authPageConfig);
+const cachedGameReplayHtml = Object.fromEntries(Object.keys(REPLAY_GAMES).map((kind) => [kind, renderGameReplay(kind, authPageConfig)]));
 const cachedAccountGuestHtml = wrapWithGuestBlur(cachedAccountHtml, "/account");
 const cachedProfileHtml = renderProfile(authPageConfig);
 const cachedAdminHtml = renderAdmin(authPageConfig);
@@ -1414,7 +1422,7 @@ app.get("/game-history/:kind/:gameId", scrapeGate, requireUser, (req, res) => {
     return res.redirect(302, "/game-history");
   }
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
-  res.send(cachedGameHistoryHtml);
+  res.send(cachedGameReplayHtml[kind]);
 });
 
 app.get("/chess", scrapeGate, requireUser, (req, res) => {
@@ -1644,6 +1652,14 @@ app.post("/api/admin/face-lock", requireSiteOrigin, requireAuth, requireAdminIde
   await db.collection(ADMIN_FACE_UNLOCK_COLLECTION).doc(req.uid).delete().catch(() => {});
   res.clearCookie(ADMIN_FACE_UNLOCK_COOKIE, { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
   res.set("Cache-Control", "no-store").json({ ok: true });
+});
+
+app.get("/api/admin/vpn-guard-status", requireAuth, requireAdmin, (req, res) => {
+  res.set("Cache-Control", "no-store").json({
+    vpn: vpnGuardStatus(),
+    privateBrowsingGuard: { injected: !/^(1|true|yes)$/i.test(String(process.env.ALLOW_PRIVATE_BROWSING || process.env.ALLOW_PRIVATE_LOGIN || "")) },
+    yourIp: clientIp(req),
+  });
 });
 
 app.get("/api/admin/promotional-reviews", requireAuth, requireAdmin, async (req, res) => {
@@ -4180,7 +4196,7 @@ app.post("/api/session", requireSiteOrigin, passwordLoginLimiter, async (req, re
     if (authTimeMs === null) {
       return res.status(401).json({ code: "invalid-auth-time", error: "Could not verify the sign-in time. Please sign in again." });
     }
-    if (req.body && req.body.privateMode === true) {
+    if (req.body && req.body.privateMode === true && !/^(1|true|yes)$/i.test(String(process.env.ALLOW_PRIVATE_BROWSING || process.env.ALLOW_PRIVATE_LOGIN || ""))) {
       return res.status(403).json({ code: "private-mode", error: "Private browsing detected. Open this page in a normal browser window to log in." });
     }
     const deviceBlock = await enforceLoginDevice(req, decoded.uid);
