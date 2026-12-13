@@ -9,19 +9,25 @@ async function load(tag, env) {
   Object.assign(process.env, env);
   return import("../services/vpn-guard.js?" + tag);
 }
-const run = (guard, ip, accept = "text/html") => new Promise((resolve) => {
+const run = (guard, ip, accept = "text/html", expressIp = ip) => new Promise((resolve) => {
   const res = { statusCode: 200, locals: {}, status(c) { this.statusCode = c; return this; }, set() { return this; }, type() { return this; }, send(b) { resolve({ status: this.statusCode, body: b }); }, json(b) { resolve({ status: this.statusCode, body: b }); } };
-  guard.vpnGuard({ path: accept === "text/html" ? "/movies" : "/api/x", headers: { accept, "x-forwarded-for": ip }, ip, socket: { remoteAddress: ip } }, res, () => resolve({ status: 200, passed: true }));
+  guard.vpnGuard({ path: accept === "text/html" ? "/movies" : "/api/x", headers: { accept, "x-forwarded-for": ip }, ip: expressIp, socket: { remoteAddress: ip } }, res, () => resolve({ status: 200, passed: true }));
 });
 
 test("a VPN address is blocked, cached, and a normal address passes", async () => {
   const g = await load("a", { PROXYCHECK_API_KEY: "k" });
   let calls = 0;
-  globalThis.fetch = async (url) => { calls += 1; return { json: async () => ({ status: "ok", "8.8.4.4": { proxy: "yes", type: "VPN", provider: "Some Hosting" }, "1.1.1.9": { proxy: "no", type: "Business" } }) }; };
+  let requestUrl;
+  globalThis.fetch = async (url) => { calls += 1; requestUrl = String(url); return { ok: true, status: 200, json: async () => ({ status: "ok", "8.8.4.4": { proxy: "yes", type: "VPN", provider: "Some Hosting" }, "1.1.1.9": { proxy: "no", type: "Residential" } }) }; };
   try {
     assert.equal(await g.isVpnIp("8.8.4.4"), true);
     assert.equal(await g.isVpnIp("8.8.4.4"), true);
     assert.equal(calls, 1);
+    const parsedUrl = new URL(requestUrl);
+    assert.equal(parsedUrl.pathname, "/v2/8.8.4.4");
+    assert.equal(parsedUrl.searchParams.get("vpn"), "1");
+    assert.equal(parsedUrl.searchParams.get("asn"), "1");
+    assert.equal(parsedUrl.searchParams.get("key"), "k");
     assert.equal(await g.isVpnIp("1.1.1.9"), false);
     const page = await run(g, "8.8.4.4");
     assert.equal(page.status, 403);
@@ -30,6 +36,7 @@ test("a VPN address is blocked, cached, and a normal address passes", async () =
     assert.equal(api.status, 403);
     assert.equal(api.body.code, "vpn/detected");
     assert.equal((await run(g, "1.1.1.9")).passed, true);
+    assert.equal((await run(g, "8.8.4.4", "text/html", "1.1.1.9")).passed, true, "middleware must check trusted req.ip rather than the forged XFF value");
   } finally { globalThis.fetch = realFetch; }
 });
 
@@ -58,6 +65,31 @@ test("a failed lookup lets the visitor in and is reported in the status", async 
     assert.equal(st.mode, "api-key");
     assert.match(st.lastError, /denied/);
     assert.ok(!JSON.stringify(st).includes('"k"'));
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("provider HTTP failures, timeouts, and malformed v2 replies fail open and are reported", async () => {
+  const g = await load("failure-cases", { PROXYCHECK_API_KEY: "secret-api-key+123" });
+  try {
+    globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({ status: "denied" }) });
+    assert.equal(await g.isVpnIp("7.7.7.10"), false);
+    assert.match(g.vpnGuardStatus().lastError, /HTTP 401/);
+
+    globalThis.fetch = async () => { throw Object.assign(new Error("request timed out"), { name: "AbortError" }); };
+    assert.equal(await g.isVpnIp("7.7.7.11"), false);
+    assert.match(g.vpnGuardStatus().lastError, /AbortError/);
+
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ status: "denied", message: "bad key=secret-api-key%2b123" }) });
+    assert.equal(await g.isVpnIp("7.7.7.12"), false);
+    let state = g.vpnGuardStatus();
+    assert.match(state.lastError, /status denied/);
+    assert.ok(!JSON.stringify(state).includes("secret-api-key"));
+
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ status: "ok", "7.7.7.13": { proxy: "maybe", type: "VPN" } }) });
+    assert.equal(await g.isVpnIp("7.7.7.13"), false);
+    state = g.vpnGuardStatus();
+    assert.match(state.lastError, /invalid v2 response entry/);
+    assert.equal(state.failures, 4);
   } finally { globalThis.fetch = realFetch; }
 });
 

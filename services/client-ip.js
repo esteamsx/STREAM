@@ -16,7 +16,10 @@ export function clientIp(req) {
   const h = req.headers || {};
   const direct = normalize(h["cf-connecting-ip"] || h["true-client-ip"]);
   if (direct && !isPrivateIp(direct)) return direct;
-  const chain = String(h["x-forwarded-for"] || "").split(",").map(normalize).filter(Boolean);
-  for (const ip of chain) if (!isPrivateIp(ip)) return ip; // left-most public address = the original client
-  return normalize(req.ip);
+  // Express's req.ip applies the configured trusted-proxy chain. Heroku appends
+  // its verified source address to the right of X-Forwarded-For, so choosing
+  // the left-most value can trust a client-supplied or intermediary address.
+  const trusted = normalize(req.ip);
+  if (trusted) return trusted;
+  return normalize(req.socket && req.socket.remoteAddress);
 }

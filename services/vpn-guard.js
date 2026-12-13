@@ -19,7 +19,7 @@ const PAGE_LOOKUP_TIMEOUT_MS = 4500;
 const MAX_CACHE = 20000;
 
 const BLOCK_TYPES = new Set(
-  String(process.env.VPN_BLOCK_TYPES || "vpn,tor,openvpn,wireguard,ssh,socks,socks4,socks5,http,https").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
+  String(process.env.VPN_BLOCK_TYPES || "vpn,tor,openvpn,wireguard,ssh,socks,socks4,socks4a,socks5,socks5h,shadowsocks,http,https,inference engine").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
 );
 const CARRIER_RE = new RegExp(
   process.env.VPN_CARRIER_ALLOW_REGEX ||
@@ -56,6 +56,16 @@ function logLookupFailure(reason) {
   console.warn(`[vpn-guard] lookup failed (${reason}). Visitors are let through until lookups work again.`);
 }
 
+function safeApiText(value) {
+  let text = String(value || "error");
+  if (API_KEY) {
+    text = text.split(API_KEY).join("[redacted]");
+    const encoded = encodeURIComponent(API_KEY).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    text = text.replace(new RegExp(encoded, "gi"), "[redacted]");
+  }
+  return text.replace(/([?&]key=)[^&\s]*/gi, "$1[redacted]").slice(0, 80);
+}
+
 const stats = { lookups: 0, failures: 0, flagged: 0, lastError: "", lastOkAt: 0 };
 
 async function lookup(ip) {
@@ -66,10 +76,16 @@ async function lookup(ip) {
     const keyPart = API_KEY ? `key=${encodeURIComponent(API_KEY)}&` : "";
     const url = `https://proxycheck.io/v2/${encodeURIComponent(ip)}?${keyPart}vpn=1&asn=1`;
     const r = await fetch(url, { signal: controller.signal });
+    if (typeof r.ok === "boolean" && !r.ok) {
+      stats.failures += 1;
+      stats.lastError = `HTTP ${r.status}`;
+      logLookupFailure(stats.lastError);
+      return { ok: false };
+    }
     const data = await r.json();
     if (!data || (data.status !== "ok" && data.status !== "warning")) {
       stats.failures += 1;
-      stats.lastError = `status ${data && data.status}${data && data.message ? `: ${String(data.message).slice(0, 80)}` : ""}`;
+      stats.lastError = safeApiText(`status ${data && data.status}${data && data.message ? `: ${data.message}` : ""}`);
       logLookupFailure(stats.lastError);
       return { ok: false };
     }
@@ -85,15 +101,22 @@ async function lookup(ip) {
       logLookupFailure(stats.lastError);
       return { ok: false };
     }
+    const proxy = String(entry.proxy || "").toLowerCase();
+    if (!["yes", "no"].includes(proxy) || typeof entry.type !== "string" || !entry.type.trim()) {
+      stats.failures += 1;
+      stats.lastError = "invalid v2 response entry";
+      logLookupFailure(stats.lastError);
+      return { ok: false };
+    }
     const type = String(entry.type || "");
     const owner = `${entry.provider || ""} ${entry.organisation || ""}`;
     const onCarrier = CARRIER_RE.test(owner);
-    const vpn = String(entry.proxy || "").toLowerCase() === "yes" && BLOCK_TYPES.has(type.toLowerCase()) && !onCarrier;
+    const vpn = proxy === "yes" && BLOCK_TYPES.has(type.toLowerCase()) && !onCarrier;
     stats.lastOkAt = Date.now();
     return { ok: true, vpn, type };
   } catch (error) {
     stats.failures += 1;
-    stats.lastError = String((error && (error.name || error.message)) || "error").slice(0, 80);
+    stats.lastError = safeApiText(error && (error.name || error.message));
     logLookupFailure(stats.lastError);
     return { ok: false };
   } finally {
@@ -268,6 +291,9 @@ export async function vpnGuard(req, res, next) {
   try {
     blocked = await isVpnIp(clientIp(req), { waitMs: wantsHtml ? PAGE_LOOKUP_TIMEOUT_MS : LOOKUP_TIMEOUT_MS });
   } catch {
+    stats.failures += 1;
+    stats.lastError = "unexpected guard error";
+    logLookupFailure(stats.lastError);
     blocked = false;
   }
   if (!blocked) return next();
