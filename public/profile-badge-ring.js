@@ -88,6 +88,7 @@ export function frameSvg(tierId) {
   const paint = `fill="url(#${id})" stroke="${light}" stroke-width=".8" stroke-linejoin="round"`;
   let side = "";
   if (rank >= 2) side += `<path d="M-49 -16 L-66 -24 L-58 -6 L-68 4 L-55 10 L-60 24 L-46 22 Z" ${paint}/>`;
+  if (rank >= 3) [[-70, -44, 1], [-71, -30, .85], [-69, -17, .7]].forEach(([x, y, o]) => { side += `<path d="M-48 ${y + 16} Q-58 ${y - 4} ${x} ${y} Q-62 ${y + 14} -47 ${y + 26} Z" opacity="${o}" ${paint}/>`; });
   if (rank >= 3) side += `<path d="M-44 -28 C-58 -36 -66 -48 -62 -62 C-56 -50 -46 -48 -38 -44 C-46 -42 -48 -36 -44 -28 Z" ${paint}/>`;
   if (rank >= 4) side += `<path d="M-42 32 C-64 34 -72 18 -68 0 C-64 14 -58 16 -54 18 C-64 24 -56 34 -38 44 C-52 46 -58 54 -56 62 C-48 50 -36 56 -24 50 Z" ${paint}/>`;
   if (rank >= 5) side += `<path d="M-34 -42 L-40 -66 L-24 -50 Z M-53 -8 L-71 -12 L-56 4 Z" ${paint}/>`;
@@ -103,7 +104,7 @@ export function frameSvg(tierId) {
     `<g>${side}</g><g transform="scale(-1 1)">${side}</g>` +
     `<circle r="53" fill="none" stroke="url(#${id})" stroke-width="7"/>` +
     `<circle r="49.6" fill="none" stroke="${light}" stroke-width=".9"/><circle r="56.6" fill="none" stroke="${dark}" stroke-width="1.2"/>` +
-    top + extra + `</svg>`;
+    top + (rank >= 2 ? `<path d="M0 -61 l7 8 -7 8 -7 -8 Z" fill="${main}" stroke="#fff" stroke-width="1.2"/><path d="M0 -59 l4 6 -4 2 -4 -2 Z" fill="#fff" opacity=".8"/>` : "") + extra + `</svg>`;
 }
 
 function buildRing(state) {
@@ -145,6 +146,33 @@ function buildRing(state) {
     ring.appendChild(button);
   });
   return ring;
+}
+
+const CACHE_MS = 20 * 1000;
+const tierCache = new Map();
+const inflight = new Map();
+
+function tierUrl(uid) {
+  return uid ? "/api/profile/game-stats/" + encodeURIComponent(uid) : "/api/profile/game-stats";
+}
+
+function loadTier(uid, { force = false } = {}) {
+  const key = uid || "self";
+  const hit = tierCache.get(key);
+  if (!force && hit && Date.now() - hit.at < CACHE_MS) return Promise.resolve(hit.tier);
+  if (inflight.has(key)) return inflight.get(key);
+  const p = fetch(tierUrl(uid), { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      const stats = data && data.stats;
+      const tier = stats && stats.rated && TIER_IDS.includes(stats.tier) ? stats.tier : null;
+      tierCache.set(key, { at: Date.now(), tier });
+      return tier;
+    })
+    .catch(() => null)
+    .finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
 }
 
 const badgeCache = new Map();
@@ -209,8 +237,10 @@ function render(host, state) {
 
 function update(host, state, force) {
   const token = state.token;
-  loadBadges(state.uid, force).then((found) => {
-    const tier = TIER_IDS.includes(found.tier) ? found.tier : null;
+  const batch = loadBadges(state.uid, force);
+  const rating = state.passive ? batch.then((found) => found.tier) : loadTier(state.uid, { force });
+  Promise.all([rating, batch]).then(([rated, found]) => {
+    const tier = TIER_IDS.includes(rated) ? rated : null;
     const level = found.level >= 1 ? Math.floor(found.level) : null;
     if (attached.get(host) !== state || state.token !== token) return;
     if (state.tier === tier && state.level === level && host.querySelector(":scope > ." + RING_CLASS)) return;

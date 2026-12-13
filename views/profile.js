@@ -2776,7 +2776,7 @@ document.getElementById('flistSearch').addEventListener('input', (e) => {
 });
 
 function mpvBadgeRing(user){
-  import('/profile-badge-ring.js').then((m) => {
+  import('/profile-badge-ring.js?v=3').then((m) => {
     const av = document.getElementById('mpvAvatar');
     if (user && user.uid) {
       m.attachBadgeRing(av, {
@@ -2952,7 +2952,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     document.getElementById('pfWrap').style.display = 'block';
     setAvatar(user);
     setProfileAvatarCrown(user.uid, !!user.isSelf);
-    if (user.isViewerLoggedIn && user.uid) import('/profile-badge-ring.js').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
+    if (user.isViewerLoggedIn && user.uid) import('/profile-badge-ring.js?v=3').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
       uid: user.uid,
       playerName: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username,
       onBadgeTap: () => openPlayerRatingsCard(user),
@@ -3099,7 +3099,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   setAvatar(profile);
   setProfileAvatarCrown(profile.uid, true);
   renderAchievementsSection(profile.uid, true);
-  import('/profile-badge-ring.js').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
+  import('/profile-badge-ring.js?v=3').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
     playerName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.username,
     onBadgeTap: () => openPlayerRatingsCard(profile, { selfEndpoint: true }),
   })).catch(() => {});
