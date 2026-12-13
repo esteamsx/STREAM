@@ -42,10 +42,10 @@ const CSS = `
 @keyframes esbrPop{from{opacity:0;transform:translateY(8px) scale(.4) rotate(-40deg)}to{opacity:1;transform:translateY(0) scale(1) rotate(0)}}
 @keyframes esbrFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(4deg)}}
 .esbr-frame{position:absolute;left:50%;top:50%;width:210%;height:210%;max-width:none;transform:translate(-50%,-50%);pointer-events:none;overflow:visible;filter:drop-shadow(0 0 5px var(--rt-glow))}
-.esbr-level{position:absolute;left:50%;top:103%;width:max(18px,60%);line-height:0;transform:translate(-50%,-50%);z-index:1;pointer-events:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+.esbr-level{position:absolute;left:50%;top:103%;width:max(16px,46%);line-height:0;transform:translate(-50%,-50%);z-index:1;pointer-events:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
 .esbr-level svg{display:block;width:100%;height:auto}
 .esbr-passive .esbr-level{pointer-events:none}
-.esbr-passive .esbr-frame{width:150%;height:150%}
+.mpv-avatar:has(.esbr-frame){margin-top:22px!important;margin-bottom:30px!important}
 @media (prefers-reduced-motion:reduce){.esbr-in{animation:none}.esbr-diamond .rb-sparkle{animation:none}}
 `;
 
@@ -98,22 +98,22 @@ export function frameSvg(tierId, animate = true) {
   const ring = (n, draw) => Array.from({ length: n }, (_, i) => `<g transform="rotate(${round(i * 360 / n)})">${draw(i)}</g>`).join("");
   const mirror = (art) => `<g>${art}</g><g transform="scale(-1 1)">${art}</g>`;
 
-  const rays = `<g opacity="${rank >= 4 ? ".7" : ".4"}">${ring(rank >= 4 ? 24 : 12, (i) => `<path d="M48 -3 L${i % 2 ? 84 : 99} 0 L48 3 Z" fill="url(#${id}r)"/>`)}${anim("rotate", "0;360", 40)}</g>`;
+  const rays = `<g opacity="${rank >= 4 ? ".7" : ".4"}">${ring(rank >= 4 ? 24 : 12, (i) => `<path d="M52 -3 L${i % 2 ? 68 : 76} 0 L52 3 Z" fill="url(#${id}r)"/>`)}${anim("rotate", "0;360", 40)}</g>`;
 
-  const feather = (angle, len, w, fill) => `<g transform="rotate(${angle})"><path d="M46 ${w} C${len * 0.65} ${w + 7} ${len - 8} 2 ${len} -20 C${len - 14} -9 ${len * 0.68} ${-w} 46 ${-w} Z" fill="${fill}" stroke="${dark}" stroke-width=".8"/><path d="M52 1 C${len * 0.66} 3 ${len - 14} -5 ${len - 4} -16" fill="none" stroke="#fff" stroke-width=".9" opacity=".8"/></g>`;
+  const feather = (angle, len, w, fill) => `<g transform="rotate(${angle})"><path d="M54 ${w} C${len * 0.65} ${w + 7} ${len - 8} 2 ${len} -20 C${len - 14} -9 ${len * 0.68} ${-w} 54 ${-w} Z" fill="${fill}" stroke="${dark}" stroke-width=".8"/><path d="M57 1 C${len * 0.66} 3 ${len - 14} -5 ${len - 4} -16" fill="none" stroke="#fff" stroke-width=".9" opacity=".8"/></g>`;
   const count = [3, 4, 5, 6, 7, 8, 9][rank];
   let back = "", front = "";
   for (let i = 0; i < count; i++) {
     const angle = round(30 - i * (84 / count));
-    const len = 68 + i * (rank + 2) * 0.75 + rank * 2;
-    back += feather(angle - 5, len + 8, 9, `url(#${id}b)`);
-    front += feather(angle, len - 7, 6.5, url);
+    const len = round(72 + i * (rank + 2) * 0.12 + rank);
+    back += feather(angle - 5, len + 4, 7, `url(#${id}b)`);
+    front += feather(angle, len - 5, 5, url);
   }
   const wings = mirror(`<g>${back}${front}${anim("rotate", "0;-4;0", 3.6)}</g>`);
 
   const flame = (angle, h, dur) => `<g transform="rotate(${angle}) translate(0 -52)"><g><path d="M-9 4 C-13 -10 2 -13 -3 ${-h} C10 -${h - 10} 3 -12 11 -9 C13 -4 12 1 9 4 Z" fill="url(#${id}f)"/>${anim("scale", "1 1;.85 1.3;1.1 .9;1 1", dur, 'additive="sum"')}</g></g>`;
   let fire = "";
-  if (rank >= 3) for (let i = 0; i < 9; i++) fire += flame(-112 + i * 28, 20 + (i % 3) * 7 + rank * 2, 0.9 + (i % 4) * 0.17);
+  if (rank >= 3) for (let i = 0; i < 9; i++) fire += flame(-112 + i * 28, 8 + (i % 3) * 3 + rank, 0.9 + (i % 4) * 0.17);
 
   const bolt = (angle, dur) => `<g transform="rotate(${angle})"><path d="M60 -4 L74 3 L71 -5 L92 2" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="bevel" style="filter:drop-shadow(0 0 3px ${main})">${blink("0;0;1;0;1;0;0", dur)}</path></g>`;
   const bolts = rank >= 5 ? bolt(34, 2.3) + bolt(146, 3.1) + bolt(-160, 2.7) + (rank === 6 ? bolt(-20, 1.9) + bolt(112, 2.1) : "") : "";
@@ -128,16 +128,16 @@ export function frameSvg(tierId, animate = true) {
     `<g><circle r="55" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="38 135"/>${anim("rotate", "0;360", 4.6 - rank * 0.4)}</g>` +
     ring(4, () => gem(55, 0, 0.75, main));
 
-  const orbit = `<g fill="#fff" style="filter:drop-shadow(0 0 3px ${main})">${ring(rank + 3, (i) => `<circle cx="${68 + (i % 3) * 8}" r="${1.2 + (i % 2)}">${blink("1;.15;1", 1.2 + (i % 4) * 0.4)}</circle>`)}${anim("rotate", "0;360", 11)}</g>`;
+  const orbit = `<g fill="#fff" style="filter:drop-shadow(0 0 3px ${main})">${ring(rank + 3, (i) => `<circle cx="${65 + (i % 3) * 4}" r="${1.2 + (i % 2)}">${blink("1;.15;1", 1.2 + (i % 4) * 0.4)}</circle>`)}${anim("rotate", "0;360", 11)}</g>`;
   const crack = rank === 0 ? `<path d="M24 -50 L38 -38 L29 -33 L46 -22" fill="none" stroke="#1a0000" stroke-width="3.4"/>` : "";
 
   return `<svg class="esbr-frame rt-${tierId}" viewBox="-105 -105 210 210" overflow="visible" role="img" aria-label="${tier.name} frame">` +
     `<defs>${stops(id, light, main, dark)}${stops(id + "b", main, dark, dark)}` +
-    `<radialGradient id="${id}a"><stop offset=".45" stop-color="${main}" stop-opacity="0"/><stop offset=".6" stop-color="${main}" stop-opacity=".7"/><stop offset="1" stop-color="${main}" stop-opacity="0"/></radialGradient>` +
-    `<radialGradient id="${id}r" gradientUnits="userSpaceOnUse" r="100"><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="${main}" stop-opacity="0"/></radialGradient>` +
+    `<radialGradient id="${id}a"><stop offset=".65" stop-color="${main}" stop-opacity="0"/><stop offset=".76" stop-color="${main}" stop-opacity=".7"/><stop offset="1" stop-color="${main}" stop-opacity="0"/></radialGradient>` +
+    `<radialGradient id="${id}r" gradientUnits="userSpaceOnUse" r="78"><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="${main}" stop-opacity="0"/></radialGradient>` +
     `<linearGradient id="${id}f" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${light}"/><stop offset=".65" stop-color="${main}"/><stop offset="1" stop-color="${main}" stop-opacity="0"/></linearGradient></defs>` +
-    `<g><circle r="92" fill="url(#${id}a)"/>${blink(".65;1;.65", 2.4)}</g>` +
-    rays + wings + fire + horns + bottom + band + crown + halo + crack + bolts + orbit + `</svg>`;
+    `<g><circle r="76" fill="url(#${id}a)"/>${blink(".65;1;.65", 2.4)}</g>` +
+    rays + wings + fire + `<g transform="translate(0 -55) scale(.62) translate(0 55)">${horns}</g>` + `<g transform="translate(0 55) scale(.62) translate(0 -55)">${bottom}</g>` + band + `<g transform="translate(0 -55) scale(.62) translate(0 55)">${crown + halo}</g>` + crack + `<g transform="scale(.8)">${bolts}</g>` + orbit + `</svg>`;
 }
 
 function buildRing(state) {

@@ -2768,7 +2768,7 @@ async function tvOpenPreviewRatings(user){
   }
 }
 function mpvBadgeRing(user){
-  import('/profile-badge-ring.js?v=5').then(function(m){
+  import('/profile-badge-ring.js?v=6').then(function(m){
     var av = document.getElementById('mpvAvatar');
     if (user && user.uid) m.attachBadgeRing(av, {
       uid: user.uid,

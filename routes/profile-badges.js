@@ -8,10 +8,10 @@ export function injectProfileBadges(req, res, next) {
   if (req.method !== "GET") return next();
   const send = res.send.bind(res);
   res.send = (body) => {
-    if (typeof body === "string" && body.includes("</body>") && !body.includes('src="/profile-badge-ring.js?v=5"')) {
+    if (typeof body === "string" && body.includes("</body>") && !body.includes('src="/profile-badge-ring.js?v=6"')) {
       const at = body.lastIndexOf("</body>");
       const nonce = res.locals.nonce ? ` nonce="${res.locals.nonce}"` : "";
-      body = body.slice(0, at) + `<script type="module" src="/profile-badge-ring.js?v=5"${nonce}></script>` + body.slice(at);
+      body = body.slice(0, at) + `<script type="module" src="/profile-badge-ring.js?v=6"${nonce}></script>` + body.slice(at);
     }
     return send(body);
   };
