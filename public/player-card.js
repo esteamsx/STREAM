@@ -146,6 +146,7 @@ const CSS = `
 `;
 
 const NS = "http://www.w3.org/2000/svg";
+const VERIFIED_BADGE = '<svg class="pf-verified" viewBox="0 0 24 24" width="18" height="18" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
 
 function ensureStyle() {
   if (document.getElementById(STYLE_ID)) return;
@@ -423,6 +424,12 @@ function render(body, data, fallback, ctx, close) {
   const profileMeta = el("div", "pc-profile-meta");
   const nameRow = el("div", "pc-name-row");
   nameRow.appendChild(el("div", "pc-name", p.name || p.username || "Player"));
+  if (p.verified) {
+    const verified = el("span");
+    verified.style.display = "inline-flex";
+    verified.innerHTML = VERIFIED_BADGE;
+    nameRow.appendChild(verified);
+  }
   if (stats.byGame && stats.diamond) {
     const gem = el("span");
     gem.innerHTML = diamondProfileBadgeHtml(22);
