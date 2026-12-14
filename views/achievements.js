@@ -105,7 +105,6 @@ button{cursor:pointer}
 .ac-rk{flex:0 0 28px;text-align:center;font:700 .95rem var(--font-mono);color:var(--muted)}
 .ac-row:nth-child(-n+3) .ac-rk{color:#f6c331}
 .ac-avw{position:relative;flex:0 0 40px;width:40px;height:40px;border-radius:50%}
-.ac-avw:has(.esbr-frame){margin:8px 12px 8px 10px}
 .ac-avw .ac-av{width:100%;height:100%}
 .ac-av{flex:0 0 40px;width:40px;height:40px;border-radius:50%;object-fit:cover;background:linear-gradient(135deg,var(--accent2),var(--accent));display:flex;align-items:center;justify-content:center;font-weight:700;color:#04141a}
 .ac-who{flex:1;min-width:0}
@@ -177,6 +176,7 @@ button{cursor:pointer}
   </section>
 </main>
 <div class="ac-ov" id="acOv" role="dialog" aria-modal="true" aria-label="Achievement details"><div class="ac-modal ac-glass" id="acModal"></div></div>
+<script nonce="__CSP_NONCE__" src="/interactive.js" defer></script>
 <script nonce="__CSP_NONCE__" type="module">
 import { achievementBadgeHtml, ensureAchievementBadgeStyle } from "/achievement-badges.js";
 import { RARITY_LABELS, RARITY_ORDER } from "/achievements-defs.js";

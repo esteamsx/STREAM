@@ -1,4 +1,5 @@
 import { diamondProfileBadgeHtml } from "/rating-badges.js";
+import { attachBadgeRing } from "/profile-badge-ring.js?v=9";
 
 const GAME_TITLES = Object.freeze({
   ludo: "Ludo",
@@ -51,12 +52,14 @@ function percentage(value) {
 function makeAvatar(row) {
   const initial = (row.name || row.username || "?").trim().charAt(0).toUpperCase() || "?";
   const avatar = element("div", { class: "cx-av cx-leader-av" });
-  avatar.dataset.esUid = (row && row.uid) || '';
+  const uid = (row && row.uid) || "";
+  avatar.dataset.esUid = uid;
   if (row.photo) {
     const image = element("img", { alt: "", referrerpolicy: "no-referrer", src: row.photo });
     image.addEventListener("error", () => { image.remove(); avatar.textContent = initial; });
     avatar.appendChild(image);
   } else avatar.textContent = initial;
+  if (uid && !uid.startsWith("guest_")) attachBadgeRing(avatar, { uid, passive: true });
   return avatar;
 }
 

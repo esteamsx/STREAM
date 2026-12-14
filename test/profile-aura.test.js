@@ -138,8 +138,16 @@ test("profile page feed, comment and follower-list avatars use the shared ring h
 test("every leaderboard and XP board gives its avatars the ring hook, and rows carry a uid", () => {
   assert.match(read("../services/game-leaderboard.js"), /uid: entry\.id/);
   assert.match(read("../public/game-leaderboard.js"), /avatar\.dataset\.esUid/);
+  assert.match(read("../public/game-leaderboard.js"), /attachBadgeRing\(avatar, \{ uid, passive: true \}\)/);
   assert.match(read("../public/chess/chess-page.js"), /avatarBox\.dataset\.esUid/);
   assert.match(read("../views/achievements.js"), /avw\.dataset\.esUid = e\.uid/);
+});
+
+test("XP leaderboard keeps ring hosts in a fixed avatar column and loads the shared tap sound", () => {
+  const achievements = read("../views/achievements.js");
+  assert.match(achievements, /\.ac-avw\{position:relative;flex:0 0 40px;width:40px;height:40px;border-radius:50%\}/);
+  assert.doesNotMatch(achievements, /\.ac-avw:has\(\.esbr-frame\)\{margin:/);
+  assert.match(achievements, /src=\"\/interactive\.js\" defer/);
 });
 
 test("ring draws from known data at once so rebuilt game avatars never blink", () => {
