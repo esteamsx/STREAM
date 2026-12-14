@@ -10,6 +10,7 @@ import {
   isAdminEmail,
   getMutualUids,
   isFollowing,
+  primeFollowGraph,
 } from "../services/auth.js";
 
 export const statusRouter = express.Router();
@@ -160,6 +161,7 @@ function mutualSet(uid) {
 async function canSeeStatus(viewerUid, ownerUid) {
   if (!viewerUid || !ownerUid) return false;
   if (viewerUid === ownerUid) return true;
+  await primeFollowGraph(viewerUid);
   const [a, b] = await Promise.all([isFollowing(viewerUid, ownerUid), isFollowing(ownerUid, viewerUid)]);
   return a && b;
 }

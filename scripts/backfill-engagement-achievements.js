@@ -58,7 +58,7 @@ const states = new Map();
 const referralCounts = new Map();
 let userDocsRead = 0, stateDocsRead = 0, referralDocsRead = 0;
 const log = { log() {}, warn() {}, error() {} };
-const engine = createAchievements({ db, creditCoinsTx, log });
+const engine = createAchievements({ db, creditCoinsTx, log, increment: (n) => admin.firestore.FieldValue.increment(n) });
 const defs = (await engine.loadDefinitions({ force: true })).filter((def) =>
   metricSet.has(def.requirement?.metric) && def.enabled !== false && !def.archived
 );

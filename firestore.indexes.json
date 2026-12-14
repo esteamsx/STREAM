@@ -146,6 +146,61 @@
       "fieldPath": "expiresAt",
       "ttl": true,
       "indexes": []
+    },
+    {
+      "collectionGroup": "achievementStates",
+      "fieldPath": "unlocked",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "achievementStates",
+      "fieldPath": "revoked",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "achievementStates",
+      "fieldPath": "progress",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "achievementStates",
+      "fieldPath": "events",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "achievementStates",
+      "fieldPath": "xpHistory",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "analyticsStore",
+      "fieldPath": "buckets",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "analyticsStore",
+      "fieldPath": "days",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "mpRooms",
+      "fieldPath": "data",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "followIndex",
+      "fieldPath": "out",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "followIndex",
+      "fieldPath": "in",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "achievementMeta",
+      "fieldPath": "counts",
+      "indexes": []
     }
   ]
 }

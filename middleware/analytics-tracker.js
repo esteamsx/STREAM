@@ -140,7 +140,8 @@ async function persistHourly() {
   }
 }
 
-setInterval(() => { persistHourly().catch(() => {}); }, 60 * 1000).unref();
+const HOURLY_PERSIST_MS = 10 * 60 * 1000;
+setInterval(() => { persistHourly().catch(() => {}); }, HOURLY_PERSIST_MS).unref();
 loadHourly();
 
 function normalizePath(p) {

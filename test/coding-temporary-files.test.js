@@ -34,6 +34,7 @@ class FakeFirestore {
               const matched = query.conditions.every(([field, operator, expected]) => {
                 if (operator === "==") return value[field] === expected;
                 if (operator === "<=") return Number(value[field]) <= Number(expected);
+                if (operator === ">") return Number(value[field]) > Number(expected);
                 return false;
               });
               if (!matched) continue;

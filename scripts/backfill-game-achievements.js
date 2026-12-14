@@ -68,6 +68,7 @@ const progressByUid = new Map(eligibleRows.map((row) => [row.uid, progressFromSt
 const engine = createAchievements({
   db,
   creditCoinsTx: creditAchievementCoinsTx,
+  increment: (n) => admin.firestore.FieldValue.increment(n),
   historyProvider: async (uid) => progressByUid.get(String(uid)) || null,
   log: { log() {}, warn() {}, error() {} },
 });

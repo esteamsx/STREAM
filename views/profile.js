@@ -2688,6 +2688,26 @@ function setupComposer(){
 }
 
 let flistData = [];
+let flistNext = null;
+let flistBase = '';
+let flistRun = 0;
+let flistLoading = null;
+function flistLoadMore(){
+  if (flistNext === null) return Promise.resolve();
+  if (flistLoading) return flistLoading;
+  const run = flistRun;
+  const job = getJSON(flistBase + '&limit=40&offset=' + flistNext).then((data) => {
+    if (run !== flistRun) return;
+    flistData = flistData.concat(data.results || []);
+    flistNext = data.nextOffset ?? null;
+  }).finally(() => { if (flistLoading === job) flistLoading = null; });
+  flistLoading = job;
+  return job;
+}
+function flistApplyFilter(){
+  const q = document.getElementById('flistSearch').value.trim().toLowerCase();
+  flistRender(q ? flistData.filter(u => (u.username || '').toLowerCase().includes(q)) : flistData);
+}
 function flistRenderRow(u){
   const row = document.createElement('div');
   row.className = 'flist-row';
@@ -2718,11 +2738,20 @@ function flistRenderRow(u){
 function flistRender(list){
   const listEl = document.getElementById('flistList');
   listEl.innerHTML = '';
-  if (!list.length) {
-    listEl.innerHTML = '<div class="flist-empty">Nobody to show here yet.</div>';
-    return;
-  }
-  list.forEach(u => listEl.appendChild(flistRenderRow(u)));
+  if (!list.length) listEl.innerHTML = '<div class="flist-empty">Nobody to show here yet.</div>';
+  else list.forEach(u => listEl.appendChild(flistRenderRow(u)));
+  if (flistNext === null) return;
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'flist-followall';
+  more.style.cssText = 'display:flex;margin:12px auto 0';
+  more.textContent = 'Load more';
+  more.addEventListener('click', () => {
+    more.disabled = true;
+    more.textContent = 'Loading...';
+    flistLoadMore().then(flistApplyFilter).catch(() => { more.disabled = false; more.textContent = 'Load more'; });
+  });
+  listEl.appendChild(more);
 }
 async function openFlist(type, username){
   const overlay = document.getElementById('flistOverlay');
@@ -2735,8 +2764,14 @@ async function openFlist(type, username){
   overlay.classList.add('show');
   try {
     const url = '/api/follow/list?type=' + type + (username ? '&username=' + encodeURIComponent(username) : '');
-    const data = await getJSON(url);
+    const run = ++flistRun;
+    flistLoading = null;
+    flistNext = null;
+    flistBase = url;
+    const data = await getJSON(url + '&limit=40');
+    if (run !== flistRun) return;
     flistData = data.results || [];
+    flistNext = data.nextOffset ?? null;
     flistRender(flistData);
   } catch (err) {
     if (err.message === 'User restricted view.') {
@@ -2775,10 +2810,14 @@ document.getElementById('flistCloseBtn').addEventListener('click', () => {
 document.getElementById('flistOverlay').addEventListener('click', (e) => {
   if (e.target.id === 'flistOverlay') document.getElementById('flistOverlay').classList.remove('show');
 });
-document.getElementById('flistSearch').addEventListener('input', (e) => {
-  const q = e.target.value.trim().toLowerCase();
-  if (!q) { flistRender(flistData); return; }
-  flistRender(flistData.filter(u => (u.username || '').toLowerCase().includes(q)));
+document.getElementById('flistSearch').addEventListener('input', async (e) => {
+  flistApplyFilter();
+  if (!e.target.value.trim()) return;
+  const run = flistRun;
+  try {
+    while (run === flistRun && flistNext !== null && e.target.value.trim()) await flistLoadMore();
+  } catch (err) { return; }
+  if (run === flistRun) flistApplyFilter();
 });
 
 function mpvBadgeRing(user){

@@ -11,7 +11,9 @@ const AUDIT_COLLECTION = "achievementAudit";
 const BADGE_COLLECTION = "achievementBadges";
 const COUNTS_DOC = "counts";
 const MIGRATION_DOC = "migration";
-const DEFS_TTL_MS = 5 * 60 * 1000;
+const DEFS_TTL_MS = 30 * 60 * 1000;
+const STATE_TTL_MS = 5 * 60 * 1000;
+const STATE_CACHE_MAX = 3000;
 const BOARD_TTL_MS = 60 * 1000;
 const DAY_MS = 86_400_000;
 const LAGOS_OFFSET_MS = 3_600_000; // Africa/Lagos is UTC+1 all year, no daylight saving
@@ -174,16 +176,28 @@ export function validateDefinition(input, { existingIds = new Set(), existing = 
 export function createAchievements({
   db, now = () => Date.now(), log = console,
   addNotification = null, creditCoinsTx = null, historyProvider = null,
+  increment = null, onStateChange = null,
 } = {}) {
   const stateRef = (uid) => db.collection(STATE_COLLECTION).doc(String(uid));
   const countsRef = () => db.collection(META_COLLECTION).doc(COUNTS_DOC);
   const toasts = new Map();
   let defsCache = null;
+  let defsInflight = null;
+  let defsGeneration = 0;
+  const stateCache = new Map();
   const boardCache = new Map();
 
   // ---- definitions: code defaults + admin overrides, cached --------------
   async function loadDefinitions({ force = false } = {}) {
     if (!force && defsCache && now() - defsCache.at < DEFS_TTL_MS) return defsCache.list;
+    if (!force && defsInflight) return defsInflight;
+    const pending = readDefinitions().finally(() => { if (defsInflight === pending) defsInflight = null; });
+    if (!force) defsInflight = pending;
+    return pending;
+  }
+
+  async function readDefinitions() {
+    const generation = defsGeneration;
     const byId = new Map(DEFAULT_ACHIEVEMENTS.map((d) => [d.id, { ...d, requirement: { ...d.requirement } }]));
     if (db) {
       try {
@@ -199,10 +213,40 @@ export function createAchievements({
       }
     }
     const list = [...byId.values()].sort((a, b) => (a.order || 0) - (b.order || 0));
-    defsCache = { at: now(), list };
+    if (generation === defsGeneration) defsCache = { at: now(), list };
     return list;
   }
-  const invalidateDefinitions = () => { defsCache = null; boardCache.clear(); };
+  const invalidateDefinitions = () => { defsGeneration += 1; defsCache = null; defsInflight = null; boardCache.clear(); };
+
+  function rememberState(uid, state) {
+    if (stateCache.size >= STATE_CACHE_MAX) stateCache.clear();
+    stateCache.set(uid, { at: now(), state });
+  }
+  function cachedState(uid) {
+    const hit = stateCache.get(uid);
+    return hit && now() - hit.at < STATE_TTL_MS ? hit : null;
+  }
+  function stateChanged(uid) {
+    stateCache.delete(uid);
+    if (onStateChange) onStateChange(uid);
+  }
+  function bumpCounts(tx, ids, countsSnap, ts) {
+    if (increment) {
+      const counts = {};
+      for (const id of ids) counts[id] = increment(1);
+      tx.set(countsRef(), { counts, updatedAt: ts }, { merge: true });
+      return;
+    }
+    const counts = { ...((countsSnap.exists && countsSnap.data().counts) || {}) };
+    for (const id of ids) counts[id] = (Number(counts[id]) || 0) + 1;
+    tx.set(countsRef(), { counts, updatedAt: ts });
+  }
+  async function flushCounts(tally, ts) {
+    if (!tally.size) return;
+    const counts = {};
+    for (const [id, n] of tally) counts[id] = increment(n);
+    await countsRef().set({ counts, updatedAt: ts }, { merge: true });
+  }
   const definitionMap = async () => new Map((await loadDefinitions()).map((d) => [d.id, d]));
 
   // ---- the event pipeline -------------------------------------------------
@@ -238,12 +282,18 @@ export function createAchievements({
     state.level = levelForXp(state.totalXP);
   }
 
-  async function processEvent(uid, event) {
+  async function processEvent(uid, event, { tally = null } = {}) {
     uid = String(uid || "");
     if (!db || !uid || isGuest(uid) || !event || !event.id || typeof event.type !== "string") return { skipped: "invalid" };
+    if (event.type === "login") {
+      const hit = cachedState(uid);
+      if (hit && hit.state && hit.state.progress && hit.state.progress.loginLastDay === event.day) return { skipped: "unchanged" };
+    }
     const defs = await loadDefinitions();
     const ts = now();
+    let seen;
     const outcome = await db.runTransaction(async (tx) => {
+      seen = undefined;
       const snap = await tx.get(stateRef(uid));
       let state = snap.exists ? { ...newState(uid), ...snap.data() } : null;
       if (state && Array.isArray(state.events) && state.events.includes(event.id) && event.type !== "login") return { skipped: "duplicate" };
@@ -264,14 +314,17 @@ export function createAchievements({
       state.progress = applied.progress;
       const result = evaluate(state, defs, ts);
       if (event.type === "seed" && !result.unlocks.length) return { skipped: "nothing" };
-      if (!applied.changed && !result.unlocks.length && !seeded) return { skipped: "unchanged" };
+      if (!applied.changed && !result.unlocks.length && !seeded) {
+        if (snap.exists) seen = state;
+        return { skipped: "unchanged" };
+      }
 
       const levelBefore = state.level;
       const coinsPaid = new Map();
       const totalCoins = result.unlocks.reduce((sum, u) => sum + u.coins, 0);
       const userRef = totalCoins > 0 && creditCoinsTx ? db.collection("users").doc(uid) : null;
       const userSnap = userRef ? await tx.get(userRef) : null;
-      const countsSnap = result.unlocks.length ? await tx.get(countsRef()) : null;
+      const countsSnap = result.unlocks.length && !increment ? await tx.get(countsRef()) : null;
 
       if (userRef && userSnap && userSnap.exists) {
         // One credit per transaction keeps the signed coin ledger chain intact.
@@ -285,13 +338,15 @@ export function createAchievements({
       state.events = state.events.slice(-MAX_EVENTS);
       state.updatedAt = ts;
       tx.set(stateRef(uid), state);
-      if (countsSnap) {
-        const counts = { ...((countsSnap.exists && countsSnap.data().counts) || {}) };
-        for (const u of result.unlocks) counts[u.def.id] = (Number(counts[u.def.id]) || 0) + 1;
-        tx.set(countsRef(), { counts, updatedAt: ts });
-      }
+      if (result.unlocks.length && !(tally && increment)) bumpCounts(tx, result.unlocks.map((u) => u.def.id), countsSnap, ts);
+      seen = state;
       return { unlocked: result.unlocks.map((u) => ({ id: u.def.id, xp: u.xp, coins: coinsPaid.get(u.def.id) || 0 })), level: { from: levelBefore, to: state.level }, totalXP: state.totalXP, seeded };
     });
+    if (outcome && outcome.unlocked) {
+      stateChanged(uid);
+      if (tally && increment) for (const u of outcome.unlocked) tally.set(u.id, (tally.get(u.id) || 0) + 1);
+    }
+    if (seen) rememberState(uid, seen);
     if (outcome && outcome.unlocked && outcome.unlocked.length) await announce(uid, outcome, defs);
     return outcome;
   }
@@ -318,7 +373,7 @@ export function createAchievements({
       const totalCoins = result.unlocks.reduce((sum, u) => sum + u.coins, 0);
       const userRef = totalCoins > 0 && creditCoinsTx ? db.collection("users").doc(uid) : null;
       const [countsSnap, userSnap] = await Promise.all([
-        result.unlocks.length ? tx.get(countsRef()) : Promise.resolve(null),
+        result.unlocks.length && !increment ? tx.get(countsRef()) : Promise.resolve(null),
         userRef ? tx.get(userRef) : Promise.resolve(null),
       ]);
       const coinsPaid = new Map();
@@ -334,17 +389,14 @@ export function createAchievements({
       if (!snap.exists) state.createdAt = ts;
       state.updatedAt = ts;
       tx.set(stateRef(uid), state);
-      if (countsSnap) {
-        const counts = { ...((countsSnap.exists && countsSnap.data().counts) || {}) };
-        for (const u of result.unlocks) counts[u.def.id] = (Number(counts[u.def.id]) || 0) + 1;
-        tx.set(countsRef(), { counts, updatedAt: ts });
-      }
+      if (result.unlocks.length) bumpCounts(tx, result.unlocks.map((u) => u.def.id), countsSnap, ts);
       return {
         updated: true, progressChanged,
         unlocked: result.unlocks.map((u) => ({ id: u.def.id, xp: u.xp, coins: coinsPaid.get(u.def.id) || 0 })),
         level: { from: levelBefore, to: state.level }, totalXP: state.totalXP,
       };
     });
+    if (outcome && outcome.updated) stateChanged(uid);
     if (notify && outcome && outcome.unlocked && outcome.unlocked.length) await announce(uid, outcome, defs);
     return outcome;
   }
@@ -393,13 +445,17 @@ export function createAchievements({
   const onFollow = (uid, following) => processEvent(uid, { id: `follow:${following}:${Math.floor(now() / 1000)}`, type: "follow", following });
   const onLike = (uid, delta, likeKey) => processEvent(uid, { id: `like:${likeKey}:${delta}:${Math.floor(now() / 1000)}`, type: "like", delta });
   const onReferral = (uid, referredUid, count) => processEvent(uid, { id: `referral:${referredUid}`, type: "referral", count });
-  const seedUser = (uid) => processEvent(uid, { id: "seed", type: "seed" });
+  const seedUser = (uid, options) => processEvent(uid, { id: "seed", type: "seed" }, options);
 
   // ---- reads ---------------------------------------------------------------
   async function getState(uid) {
     if (!db || !uid || isGuest(uid)) return null;
+    const hit = cachedState(String(uid));
+    if (hit) return hit.state;
     const snap = await stateRef(uid).get();
-    return snap.exists ? { ...newState(uid), ...snap.data() } : null;
+    const state = snap.exists ? { ...newState(uid), ...snap.data() } : null;
+    rememberState(String(uid), state);
+    return state;
   }
 
   async function setFeatured(uid, achievementId) {
@@ -407,7 +463,9 @@ export function createAchievements({
     const state = await getState(uid);
     if (id && (!state || !state.unlocked || !state.unlocked[id])) throw Object.assign(new Error("You can only feature a badge you have unlocked."), { status: 400 });
     if (!state) return { featuredBadgeId: "" };
-    await stateRef(uid).set({ ...state, featuredBadgeId: id, updatedAt: now() });
+    if ((state.featuredBadgeId || "") === id) return { featuredBadgeId: id };
+    await stateRef(uid).set({ featuredBadgeId: id, updatedAt: now() }, { merge: true });
+    stateChanged(String(uid));
     boardCache.clear();
     return { featuredBadgeId: id };
   }
@@ -520,7 +578,7 @@ export function createAchievements({
       delete state.revoked[def.id];
       const xp = grantRewards ? int(def.xpReward, 0, 10000, 0) : 0;
       const coins = grantRewards ? int(def.coinReward, 0, 500, 0) : 0;
-      const countsSnap = await tx.get(countsRef());
+      const countsSnap = increment ? null : await tx.get(countsRef());
       const coinsPaid = new Map();
       if (coins > 0 && creditCoinsTx) {
         const userRef = db.collection("users").doc(uid);
@@ -530,12 +588,11 @@ export function createAchievements({
       credit(state, { unlocks: [{ def, xp, coins }], xpGained: xp }, ts, "admin", coinsPaid);
       state.updatedAt = ts;
       tx.set(stateRef(uid), state);
-      const counts = { ...((countsSnap.exists && countsSnap.data().counts) || {}) };
-      counts[def.id] = (Number(counts[def.id]) || 0) + 1;
-      tx.set(countsRef(), { counts, updatedAt: ts });
+      bumpCounts(tx, [def.id], countsSnap, ts);
       return { xp, coins: coinsPaid.get(def.id) || 0, level: state.level };
     });
     if (outcome.already) throw Object.assign(new Error("The player already has this achievement."), { status: 409 });
+    stateChanged(uid);
     await writeAudit({ action: "award", admin: adminUid, uid, achievementId, reason: cleanReason, xp: outcome.xp, coins: outcome.coins });
     boardCache.clear();
     await announce(uid, { unlocked: [{ id: def.id, xp: outcome.xp, coins: outcome.coins }], level: { from: 0, to: 0 } }, defs);
@@ -572,6 +629,7 @@ export function createAchievements({
       return { xp };
     });
     if (outcome.missing) throw Object.assign(new Error("The player does not have this achievement."), { status: 404 });
+    stateChanged(uid);
     await writeAudit({ action: "revoke", admin: adminUid, uid, achievementId, reason: cleanReason, xp: -outcome.xp });
     boardCache.clear();
     return outcome;
@@ -597,14 +655,16 @@ export function createAchievements({
     if (meta.cursor) q = q.startAfter(meta.cursor);
     const snap = await q.limit(size).get();
     let seeded = 0, existing = 0;
+    const tally = new Map();
     for (const doc of snap.docs) {
       try {
-        const r = await seedUser(doc.id);
+        const r = await seedUser(doc.id, { tally });
         if (r && r.skipped === "exists") existing += 1; else seeded += 1;
       } catch (err) {
         log.error("[achievements] migration failed for a user: " + String((err && (err.code || err.message)) || err).slice(0, 120));
       }
     }
+    if (increment) await flushCounts(tally, now());
     const cursor = snap.docs.length ? snap.docs[snap.docs.length - 1].id : meta.cursor || "";
     const done = snap.docs.length < size;
     const next = { cursor, done, processed: (meta.processed || 0) + snap.docs.length, updatedAt: now() };

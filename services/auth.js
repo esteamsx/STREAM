@@ -27,6 +27,8 @@ import { CODING_PLAN_DEFS, CODING_PURCHASABLE_PLAN_KEYS, resolveCodingPlanForPro
 import { getVerifiedGoogleEmail, normalizeEmail } from "./provider-email.js";
 import { DEFAULT_RECENT_AUTH_MAX_AGE_MS, isRecentAuthentication } from "./recent-auth.js";
 import { siteOrigin } from "../config/site.js";
+import { createFollowGraph } from "./follow-graph.js";
+import { createRecentPosts } from "./recent-posts.js";
 import { multiplayerWinStreakCoins, nextMultiplayerWinStreak } from "./multiplayer-win-streak.js";
 const CODE_TTL_MS = 5 * 60 * 1000;
 const CODE_MAX_ATTEMPTS = 5;
@@ -1661,7 +1663,8 @@ async function cleanupFollowRelationships(uid) {
   ]);
 
   const docs = [...asFollower.docs, ...asTarget.docs];
-  invalidateFollowCache(uid, ...docs.flatMap((d) => [d.data().followerUid, d.data().targetUid]));
+  const touched = [uid, ...docs.flatMap((d) => [d.data().followerUid, d.data().targetUid])];
+  invalidateFollowCache(...touched);
   const CHUNK = 400;
   for (let i = 0; i < docs.length; i += CHUNK) {
     const batch = db.batch();
@@ -1680,6 +1683,8 @@ async function cleanupFollowRelationships(uid) {
     }
     await batch.commit().catch(() => {});
   }
+  await followGraph.drop(touched).catch(() => {});
+  invalidateFollowCache(...touched);
 }
 
 async function purgeUser(uid) {
@@ -1709,6 +1714,7 @@ async function sweepPendingDeletions() {
     if (!deletionAt || now >= deletionAt) {
       await purgeUser(doc.id);
     } else {
+      clearTimeout(pendingDeletionTimers.get(doc.id));
       const timer = setTimeout(() => purgeUser(doc.id), deletionAt - now);
       pendingDeletionTimers.set(doc.id, timer);
     }
@@ -2521,10 +2527,12 @@ async function notifyProfileViewed(viewerUid, viewerProfile, targetUid) {
   }
 }
 
+const followGraph = createFollowGraph({ db });
 const FOLLOW_CACHE_TTL_MS = 15 * 60 * 1000;
 const FOLLOW_CACHE_MAX = 5000;
 const followCache = new Map();
 const followInflight = new Map();
+const FOLLOW_LIST_MAX = 500;
 const FOLLOW_LIST_TTL_MS = 10 * 60 * 1000;   // follow and unfollow clear these lists, so they can live longer
 const followListCache = new Map();
 const followListInflight = new Map();
@@ -2554,12 +2562,13 @@ function followCached(key, loader) {
 function invalidateFollowCache(...uids) {
   const list = uids.filter(Boolean);
   for (const uid of list) {
+    followGraph.invalidate(uid);
     for (const key of [`followers:${uid}`, `following:${uid}`]) {
       followListCache.delete(key);
-      const pending = followListInflight.get(key);
-      if (pending) {
+      for (const [inflightKey, pending] of followListInflight) {
+        if (!inflightKey.startsWith(`${key}|`)) continue;
         pending.invalidated = true;
-        followListInflight.delete(key);
+        followListInflight.delete(inflightKey);
       }
     }
     for (const k of [`following:${uid}`, `mutual:${uid}`]) {
@@ -2586,8 +2595,7 @@ const FOLLOW_ALL_BATCH = 200;
 async function followAllUsers(uid, restart = false) {
   let job = followAllJobs.get(uid);
   if (!job || restart || Date.now() - job.at > 15 * 60 * 1000) {
-    const [mine, ] = await Promise.all([db.collection("follows").where("followerUid", "==", uid).select("targetUid").get()]);
-    const already = new Set(mine.docs.map((d) => d.data().targetUid));
+    const already = (await followGraph.get(uid)).out;
     const queue = [];
     let last = null;
     for (;;) {
@@ -2628,6 +2636,7 @@ async function followAllUsers(uid, restart = false) {
       followListCache.delete(`followers:${t}`);
       for (const k of [`mutual:${t}`, `isf:${uid}>${t}`]) { followCache.delete(k); followInflight.delete(k); }
     }
+    await followGraph.drop([uid, ...chunk]).catch((err) => console.error("[follow-graph] could not reset indexes:", err?.code || err?.message));
     invalidateFollowCache(uid);
     invalidateUserProfileCache(uid);
   }
@@ -2636,16 +2645,13 @@ async function followAllUsers(uid, restart = false) {
 }
 
 async function getMutualUids(uid) {
-  return followCached(`mutual:${uid}`, async () => {
-    const [out, inn] = await Promise.all([
-      db.collection("follows").where("followerUid", "==", uid).select("targetUid").get(),
-      db.collection("follows").where("targetUid", "==", uid).select("followerUid").get(),
-    ]);
-    const following = new Set(out.docs.map((d) => d.data().targetUid));
-    const mutual = new Set();
-    inn.docs.forEach((d) => { const f = d.data().followerUid; if (following.has(f)) mutual.add(f); });
-    return mutual;
-  });
+  const graph = await followGraph.get(uid);
+  return new Set([...graph.in].filter((other) => graph.out.has(other)));
+}
+
+async function primeFollowGraph(uid) {
+  if (!uid) return;
+  await followGraph.get(uid).catch((err) => console.error("[follow-graph] load failed:", err?.code || err?.message));
 }
 
 async function followUser(followerUid, targetUid) {
@@ -2660,6 +2666,7 @@ async function followUser(followerUid, targetUid) {
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (snap.exists) return;
+    const applyGraph = await followGraph.prepare(tx, followerUid, targetUid, true);
     created = true;
     tx.set(ref, { followerUid, targetUid, createdAt: Date.now() });
     tx.update(db.collection("users").doc(targetUid), {
@@ -2668,6 +2675,7 @@ async function followUser(followerUid, targetUid) {
     tx.update(db.collection("users").doc(followerUid), {
       followingCount: admin.firestore.FieldValue.increment(1),
     });
+    applyGraph();
   });
   invalidateFollowCache(followerUid, targetUid);
   invalidateUserProfileCache(followerUid);
@@ -2690,18 +2698,23 @@ async function unfollowUser(followerUid, targetUid) {
   if (!targetUid) throw new Error("User not found.");
 
   const ref = db.collection("follows").doc(followDocId(followerUid, targetUid));
-  const snap = await ref.get();
-  if (!snap.exists) return { following: false };
-
-  const batch = db.batch();
-  batch.delete(ref);
-  batch.update(db.collection("users").doc(targetUid), {
-    followersCount: admin.firestore.FieldValue.increment(-1),
+  let removed = false;
+  await db.runTransaction(async (tx) => {
+    removed = false;
+    const snap = await tx.get(ref);
+    if (!snap.exists) return;
+    const applyGraph = await followGraph.prepare(tx, followerUid, targetUid, false);
+    removed = true;
+    tx.delete(ref);
+    tx.update(db.collection("users").doc(targetUid), {
+      followersCount: admin.firestore.FieldValue.increment(-1),
+    });
+    tx.update(db.collection("users").doc(followerUid), {
+      followingCount: admin.firestore.FieldValue.increment(-1),
+    });
+    applyGraph();
   });
-  batch.update(db.collection("users").doc(followerUid), {
-    followingCount: admin.firestore.FieldValue.increment(-1),
-  });
-  await batch.commit();
+  if (!removed) return { following: false };
   invalidateFollowCache(followerUid, targetUid);
   invalidateUserProfileCache(followerUid);
   invalidateUserProfileCache(targetUid);
@@ -2710,11 +2723,10 @@ async function unfollowUser(followerUid, targetUid) {
 
 async function isFollowing(followerUid, targetUid) {
   if (!followerUid || !targetUid || followerUid === targetUid) return false;
-  // Reuse the viewer's already-cached following list (complete when under the 500 cap) instead of a per-pair read.
-  const cachedList = followCache.get(`following:${followerUid}`);
-  if (cachedList && cachedList.exp > Date.now() && Array.isArray(cachedList.val) && cachedList.val.length < 500) {
-    return cachedList.val.includes(targetUid);
-  }
+  const own = followGraph.peek(followerUid);
+  if (own) return own.out.has(targetUid);
+  const theirs = followGraph.peek(targetUid);
+  if (theirs) return theirs.in.has(followerUid);
   return followCached(`isf:${followerUid}>${targetUid}`, async () => {
     const snap = await db.collection("follows").doc(followDocId(followerUid, targetUid)).get();
     return snap.exists;
@@ -2938,6 +2950,7 @@ async function getPostsByUser(targetUid, viewerUid, { limit = 30, before = null 
   const ownerIsPremium = !!(ownerProfile && (isVerificationActive(ownerProfile) || isAdminEmail(ownerProfile.email)));
   let mutualFollow = false;
   if (!isOwner && viewerUid) {
+    await primeFollowGraph(viewerUid);
     const [a, b] = await Promise.all([isFollowing(viewerUid, targetUid), isFollowing(targetUid, viewerUid)]);
     mutualFollow = a && b;
   }
@@ -3375,32 +3388,41 @@ async function togglePostLike(uid, postId) {
   return { likesCount: (updated.likedBy || []).length + (updated.bonusLikes || 0), likedByViewer: (updated.likedBy || []).includes(uid) };
 }
 
-async function getFollowList(uid, type) {
+async function getFollowList(uid, type, { offset = 0, limit = FOLLOW_LIST_MAX } = {}) {
+  const start = Math.max(0, Math.floor(Number(offset) || 0));
+  const size = Math.max(1, Math.min(FOLLOW_LIST_MAX, Math.floor(Number(limit) || FOLLOW_LIST_MAX)));
   const key = `${type}:${uid}`;
+  const pageKey = `${start}:${size}`;
   const hit = followListCache.get(key);
-  if (hit && Date.now() - hit.at < FOLLOW_LIST_TTL_MS) return hit.users;
-  const existing = followListInflight.get(key);
+  if (hit && Date.now() - hit.at < FOLLOW_LIST_TTL_MS && hit.pages.has(pageKey)) return hit.pages.get(pageKey);
+  const inflightKey = `${key}|${pageKey}`;
+  const existing = followListInflight.get(inflightKey);
   if (existing) return existing.promise;
   const pending = { invalidated: false, promise: null };
-  pending.promise = loadFollowList(uid, type).then((users) => {
+  pending.promise = loadFollowList(uid, type, start, size).then((page) => {
     if (!pending.invalidated) {
       if (followListCache.size >= 1000) followListCache.clear();
-      followListCache.set(key, { users, at: Date.now() });
+      let entry = followListCache.get(key);
+      if (!entry || Date.now() - entry.at >= FOLLOW_LIST_TTL_MS) {
+        entry = { at: Date.now(), pages: new Map() };
+        followListCache.set(key, entry);
+      }
+      entry.pages.set(pageKey, page);
     }
-    return users;
+    return page;
   }).finally(() => {
-    if (followListInflight.get(key) === pending) followListInflight.delete(key);
+    if (followListInflight.get(inflightKey) === pending) followListInflight.delete(inflightKey);
   });
-  followListInflight.set(key, pending);
+  followListInflight.set(inflightKey, pending);
   return pending.promise;
 }
 
-async function loadFollowList(uid, type) {
-  const field = type === "followers" ? "targetUid" : "followerUid";
-  const otherField = type === "followers" ? "followerUid" : "targetUid";
-  const snap = await db.collection("follows").where(field, "==", uid).limit(500).get();
-  const otherUids = [...new Set(snap.docs.map((d) => d.data()[otherField]))];
-  if (!otherUids.length) return [];
+async function loadFollowList(uid, type, start, size) {
+  const graph = await followGraph.get(uid);
+  const all = [...(type === "followers" ? graph.in : graph.out)].sort().slice(0, FOLLOW_LIST_MAX);
+  const otherUids = all.slice(start, start + size);
+  const nextOffset = start + size < all.length ? start + size : null;
+  if (!otherUids.length) return { users: [], nextOffset };
 
   const users = [];
   const docs = await loadUserDocsCached(otherUids);
@@ -3416,14 +3438,12 @@ async function loadFollowList(uid, type) {
       isAdmin: isAdminEmail(data.email), verified: isVerificationActive(data),
     });
   }
-  return users;
+  return { users, nextOffset };
 }
 
 async function getFollowingUids(uid) {
-  return followCached(`following:${uid}`, async () => {
-    const snap = await db.collection("follows").where("followerUid", "==", uid).limit(500).get();
-    return [...new Set(snap.docs.map((d) => d.data().targetUid))];
-  });
+  const graph = await followGraph.get(uid);
+  return [...graph.out].sort().slice(0, FOLLOW_LIST_MAX);
 }
 
 async function getFollowingFeed(uid, { limit = 20, markSeen = false } = {}) {
@@ -3544,6 +3564,7 @@ async function getDiscoverFeed(uid, { limit = 12, before = null } = {}) {
         .filter((p) => (p.visibility || "everyone") === "friends" || (authorDocs.get(p.uid) || {}).lockProfile)
         .map((p) => p.uid)
     )];
+    if (needsFollowCheck.length) await primeFollowGraph(uid);
     const followChecks = await Promise.all(needsFollowCheck.map(async (a) => ({
       a,
       viewerFollows: await isFollowing(uid, a),
@@ -3638,15 +3659,15 @@ async function getPostImage(viewerUid, postId) {
   return { mime: match[1], buffer: Buffer.from(match[2], "base64") };
 }
 
-const SUGGEST_POOL_TTL_MS = 10 * 60 * 1000;
+const SUGGEST_POOL_TTL_MS = 60 * 60 * 1000;
 let suggestPool = { at: 0, docs: null };
 
 async function loadSuggestPool() {
   if (suggestPool.docs && Date.now() - suggestPool.at < SUGGEST_POOL_TTL_MS) return suggestPool.docs;
   const [popular, recent, plain] = await Promise.all([
-    db.collection("users").orderBy("followersCount", "desc").limit(40).get().catch(() => null),
-    db.collection("users").orderBy("createdAt", "desc").limit(40).get().catch(() => null),
-    db.collection("users").limit(80).get().catch(() => null),
+    db.collection("users").orderBy("followersCount", "desc").limit(30).get().catch(() => null),
+    db.collection("users").orderBy("createdAt", "desc").limit(30).get().catch(() => null),
+    db.collection("users").limit(40).get().catch(() => null),
   ]);
   if (!popular && !recent && !plain) {
     if (suggestPool.docs) return suggestPool.docs;
@@ -3692,9 +3713,9 @@ async function getSuggestedUsers(uid, limit = 6) {
 }
 
 const UNSEEN_FEED_TTL_MS = 120 * 1000;
-let feedCountIndexRetryAt = 0;
 const unseenFeedCache = new Map();
 const unseenFeedInflight = new Map();
+const recentPosts = createRecentPosts({ db });
 
 async function getFollowingFeedUnseenCount(uid, cachedProfile) {
   const hit = unseenFeedCache.get(uid);
@@ -3717,35 +3738,19 @@ async function computeFollowingFeedUnseenCount(uid, cachedProfile) {
   if (!followingUids.length) return 0;
   const profile = cachedProfile || (await getUserProfile(uid));
   const lastSeenFeedAt = profile?.lastSeenFeedAt || 0;
+  const following = new Set(followingUids);
 
   let count = 0;
-  for (let i = 0; i < followingUids.length; i += 30) {
-    const chunk = followingUids.slice(i, i + 30);
-    let snap = null;
-    if (Date.now() >= feedCountIndexRetryAt) {
-      try {
-        snap = await db.collection("posts").where("uid", "in", chunk).where("createdAt", ">", lastSeenFeedAt).limit(50)
-          .select("createdAt", "visibility", "moderationStatus", "moderationReviewedAt", "text").get();
-      } catch (err) {
-        feedCountIndexRetryAt = Date.now() + 10 * 60 * 1000;
-        console.warn("[quota] the new-posts badge reads the slow way until this index exists (open the link in the error): " + String(err.message || err).slice(0, 400));
-      }
+  for (const data of await recentPosts.list()) {
+    if (!following.has(data.uid) || !(data.createdAt > lastSeenFeedAt)) continue;
+    if (data.moderationStatus && data.moderationStatus !== "allow") continue;
+    if ((!data.moderationStatus || (data.moderationStatus === "allow" && !data.moderationReviewedAt)) && legacyTextLooksPromotional(data.text)) {
+      void blockLegacyPromotionalPost({ ...data });
+      data.moderationStatus = "blocked";
+      continue;
     }
-    if (!snap) {
-      snap = await db.collection("posts").where("uid", "in", chunk).limit(50)
-        .select("createdAt", "visibility", "moderationStatus", "moderationReviewedAt", "text").get();
-    }
-    snap.docs.forEach((d) => {
-      const data = d.data();
-      if (data.createdAt <= lastSeenFeedAt) return;
-      if (data.moderationStatus && data.moderationStatus !== "allow") return;
-      if ((!data.moderationStatus || (data.moderationStatus === "allow" && !data.moderationReviewedAt)) && legacyTextLooksPromotional(data.text)) {
-        void blockLegacyPromotionalPost({ id: d.id, ...data });
-        return;
-      }
-      if ((data.visibility || "everyone") === "only_me") return;
-      count++;
-    });
+    if ((data.visibility || "everyone") === "only_me") continue;
+    count++;
   }
   return Math.min(count, 99);
 }
@@ -6255,7 +6260,7 @@ async function adminResetPassword(uid, newPassword) {
   return { ok: true };
 }
 
-const MAINTENANCE_CACHE_TTL_MS = 60 * 1000;
+const MAINTENANCE_CACHE_TTL_MS = 5 * 60 * 1000;
 let maintenanceCache = null;
 let maintenanceCacheExpiry = 0;
 let maintenanceInflight = null;
@@ -6305,7 +6310,7 @@ const LOCKABLE_PAGES = {
   "/chreact": { label: "/chreact", pagePaths: ["/channel-react"], apiPrefixes: ["/api/channel-react"] },
 };
 
-const PAGE_LOCK_CACHE_TTL_MS = 60 * 1000;
+const PAGE_LOCK_CACHE_TTL_MS = 5 * 60 * 1000;
 let pageLockCache = null;
 let pageLockCacheExpiry = 0;
 let pageLockInflight = null;
@@ -6520,9 +6525,17 @@ async function purgeExpiredSupportMessages(uid) {
   }
 }
 
+const SUPPORT_SWEEP_GAP_MS = 12 * 60 * 60 * 1000;
+
 async function sweepExpiredSupportMessages() {
-  const snap = await db.collection("supportThreads").get();
+  const stateRef = db.collection("_system").doc("supportSweepState");
+  const state = await stateRef.get().catch(() => null);
+  const lastRunAt = state && state.exists ? Number(state.data().lastRunAt) || 0 : 0;
+  if (Date.now() - lastRunAt < SUPPORT_SWEEP_GAP_MS) return;
+  await stateRef.set({ lastRunAt: Date.now() }).catch(() => {});
+  const snap = await db.collection("supportThreads").select("lastMessageAt").get();
   for (const doc of snap.docs) {
+    if (doc.data().lastMessageAt === null) continue;
     await purgeExpiredSupportMessages(doc.id).catch(() => {});
   }
 }
@@ -7017,6 +7030,7 @@ export {
   followUser,
   unfollowUser,
   isFollowing,
+  primeFollowGraph,
   getMutualUids,
   getFollowStats,
   growAdminFollowerCount,

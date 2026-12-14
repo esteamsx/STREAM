@@ -2,7 +2,7 @@ import { Router } from "express";
 import { levelProgress } from "../public/achievements-defs.js";
 import { isPerfectTen } from "../public/rating-tiers.js";
 
-const TTL_MS = 2 * 60 * 1000;
+const TTL_MS = 10 * 60 * 1000;
 const UID = /^[A-Za-z0-9_-]{1,128}$/;
 
 export function injectProfileBadges(req, res, next) {

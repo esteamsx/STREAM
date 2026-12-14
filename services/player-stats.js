@@ -182,6 +182,14 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     }
   }
 
+  function needsGuestRecovery(doc, kind) {
+    const g = cleanGame(doc && doc.games && doc.games[kind]);
+    if (g.ratedGames || g.guestRatingState || !g.played || g.played > RATED_PAIR_LIMIT || g.wins !== g.played || g.losses || g.draws) return false;
+    const pairs = Object.entries(g.pairs);
+    const count = pairs.reduce((sum, [, stamps]) => sum + (Array.isArray(stamps) ? stamps.length : 0), 0);
+    return pairs.length > 0 && count === g.played && pairs.every(([opponent]) => isGuestUid(opponent));
+  }
+
   async function recoverGuestWinRating(uid, kind) {
     if (!db || !uid || isGuestUid(uid)) return null;
     return db.runTransaction(async (tx) => {
@@ -519,10 +527,10 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
     const view = { played: 0, wins: 0, losses: 0, draws: 0, rating: displayRating(RATING_START), rated: false };
     if (!db || !uid) return view;
     try {
-      const recovered = await recoverGuestWinRating(uid, kind);
       const snap = await refOf(uid).get();
       if (!snap.exists) return view;
       const doc = snap.data() || {};
+      const recovered = needsGuestRecovery(doc, kind) ? await recoverGuestWinRating(uid, kind) : null;
       const g = recovered || cleanGame(doc.games && doc.games[kind]);
       return { played: g.played, wins: g.wins, losses: g.losses, draws: g.draws, rating: displayRating(g.rating), rated: g.ratedGames > 0 };
     } catch (err) {
@@ -582,7 +590,7 @@ export function createPlayerStats({ db = null, now = () => Date.now(), log = con
       const out = { ...empty, byGame: {} };
       for (const kind of GAME_KEYS) {
         const previousGame = cleanGame(doc.games && doc.games[kind]);
-        const recovered = await recoverGuestWinRating(uid, kind);
+        const recovered = needsGuestRecovery(doc, kind) ? await recoverGuestWinRating(uid, kind) : null;
         const g = recovered || previousGame;
         if (recovered) exact = roundRating(exact + (g.rating - previousGame.rating));
         out.byGame[kind] = { played: g.played, wins: g.wins, losses: g.losses, draws: g.draws, rating: displayRating(g.rating), rated: g.ratedGames > 0 };

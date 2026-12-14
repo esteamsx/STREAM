@@ -1,4 +1,8 @@
+import { gzipSync, gunzipSync } from "node:zlib";
+
 const DEFAULT_COLLECTION = "mpRooms";
+const COMPRESS_OVER_CHARS = 2000;
+const GZIP_PREFIX = "gz:";
 const BATCH_LIMIT = 400;
 
 function replacer(key, value) {
@@ -19,6 +23,16 @@ export function encodeState(value) {
 
 export function decodeState(text) {
   return JSON.parse(text, reviver);
+}
+
+export function packState(json) {
+  if (json.length <= COMPRESS_OVER_CHARS) return json;
+  return GZIP_PREFIX + gzipSync(json).toString("base64");
+}
+
+export function unpackState(text) {
+  if (!text.startsWith(GZIP_PREFIX)) return text;
+  return gunzipSync(Buffer.from(text.slice(GZIP_PREFIX.length), "base64")).toString("utf8");
 }
 
 const docIdOf = (kind, type, id) => kind + ":" + type + ":" + id;
@@ -62,7 +76,9 @@ export function createMpPersistence({
     snap.forEach((doc) => {
       const d = doc.data() || {};
       if (!d.kind || !d.type || !d.id || typeof d.data !== "string") return;
-      out.push({ ref: doc.ref, kind: d.kind, type: d.type, id: d.id, json: d.data, savedAt: Number(d.savedAt) || 0, expiresAt: Number(d.expiresAt) || 0 });
+      let json;
+      try { json = unpackState(d.data); } catch (err) { logFailure("skipping unreadable saved room " + d.id, err); return; }
+      out.push({ ref: doc.ref, kind: d.kind, type: d.type, id: d.id, json, savedAt: Number(d.savedAt) || 0, expiresAt: Number(d.expiresAt) || 0 });
     });
     return out;
   }
@@ -158,7 +174,7 @@ export function createMpPersistence({
       const ref = db.collection(collection).doc(o.key);
       try {
         if (o.op === "set") {
-          await ref.set({ kind: o.kind, type: o.item.type, id: o.item.id, data: o.json, expiresAt: Number(o.item.expiresAt) || t + 6 * 3600 * 1000, savedAt: t });
+          await ref.set({ kind: o.kind, type: o.item.type, id: o.item.id, data: packState(o.json), expiresAt: Number(o.item.expiresAt) || t + 6 * 3600 * 1000, savedAt: t });
           written.set(o.key, { json: o.json, writtenAt: t, ref });
           counters.writes += 1;
         } else {

@@ -73,6 +73,8 @@ export function createCodingTemporaryFiles({ db, root = path.join(os.tmpdir(), "
   const absoluteRoot = path.resolve(root);
   const records = db.collection(COLLECTION);
   let uploadsInFlight = 0;
+  let sweptThrough = null;
+  const knownRecords = new Set();
 
   function diskPath(id) {
     if (!ID_RE.test(String(id || ""))) throw fileError("Temporary file not found.", "file_not_found", 404);
@@ -85,6 +87,7 @@ export function createCodingTemporaryFiles({ db, root = path.join(os.tmpdir(), "
     await fs.chmod(absoluteRoot, 0o700);
   }
   async function removeDiskFile(id) {
+    knownRecords.delete(String(id));
     try { await fs.unlink(diskPath(id)); } catch (error) { if (error?.code !== "ENOENT") throw error; }
   }
   async function setStatus(ref, data, status) {
@@ -132,6 +135,7 @@ export function createCodingTemporaryFiles({ db, root = path.join(os.tmpdir(), "
     const metadata = { filename: safeName, ownerId, createdAt, expiresAt: createdAt + CODING_FILE_TTL_MS, status: "available" };
     try {
       await records.doc(id).create(metadata);
+      knownRecords.add(id);
     } catch (error) {
       await fs.unlink(target).catch(() => {});
       throw error;
@@ -167,7 +171,7 @@ export function createCodingTemporaryFiles({ db, root = path.join(os.tmpdir(), "
       await fs.rename(partial, target);
       const createdAt = now();
       const metadata = { filename: name, ownerId: validUid(uid), createdAt, expiresAt: createdAt + CODING_FILE_TTL_MS, status: "available" };
-      try { await records.doc(id).create(metadata); }
+      try { await records.doc(id).create(metadata); knownRecords.add(id); }
       catch (error) { await fs.unlink(target).catch(() => {}); throw error; }
       return { ...publicMetadata(id, metadata), mime: String(mime || "application/octet-stream").toLowerCase(), size };
     } catch (error) {
@@ -211,13 +215,17 @@ export function createCodingTemporaryFiles({ db, root = path.join(os.tmpdir(), "
     return result.sort((a, b) => b.createdAt - a.createdAt);
   }
   async function cleanupExpired({ limit = 250 } = {}) {
-    const snapshot = await records.where("expiresAt", "<=", now()).limit(Math.max(1, Math.min(500, limit))).get();
+    const size = Math.max(1, Math.min(500, limit));
+    const until = now();
+    const from = sweptThrough === null ? until - 7 * CODING_FILE_TTL_MS : sweptThrough;
+    const snapshot = await records.where("expiresAt", ">", from).where("expiresAt", "<=", until).limit(size).get();
     let removed = 0;
     for (const doc of snapshot.docs) {
       await removeDiskFile(doc.id);
       if (doc.data().status !== "expired") await doc.ref.update({ status: "expired" });
       removed += 1;
     }
+    sweptThrough = snapshot.docs.length >= size ? Number(snapshot.docs[snapshot.docs.length - 1].data().expiresAt) || until : until;
     const rootStat = await fs.lstat(absoluteRoot).catch((error) => error?.code === "ENOENT" ? null : Promise.reject(error));
     if (!rootStat) return removed;
     if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) throw fileError("Temporary file storage is unavailable.", "temporary_storage_invalid", 503);
@@ -230,8 +238,10 @@ export function createCodingTemporaryFiles({ db, root = path.join(os.tmpdir(), "
       const stat = await fs.lstat(candidate).catch((error) => error?.code === "ENOENT" ? null : Promise.reject(error));
       if (!stat || stat.isSymbolicLink() || !stat.isFile() || now() - stat.mtimeMs < STALE_PART_AGE_MS) continue;
       if (isBlob) {
+        if (knownRecords.has(entry.name)) continue;
         const metadata = await records.doc(entry.name).get();
-        if (metadata.exists) continue;
+        if (metadata.exists && !isExpired(metadata.data(), now())) { knownRecords.add(entry.name); continue; }
+        if (metadata.exists && metadata.data().status !== "expired") await records.doc(entry.name).update({ status: "expired" });
       }
       await fs.unlink(candidate);
       removed += 1;

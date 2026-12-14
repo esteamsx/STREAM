@@ -261,6 +261,7 @@ import {
   followUser,
   unfollowUser,
   isFollowing,
+  primeFollowGraph,
   getFollowStats,
   growAdminFollowerCount,
   validateImageDataUrl,
@@ -894,7 +895,11 @@ async function achievementHistory(uid, event = null) {
     kinds, gameKinds: kinds.length,
   };
 }
-const achievements = createAchievements({ db, addNotification, creditCoinsTx: creditAchievementCoinsTx, historyProvider: achievementHistory });
+const achievements = createAchievements({
+  db, addNotification, creditCoinsTx: creditAchievementCoinsTx, historyProvider: achievementHistory,
+  increment: (n) => admin.firestore.FieldValue.increment(n),
+  onStateChange: (uid) => { if (profileBadgeRouter) profileBadgeRouter.invalidate(uid); },
+});
 setAchievementHooks({
   login: async (uid) => { const profile = await getUserProfile(uid).catch(() => null); if (profile && !profile.banned) await achievements.onLogin(uid, { createdAt: profile.createdAt || 0 }); },
   follow: async (uid) => { const snap = await db.collection("users").doc(uid).get(); await achievements.onFollow(uid, Math.max(0, Math.floor(Number(snap.exists && snap.data().followingCount) || 0))); },
@@ -4621,6 +4626,7 @@ app.get("/api/follow/stats", requireAuth, async (req, res) => {
 app.get("/api/follow/stats/:uid", requireAuth, async (req, res) => {
   try {
     const stats = await getFollowStats(req.params.uid);
+    await primeFollowGraph(req.uid);
     const following = await isFollowing(req.uid, req.params.uid);
     res.json({ ...stats, isFollowing: following });
   } catch (err) {
@@ -4635,8 +4641,8 @@ app.get("/api/follow/list", requireAuth, async (req, res) => {
     const usernameParam = String(req.query.username || "").toLowerCase().trim();
 
     if (!usernameParam) {
-      const list = await getFollowList(req.uid, type);
-      return res.json({ results: list });
+      const page = await getFollowList(req.uid, type, { offset: req.query.offset, limit: req.query.limit });
+      return res.json({ results: page.users, nextOffset: page.nextOffset });
     }
 
     const targetUser = await findUserByUsername(usernameParam);
@@ -4649,6 +4655,7 @@ app.get("/api/follow/list", requireAuth, async (req, res) => {
         return res.status(403).json({ error: "User restricted view." });
       }
       if (visibility === "friends") {
+        await primeFollowGraph(req.uid);
         const [following, followedBack] = await Promise.all([
           isFollowing(req.uid, targetUser.uid),
           isFollowing(targetUser.uid, req.uid),
@@ -4659,8 +4666,8 @@ app.get("/api/follow/list", requireAuth, async (req, res) => {
       }
     }
 
-    const list = await getFollowList(targetUser.uid, type);
-    res.json({ results: list });
+    const page = await getFollowList(targetUser.uid, type, { offset: req.query.offset, limit: req.query.limit });
+    res.json({ results: page.users, nextOffset: page.nextOffset });
   } catch (err) {
     console.error(err);
     res.status(400).json({ error: "Could not load list." });
@@ -4672,6 +4679,7 @@ app.get("/api/users/:username/public", optionalAuth, async (req, res) => {
     const user = await findUserByUsername(String(req.params.username || "").toLowerCase());
     if (!user || user.pendingDeletion) return res.status(404).json({ error: "User not found." });
     const isSelf = user.uid === req.uid;
+    await primeFollowGraph(req.uid);
     const [stats, following, followedBack, badgeState] = await Promise.all([
       getFollowStats(user.uid),
       isFollowing(req.uid, user.uid),
@@ -4730,6 +4738,7 @@ app.get("/api/notifications", requireAuth, async (req, res) => {
       getNotifications(req.uid),
       hasUnreadNotifications(req.uid),
     ]);
+    if (list.some((n) => n.type === "follow" && n.meta?.followerUid)) await primeFollowGraph(req.uid);
     const enriched = await Promise.all(
       list.map(async (n) => {
         if (n.type === "follow" && n.meta?.followerUid) {
@@ -4880,6 +4889,7 @@ app.get("/api/users/search", requireAuth, usernameCheckLimiter, async (req, res)
   try {
     const q = String(req.query.q || "");
     const results = await searchUsersByUsername(q, req.uid);
+    if (results.length) await primeFollowGraph(req.uid);
     const withStatus = await Promise.all(
       results.map(async (u) => {
         const isSelf = u.uid === req.uid;
@@ -5621,9 +5631,9 @@ app.post("/api/reset-password", resetLimiter, async (req, res) => {
 sweepPendingDeletions().catch((err) => console.error("Deletion sweep failed:", err));
 setInterval(() => {
   sweepPendingDeletions().catch((err) => console.error("Deletion sweep failed:", err));
-}, 5 * 60 * 1000);
+}, 60 * 60 * 1000);
 
-const USER_SWEEP_MIN_GAP_MS = 24 * 60 * 60 * 1000;
+const USER_SWEEP_MIN_GAP_MS = 7 * 24 * 60 * 60 * 1000;
 const userSweepStateRef = db.collection("_system").doc("userSweepState");
 
 async function shouldRunUserSweepNow() {
@@ -5674,8 +5684,9 @@ const premiumExpiryReminderService = createPremiumExpiryReminderService({
   database: db,
   sendReminder: sendPremiumExpiryReminderEmail,
   renewUrl: () => `${siteOrigin()}/account?premium=1`,
+  sweepIntervalMs: 60 * 60 * 1000,
 });
-const PREMIUM_REMINDER_SWEEP_MS = 60 * 1000;
+const PREMIUM_REMINDER_SWEEP_MS = 30 * 60 * 1000;
 let premiumReminderSweepRunning = false;
 async function sweepPremiumExpiryReminders() {
   if (premiumReminderSweepRunning) return;
