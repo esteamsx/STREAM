@@ -413,7 +413,7 @@ function quotaMaintenanceHtml(untilMs) {
   <div class="box">
     <div class="ring"></div>
     <h1>Site is undergoing Maintenance</h1>
-    <p>Please try again shortly.</p>
+    <p>Please try again shortly.<br>Firebase's free daily quota resets at 10:00 AM WAT in winter and 8:00 AM WAT in summer.</p>
     <div class="cd-wrap" id="countdown">
       <div class="cd-label">Back online in</div>
       <div class="cd-grid">
