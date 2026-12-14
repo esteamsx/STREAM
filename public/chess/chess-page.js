@@ -1690,15 +1690,17 @@ function openChessLeaderboard() {
     for (const row of visibleEntries) {
       const avatarBox = h("div", { class: "cx-av cx-leader-av" });
       avatarBox.dataset.esUid = (row && row.uid) || "";
-      const initials = (row.name || row.username || "?").trim().charAt(0).toUpperCase() || "?";
+      const playerUsername = String(row.username || row.uid || "").trim();
+      const playerName = String(row.name || playerUsername || "Player").trim();
+      const initials = (playerName || playerUsername || "?").charAt(0).toUpperCase() || "?";
       if (row.photo) {
         const image = h("img", { alt: "", referrerpolicy: "no-referrer", src: photoSrc(row.photo) });
         image.addEventListener("error", () => { image.remove(); avatarBox.textContent = initials; });
         avatarBox.appendChild(image);
       } else avatarBox.textContent = initials;
-      const profile = h("a", { class: "cx-leader-profile", href: "/u/" + encodeURIComponent(row.username || ""), "aria-label": `Open ${row.username ? "@" + row.username : "player"} profile` }, [
+      const profile = h("a", { class: "cx-leader-profile", href: "/u/" + encodeURIComponent(playerUsername), "aria-label": `Open ${playerUsername ? "@" + playerUsername : "player"} profile` }, [
         avatarBox,
-        h("b", { text: row.username ? "@" + row.username : row.name || "Player" }),
+        h("b", { text: playerUsername ? "@" + playerUsername : playerName }),
       ]);
       const score = metric === "rating" ? Number(row.rating).toFixed(1)
         : metric === "points" ? Number(row.points || 0).toLocaleString()

@@ -120,9 +120,14 @@ export async function readChessLeaderboard(db, { period = "all-time", metric, li
       if (typeof getProfile === "function") {
         try { profile = await getProfile(entry.id) || {}; } catch { /* keep a ranked row if profile details are unavailable */ }
       }
+      const resolved = safeProfile(profile);
+      const username = resolved.username || entry.id;
       return {
         rank: index + 1,
-        ...safeProfile(profile),
+        uid: entry.id,
+        username,
+        name: resolved.name || username,
+        photo: resolved.photo,
         rating: entry.rating,
         ratingChangePercent: entry.ratingChangePercent,
         ratedGames: entry.ratedGames,
@@ -146,14 +151,14 @@ export async function readChessLeaderboard(db, { period = "all-time", metric, li
     if (typeof getProfile === "function") {
       try { profile = await getProfile(String(doc.id)); } catch { /* retain the stored projection when profile lookup fails */ }
     }
-    const currentProfile = profile ? safeProfile(profile) : null;
+    const currentProfile = profile ? safeProfile(profile) : {};
+    const username = currentProfile.username || String(row.username || doc.id).slice(0, 40);
     return {
       rank: index + 1,
-      ...(currentProfile || {
-        username: String(row.username || "").slice(0, 40),
-        name: String(row.name || "").slice(0, 80),
-        photo: row.photo || null,
-      }),
+      uid: String(doc.id),
+      username,
+      name: currentProfile.name || String(row.name || username).slice(0, 80),
+      photo: currentProfile.photo || row.photo || null,
       rating: Number(row.rating) || 5,
       ratedGames: Math.max(0, Number(row.ratedGames) || 0),
       played: Math.max(0, Number(row.played) || 0),

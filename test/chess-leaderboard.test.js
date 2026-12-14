@@ -38,7 +38,7 @@ test("only accepted Chess stat transactions feed all-time and weekly ranking met
   });
   const mostWins = await readChessLeaderboard(fake.db, { period: "all-time", metric: "wins", limit: 10, now, getProfile: getCurrentProfile });
   assert.equal(mostWins.entries[0].username, "alpha");
-  assert.equal(mostWins.entries[0].uid, undefined);
+  assert.equal(mostWins.entries[0].uid, "account-a");
   assert.equal(mostWins.entries[0].wins, 2);
   assert.equal(mostWins.entries[0].longestStreak, 2);
   assert.equal(mostWins.entries[0].photo, "https://images.example/current.webp");
@@ -96,7 +96,12 @@ test("all-time rating leaderboard includes rated Chess players above 4.5 and res
   assert.equal(result.entries[0].name, "Player site-top");
   assert.equal(result.entries[0].photo, "https://images.example/player.webp");
   assert.equal(result.entries[0].wins, 2);
-  assert.equal(result.entries[0].uid, undefined);
+  assert.equal(result.entries[0].uid, "site-top");
+
+  const fallback = await readChessLeaderboard(fake.db, { metric: "rating" });
+  assert.equal(fallback.entries[0].uid, "site-top");
+  assert.equal(fallback.entries[0].username, "site-top");
+  assert.equal(fallback.entries[0].name, "site-top");
 });
 
 test("invalid leaderboard choices fall back to safe supported period, metric, and page size", async () => {
