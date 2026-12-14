@@ -104,7 +104,7 @@ export const AURA_CSS = `
 .esau-legend .esau-a{box-shadow:inset 0 0 0 1.5px #fff,inset 0 0 26px 4px var(--au-g),inset 0 0 10px var(--au-m)}
 .esau-lite .esau-c,.esau-lite .esau-d,.esau-lite .esau-e,.esau-lite .esau-f{display:none!important}
 .esau-lite .esau-b{animation-duration:calc(var(--au-spin)*1.4)}
-.esau-paused>i{animation-play-state:paused!important}
+.esau-paused>i,.es-scrolling .esau>i{animation-play-state:paused!important}
 @keyframes esauSpin{to{transform:rotate(360deg)}}
 @keyframes esauPulse{0%,100%{opacity:.62}50%{opacity:1}}
 @keyframes esauBreathe{0%,100%{scale:1}50%{scale:1.14}}

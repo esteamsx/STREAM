@@ -98,7 +98,7 @@ test("aura CSS only animates transform and opacity-style properties and respects
 
 test("ring module renders the aura from current tier + level on every update", () => {
   const ring = read("../public/profile-badge-ring.js");
-  assert.match(ring, /from "\/profile-aura\.js\?v=1"/);
+  assert.match(ring, /from "\/profile-aura\.js\?v=2"/);
   assert.match(ring, /auraFor\(\{ tier, level, perfect \}\)/);
   assert.match(ring, /state\.auraId === auraId/);
   assert.match(ring, /es-profile-badges-refresh/);
@@ -109,8 +109,8 @@ test("every page that imports the ring uses the same cache-busted URL", () => {
   const files = ["../public/site-ui.js", "../views/profile.js", "../views/account.js", "../views/live-tv.js", "../routes/profile-badges.js"];
   for (const file of files) {
     const text = read(file);
-    assert.doesNotMatch(text, /profile-badge-ring\.js\?v=6/, file);
-    assert.match(text, /profile-badge-ring\.js\?v=7/, file);
+    assert.doesNotMatch(text, /profile-badge-ring\.js\?v=7/, file);
+    assert.match(text, /profile-badge-ring\.js\?v=8/, file);
   }
 });
 

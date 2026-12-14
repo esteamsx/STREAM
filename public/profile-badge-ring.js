@@ -1,6 +1,6 @@
 import { badgeSvg, ensureRatingBadgeStyle } from "/rating-badges.js";
 import { TIER_IDS, tierById, isPerfectTen } from "/rating-tiers.js";
-import { auraFor, auraVars, auraClasses, auraHtml, AURA_CSS } from "/profile-aura.js?v=1";
+import { auraFor, auraVars, auraClasses, auraHtml, AURA_CSS } from "/profile-aura.js?v=2";
 
 const STYLE_ID = "esBadgeRingStyle";
 const RING_CLASS = "esbr";
@@ -33,7 +33,8 @@ const round = (n) => Math.round(n * 100) / 100;
 // Devices that report very little memory, or have data saver on, get the lighter
 // aura (two layers). Core count is not used: some phones under-report it.
 const LOW_END = typeof navigator !== "undefined" && !!((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.connection && navigator.connection.saveData));
-const LITE_PX = 34;
+const LITE_PX = 34;        // any avatar smaller than this
+const LITE_LIST_PX = 64;   // list/leaderboard avatars smaller than this
 
 // Auras that are scrolled out of view are paused, so long leaderboards and
 // lists never run dozens of animations at once on a phone.
@@ -44,10 +45,32 @@ const auraSeen = typeof IntersectionObserver === "function"
   }, { rootMargin: "80px" })
   : null;
 
+// Frames and floating badges are paused too when their avatar is off screen.
+const ringSeen = typeof IntersectionObserver === "function"
+  ? new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {
+    target.classList.toggle("esbr-off", !isIntersecting);
+    const svg = target.querySelector(".esbr-frame");
+    if (svg && svg.pauseAnimations) { if (isIntersecting) svg.unpauseAnimations(); else svg.pauseAnimations(); }
+  }), { rootMargin: "80px" })
+  : null;
+
+// While the page scrolls or the tab is hidden every ring animation stands
+// still, so scrolling long lists stays smooth.
+if (typeof document !== "undefined") {
+  const root = document.documentElement;
+  let idle = 0;
+  addEventListener("scroll", () => {
+    root.classList.add("es-scrolling");
+    clearTimeout(idle);
+    idle = setTimeout(() => root.classList.remove("es-scrolling"), 140);
+  }, { passive: true, capture: true });
+  document.addEventListener("visibilitychange", () => root.classList.toggle("es-scrolling", document.hidden));
+}
+
 // On touch devices only the first few visible auras run every layer; the rest
 // use the lite layers (same colours and tier, fewer moving parts). Desktop
 // allows many more. Runs when avatars enter or leave the screen.
-const MAX_FULL = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 8 : 24;
+const MAX_FULL = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 5 : 12;
 let balanceFrame = 0;
 function balanceAuras() {
   if (balanceFrame) return;
@@ -78,6 +101,7 @@ const CSS = `
 .esbr-level svg{display:block;width:100%;height:auto}
 .esbr-passive .esbr-level{pointer-events:none}
 .mpv-avatar:has(.esbr-frame){margin-top:22px!important;margin-bottom:30px!important}
+.esbr-off .esbr-in,.es-scrolling .esbr-in{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){.esbr-in{animation:none}.esbr-diamond .rb-sparkle{animation:none}}
 `;
 
@@ -188,7 +212,7 @@ function buildRing(state) {
   const aura = auraFor({ tier: state.tier, level: state.level, perfect: state.perfect });
   if (aura) {
     const layer = document.createElement("span");
-    const lite = LOW_END || (state.size > 0 && state.size < LITE_PX);
+    const lite = LOW_END || (state.size > 0 && state.size < (state.passive ? LITE_LIST_PX : LITE_PX));
     layer.className = auraClasses(aura, { lite });
     if (lite) layer.dataset.lite = "1";
     layer.style.cssText = auraVars(aura) + ";--au-r:" + (state.radius || "50%");
@@ -223,6 +247,7 @@ function buildRing(state) {
     button.addEventListener("click", tap);
     ring.appendChild(button);
   });
+  if (ringSeen) ringSeen.observe(ring);
   return ring;
 }
 
@@ -296,6 +321,7 @@ let pollTimer = 0;
 function removeRing(host) {
   host.querySelectorAll(":scope > ." + RING_CLASS).forEach((node) => {
     if (auraSeen) node.querySelectorAll(".esau").forEach((layer) => auraSeen.unobserve(layer));
+    if (ringSeen) ringSeen.unobserve(node);
     node.remove();
   });
 }
