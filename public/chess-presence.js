@@ -116,7 +116,7 @@
     card.setAttribute("role", "alertdialog");
     card.innerHTML =
       '<div class="cxp-row"><div class="cxp-av" data-es-uid="' + esc(from.uid || "") + '">' + (from.photo ? "" : esc(letter)) + '</div>' +
-      '<div class="cxp-txt"><b>' + esc(nm) + '</b><span>' + (game === "tictactoe" ? "challenged you to Tic-Tac-Toe" : game === "snakes" ? "challenged you to Snakes and Ladders" + (c.size > 2 ? " | " + esc(c.size) + " players" : "") : game === "whot" ? "challenged you to Whot" + (c.size > 2 ? " | " + esc(c.size) + " players" : "") : game === "ludo" ? "challenged you to Ludo" + (c.size > 2 ? " | " + esc(c.size) + " players" : "") : "challenged you to chess | " + esc(c.minutes) + " min") + '</span></div></div>' +
+      '<div class="cxp-txt"><b>' + esc(nm) + (from.verified && window.EsBadges ? window.EsBadges.html(from, 14) : '') + '</b><span>' + (game === "tictactoe" ? "challenged you to Tic-Tac-Toe" : game === "snakes" ? "challenged you to Snakes and Ladders" + (c.size > 2 ? " | " + esc(c.size) + " players" : "") : game === "whot" ? "challenged you to Whot" + (c.size > 2 ? " | " + esc(c.size) + " players" : "") : game === "ludo" ? "challenged you to Ludo" + (c.size > 2 ? " | " + esc(c.size) + " players" : "") : "challenged you to chess | " + esc(c.minutes) + " min") + '</span></div></div>' +
       '<div class="cxp-acts"><button type="button" class="cxp-btn" data-act="no">Decline</button>' +
       '<button type="button" class="cxp-btn go" data-act="yes">Accept</button></div>';
     if (from.photo) {

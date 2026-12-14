@@ -612,7 +612,7 @@ async function loadPlayers() {
 
 function playerName(p) {
   const b = h("b", {}, [h("span", { text: p.name || p.username, style: "overflow:hidden;text-overflow:ellipsis" })]);
-  if (p.verified) b.insertAdjacentHTML("beforeend", ICON.tick);
+  if (p.verified) b.insertAdjacentHTML("beforeend", window.EsBadges ? window.EsBadges.mark(ICON.tick, p) : ICON.tick);
   return b;
 }
 
@@ -1246,16 +1246,16 @@ function capturedOf(g) {
   return { lost, score };    // lost.w = white pieces that were taken; score > 0 means white is ahead
 }
 
-function nameWithBadge(name, verified, uid) {
+function nameWithBadge(name, verified, uid, user) {
   const b = h("b", { class: "cx-nm" }, [h("span", { text: name })]);
-  if (verified) b.insertAdjacentHTML("beforeend", ICON.tick);
+  if (verified) b.insertAdjacentHTML("beforeend", window.EsBadges ? window.EsBadges.mark(ICON.tick, { username: user && user.username, guest: user && user.guest, verified: true }) : ICON.tick);
   const crown = createActivityCrownBadge(uid);
   if (crown) b.appendChild(crown);
   return b;
 }
 
 function playerBar(who, color, name, p, id) {
-  return h("div", { class: "cx-pbar", id }, [pcAvatar(p), h("div", { class: "who" }, [nameWithBadge(name, !!(p && p.verified), p && p.uid), h("div", { class: "cx-cap", "data-cap": color })]), h("div", { class: "cx-clk", id: id + "Clk", text: "" })]);
+  return h("div", { class: "cx-pbar", id }, [pcAvatar(p), h("div", { class: "who" }, [nameWithBadge(name, !!(p && p.verified), p && p.uid, p), h("div", { class: "cx-cap", "data-cap": color })]), h("div", { class: "cx-clk", id: id + "Clk", text: "" })]);
 }
 
 function renderGameInfo() {
@@ -1702,6 +1702,11 @@ function openChessLeaderboard() {
         avatarBox,
         h("b", { text: playerUsername ? "@" + playerUsername : playerName }),
       ]);
+      if (row.verified && window.EsBadges) {
+        const vb = h("span", {});
+        vb.innerHTML = window.EsBadges.html({ username: row.username, verified: true }, 15);
+        if (vb.firstElementChild) profile.appendChild(vb.firstElementChild);
+      }
       const score = metric === "rating" ? Number(row.rating).toFixed(1)
         : metric === "points" ? Number(row.points || 0).toLocaleString()
         : metric === "wins" ? Number(row.wins || 0).toLocaleString()
@@ -2374,11 +2379,11 @@ async function openRoom() {
     box.appendChild(h("div", { class: "cx-h" }, [h("span", { text: "People" })]));
     const people = h("div", { class: "cx-people" });
     const peerState = new Map(voice.peers().map((p) => [p.uid, p]));
-    const row = (uid, name, photo, role, canMute, verified) => {
+    const row = (uid, name, photo, role, canMute, verified, username) => {
       const ps = peerState.get(uid);
       const ring = h("div", { class: "cx-pring", "data-lv": uid });
       ring.appendChild(avatar({ name, photo }));
-      const kids = [ring, h("div", { class: "grow" }, [nameWithBadge(name, verified, uid), h("small", { text: role + (ps ? (ps.state === "connected" ? " | voice connected" : ps.state === "failed" ? " | voice failed" : " | connecting") : "") })])];
+      const kids = [ring, h("div", { class: "grow" }, [nameWithBadge(name, verified, uid, { username }), h("small", { text: role + (ps ? (ps.state === "connected" ? " | voice connected" : ps.state === "failed" ? " | voice failed" : " | connecting") : "") })])];
       if (canMute && ps) {
         const m = h("button", { type: "button", class: "cx-vbtn sm" + (ps.muted ? "" : " on"), "aria-label": ps.muted ? "Hear " + name : "Mute " + name });
         m.innerHTML = ps.muted ? VI.spkOff : VI.spk;
@@ -2389,13 +2394,13 @@ async function openRoom() {
     };
     const meUid = state.me && state.me.uid;
     if (spectator) {
-      for (const p of [g.meProfile, g.opponent]) if (p) row(p.uid, p.name || p.username, p.photo, "Player", true, p.verified);
+      for (const p of [g.meProfile, g.opponent]) if (p) row(p.uid, p.name || p.username, p.photo, "Player", true, p.verified, p.username);
     } else {
       const opp = g.opponent;
-      row(meUid, (state.me && (state.me.name || state.me.username) || "You") + " (you)", state.me && state.me.photo, "Player", false, state.me && state.me.verified);
-      if (opp) row(opp.uid, opp.name || opp.username, opp.photo, "Player", true, opp.verified);
+      row(meUid, (state.me && (state.me.name || state.me.username) || "You") + " (you)", state.me && state.me.photo, "Player", false, state.me && state.me.verified, state.me && state.me.username);
+      if (opp) row(opp.uid, opp.name || opp.username, opp.photo, "Player", true, opp.verified, opp.username);
     }
-    for (const w of watchers) if (w.uid !== meUid) row(w.uid, w.name || w.username, w.photo, "Watching", false, w.verified);
+    for (const w of watchers) if (w.uid !== meUid) row(w.uid, w.name || w.username, w.photo, "Watching", false, w.verified, w.username);
     box.appendChild(people);
     box.appendChild(sw("Mute everyone", "Stops all voices on this phone", voice.mutedAll, (v) => { voice.muteAll(v); return Promise.resolve(); }, "cxMuteAll"));
     const more = h("details", { class: "cx-learn" }, [

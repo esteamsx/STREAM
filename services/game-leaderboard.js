@@ -9,6 +9,7 @@ function safeProfile(profile = {}) {
   return {
     username: String(profile.username || "").trim().slice(0, 40),
     name: String(profile.name || "").trim().slice(0, 80),
+    verified: profile.verified === true,
     photo: /^https:\/\//i.test(photo) || /^\/api\/chess\/avatar\/[A-Za-z0-9_-]+(?:\?v=[a-f0-9]+)?$/i.test(photo) ? photo.slice(0, 700) : null,
   };
 }

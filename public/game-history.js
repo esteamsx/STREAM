@@ -90,6 +90,7 @@ function outcomeClass(game) {
   return "";
 }
 const VERIFIED_BADGE = '<svg class="gh-verified" viewBox="0 0 24 24" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
+const esMark = (svg, u) => (typeof window !== "undefined" && window.EsBadges ? window.EsBadges.mark(svg, u) : svg);
 function playerAvatar(player) {
   const avatar = document.createElement("span");
   avatar.className = "gh-player-avatar";
@@ -130,7 +131,7 @@ function playerNode(player) {
   }
   const badges = document.createElement("span");
   badges.className = "gh-player-badges";
-  if (player?.verified) badges.insertAdjacentHTML("beforeend", VERIFIED_BADGE);
+  if (player?.verified) badges.insertAdjacentHTML("beforeend", esMark(VERIFIED_BADGE, player));
   if (player?.uid) {
     const crown = createActivityCrownBadge(player.uid);
     if (crown) { crown.classList.add("gh-crown"); badges.append(crown); }

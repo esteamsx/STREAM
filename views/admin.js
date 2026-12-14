@@ -1637,6 +1637,7 @@ const DELETE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const UNBAN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 109-9" stroke-linecap="round"/><path d="M3 4v5h5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>';
 const VERIFIED_BADGE = '<svg width="15" height="15" viewBox="0 0 24 24" aria-label="Admin"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
+function esVbMark(svg, u){ return (typeof window !== 'undefined' && window.EsBadges) ? window.EsBadges.mark(svg, u) : svg; }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
 
 const bonusList = document.getElementById('bonusList');
@@ -2780,7 +2781,7 @@ function renderUserRow(u){
   info.className = 'ad-row-info';
   const name = document.createElement('div');
   name.className = 'ad-row-name';
-  name.innerHTML = '<span>' + esc(((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username))) + '</span>' + ((u.isAdmin || u.verified) ? VERIFIED_BADGE : '');
+  name.innerHTML = '<span>' + esc(((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username))) + '</span>' + ((u.isAdmin || u.verified) ? esVbMark(VERIFIED_BADGE, u) : '');
   const email = document.createElement('div');
   email.className = 'ad-row-email';
   email.textContent = u.email || (u.telegramId ? 'Telegram ID: ' + u.telegramId : (u.githubLogin ? 'GitHub: @' + u.githubLogin : ''));
@@ -2893,7 +2894,7 @@ function renderVerifyRow(u){
   info.className = 'ad-row-info';
   const name = document.createElement('div');
   name.className = 'ad-row-name';
-  name.innerHTML = '<span>' + esc(((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username))) + '</span>' + ((u.isAdmin || u.verified) ? VERIFIED_BADGE : '');
+  name.innerHTML = '<span>' + esc(((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username))) + '</span>' + ((u.isAdmin || u.verified) ? esVbMark(VERIFIED_BADGE, u) : '');
   const email = document.createElement('div');
   email.className = 'ad-row-email';
   email.textContent = u.email || (u.telegramId ? 'Telegram ID: ' + u.telegramId : (u.githubLogin ? 'GitHub: @' + u.githubLogin : ''));
@@ -3270,7 +3271,7 @@ function renderBotUserRow(u){
   const name = document.createElement('div');
   name.className = 'ad-row-name';
   const displayName = ((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : (u.username ? '@' + u.username : u.uid));
-  name.innerHTML = '<span>' + esc(displayName) + '</span>' + ((u.isAdmin || u.verified) ? VERIFIED_BADGE : '');
+  name.innerHTML = '<span>' + esc(displayName) + '</span>' + ((u.isAdmin || u.verified) ? esVbMark(VERIFIED_BADGE, u) : '');
   const email = document.createElement('div');
   email.className = 'ad-row-email';
   email.textContent = (u.email ? u.email + '  ·  ' : '') + u.activeCount + ' active / ' + u.count + ' total';

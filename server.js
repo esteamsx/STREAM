@@ -576,7 +576,7 @@ app.get("/rating-badge/:file", async (req, res) => {
   }
 });
 
-const REVALIDATE_ALWAYS_FILES = new Set(["interactive.js", "face-scan.js", "claim-face.js", "sponsor.js", "promote.js", "pay-method.js", "admin-ads.js", "select-overlay.js", "site-ui.js", "post-ui.js", "home.js", "status-ui.js", "devtools-guard.js", "incognito-guard.js", "visitor-support.js", "chess-page.js", "chess-engine.js", "chess-bot.js", "chess-worker.js", "chess-pieces.js", "chess-sound.js", "chess-voice.js", "chess.css", "ttt-page.js", "ttt.css"]);
+const REVALIDATE_ALWAYS_FILES = new Set(["interactive.js", "face-scan.js", "claim-face.js", "sponsor.js", "promote.js", "pay-method.js", "admin-ads.js", "select-overlay.js", "site-ui.js", "post-ui.js", "home.js", "status-ui.js", "devtools-guard.js", "incognito-guard.js", "visitor-support.js", "chess-page.js", "chess-engine.js", "chess-bot.js", "chess-worker.js", "chess-pieces.js", "chess-sound.js", "chess-voice.js", "chess.css", "ttt-page.js", "ttt.css", "es-badges.js", "game-leaderboard.js", "player-card.js", "game-history.js", "game-replay-core.js", "chess-replay.js", "chess-presence.js", "ludo-page.js", "snakes-page.js", "whot-page.js"]);
 
 app.use(
   express.static(path.join(__dirname, "public"), {
@@ -923,7 +923,7 @@ const playerStats = createPlayerStats({
     try { await achievements.onGameSettled(payload); } finally { dropProfileBadgeCache(payload.players); }
   },
 });
-app.use(createAchievementRouter({ engine: achievements, requireAdmin: (req, res, next) => requireAdmin(req, res, next), searchUsers: (q, excludeUid, limit) => searchUsersByUsername(q, excludeUid, limit), loadSharp: async () => (await import("sharp")).default }));
+app.use(createAchievementRouter({ engine: achievements, requireAdmin: (req, res, next) => requireAdmin(req, res, next), searchUsers: (q, excludeUid, limit) => searchUsersByUsername(q, excludeUid, limit), loadSharp: async () => (await import("sharp")).default, isVerificationActive, isAdminEmail }));
 app.use(profileBadgeRouter = createProfileBadgeRouter({ requireAuth, achievements, playerStats }));
 const gameReplayHistory = createGameReplayHistory({ db, resolveAttribution: (name) => playerStats.resolveGuestAttribution(name) });
 mpRuntime.persistence = mpPersistence;
@@ -1018,7 +1018,7 @@ const tttRouter = express.Router();
 registerTttRoutes(tttRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, searchUsersByUsername, chessHub });
 app.use(tttRouter);
 const gameLeaderboardRouter = express.Router();
-registerGameLeaderboardRoutes(gameLeaderboardRouter, { requireAuth, SimpleRateLimiter, db, getUserProfile });
+registerGameLeaderboardRoutes(gameLeaderboardRouter, { requireAuth, SimpleRateLimiter, db, getUserProfile, isVerificationActive, isAdminEmail });
 app.use(gameLeaderboardRouter);
 const multiplayerGiftLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.uid || req.ip, "Slow down a little.").middleware();
 app.get("/api/multiplayer-streak-gift/:gameType/:gameId", requireAuth, multiplayerGiftLimiter, async (req, res) => {

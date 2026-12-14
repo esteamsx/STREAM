@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { readGameLeaderboard, LEADERBOARD_GAMES } from "../services/game-leaderboard.js";
 
-export function registerGameLeaderboardRoutes(router, { requireAuth, SimpleRateLimiter, db, getUserProfile }) {
+export function registerGameLeaderboardRoutes(router, { requireAuth, SimpleRateLimiter, db, getUserProfile, isVerificationActive, isAdminEmail }) {
   const readLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.uid).middleware();
   router.get("/api/games/:game/leaderboard", requireAuth, readLimiter, async (req, res) => {
     const game = String(req.params.game || "");
@@ -23,6 +23,8 @@ export function registerGameLeaderboardRoutes(router, { requireAuth, SimpleRateL
             username: profile.username || "",
             name: [profile.firstName, profile.lastName].filter(Boolean).join(" "),
             photo,
+            // Computed from the profile this route already loaded - no extra read.
+            verified: !!((typeof isVerificationActive === "function" && isVerificationActive(profile)) || (typeof isAdminEmail === "function" && isAdminEmail(profile.email))),
           };
         },
       });

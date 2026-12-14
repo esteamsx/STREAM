@@ -77,6 +77,11 @@ function renderRows(tableBody, rows, title, query) {
       href: `/u/${encodeURIComponent(row.username || "")}`,
       "aria-label": `Open ${row.username ? `@${row.username}` : "player"} profile`,
     }, [makeAvatar(row), element("b", { text: row.username ? `@${row.username}` : row.name || "Player" })]);
+    if (row.verified && window.EsBadges) {
+      const vb = element("span");
+      vb.innerHTML = window.EsBadges.html({ username: row.username, verified: true }, 15);
+      if (vb.firstElementChild) profile.appendChild(vb.firstElementChild);
+    }
     // The Diamond badge belongs to the player, not to this game's rating, so the
     // rating column itself keeps its plain game-rating styling.
     if (row.diamond) {

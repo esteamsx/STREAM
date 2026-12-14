@@ -121,9 +121,9 @@ function avatar(p, status) {
   if (p && p.uid && !p.bot && (state.me && state.me.uid || (state.game && state.game.mode === "online")) && (!(p.guest || String(p.uid).startsWith("guest_")) || (state.game && state.game.mode === "online"))) attachPlayerCard(box, p, pcCtx);
   return box;
 }
-function nameWithBadge(name, verified, uid) {
+function nameWithBadge(name, verified, uid, user) {
   const b = h("b", { class: "cx-nm" }, [h("span", { text: name })]);
-  if (verified) b.insertAdjacentHTML("beforeend", ICON.tick);
+  if (verified) b.insertAdjacentHTML("beforeend", window.EsBadges ? window.EsBadges.mark(ICON.tick, { username: user && user.username, guest: user && user.guest, verified: true }) : ICON.tick);
   const crown = createActivityCrownBadge(uid);
   if (crown) b.appendChild(crown);
   return b;
@@ -376,7 +376,7 @@ function paintPlayers() {
     const sub = gone ? SEAT_NAMES[cname] + " | left" : at ? "Square " + at : "At the start";
     box.appendChild(h("div", { class: "sx-pl" + (live ? " live" : "") + (mine ? " me" : "") + (gone ? " gone" : ""), "data-seat": p.seat, "data-color": cname, style: "--pc:" + SEAT_HEX[cname] }, [
       pcAvatar(p, status),
-      h("div", { class: "sx-pin" }, [nameWithBadge(playerLabel(g, p), p.verified, p.uid), h("span", { text: sub })]),
+      h("div", { class: "sx-pin" }, [nameWithBadge(playerLabel(g, p), p.verified, p.uid, p), h("span", { text: sub })]),
       h("div", { class: "sx-pt", "data-timer": p.seat }),
     ]));
   }
@@ -723,7 +723,7 @@ function finishGame(winner, reason, view, players, result) {
     const at = pos[p.seat] || 0;
     list.appendChild(h("div", { class: "sx-res" + (p.seat === winner ? " win" : ""), style: "--pc:" + SEAT_HEX[SEAT_COLORS[p.seat]] }, [
       pcAvatar(p),
-      h("div", { class: "grow" }, [nameWithBadge(playerLabel(g, p), p.verified, p.uid), h("small", { text: gone ? "Left the game" : p.seat === winner ? "Reached 100" : at ? "Stopped on square " + at : "Never left the start" })]),
+      h("div", { class: "grow" }, [nameWithBadge(playerLabel(g, p), p.verified, p.uid, p), h("small", { text: gone ? "Left the game" : p.seat === winner ? "Reached 100" : at ? "Stopped on square " + at : "Never left the start" })]),
       h("b", { class: "pts", text: gone ? "-" : String(at) }),
     ]));
   }
@@ -939,11 +939,11 @@ async function openRoom() {
     box.appendChild(h("div", { class: "cx-h" }, [h("span", { text: "People" })]));
     const people = h("div", { class: "cx-people" });
     const peerState = new Map(voice.peers().map((p) => [p.uid, p]));
-    const row = (uid, name, photo, role, canMute, verified) => {
+    const row = (uid, name, photo, role, canMute, verified, username) => {
       const ps = peerState.get(uid);
       const ring = h("div", { class: "cx-pring", "data-lv": uid });
       ring.appendChild(avatar({ name, photo }));
-      const kids = [ring, h("div", { class: "grow" }, [nameWithBadge(name, verified, uid), h("small", { text: role + (ps ? (ps.state === "connected" ? " | voice connected" : ps.state === "failed" ? " | voice failed" : " | connecting") : "") })])];
+      const kids = [ring, h("div", { class: "grow" }, [nameWithBadge(name, verified, uid, { username }), h("small", { text: role + (ps ? (ps.state === "connected" ? " | voice connected" : ps.state === "failed" ? " | voice failed" : " | connecting") : "") })])];
       if (canMute && ps) {
         const m = h("button", { type: "button", class: "cx-vbtn sm" + (ps.muted ? "" : " on"), "aria-label": ps.muted ? "Hear " + name : "Mute " + name });
         m.innerHTML = ps.muted ? VI.spkOff : VI.spk;
@@ -956,9 +956,9 @@ async function openRoom() {
     for (const p of g.players) {
       if (p.out) continue;
       const isMe = p.uid === meUid;
-      row(p.uid, (p.name || p.username || "Player") + (isMe ? " (you)" : "") + " | " + SEAT_NAMES[SEAT_COLORS[p.seat]], p.photo, "Player", !isMe, p.verified);
+      row(p.uid, (p.name || p.username || "Player") + (isMe ? " (you)" : "") + " | " + SEAT_NAMES[SEAT_COLORS[p.seat]], p.photo, "Player", !isMe, p.verified, p.username);
     }
-    for (const w of watchers) if (w.uid !== meUid) row(w.uid, w.name || w.username, w.photo, "Watching", false, w.verified);
+    for (const w of watchers) if (w.uid !== meUid) row(w.uid, w.name || w.username, w.photo, "Watching", false, w.verified, w.username);
     box.appendChild(people);
     box.appendChild(sw("Mute everyone", "Stops all voices on this phone", voice.mutedAll, (v) => { voice.muteAll(v); return Promise.resolve(); }, "cxMuteAll"));
     box.appendChild(h("details", { class: "cx-learn" }, [
@@ -1185,10 +1185,10 @@ function tablePanel() {
   box.appendChild(h("div", { class: "cx-h" }, [h("span", { class: "cx-live", text: "Your table | " + t.seats.length + " of " + t.size + " players" })]));
   const seats = h("div", { class: "sx-seats" });
   for (const s of t.seats) {
-    seats.appendChild(h("div", { class: "sx-seat", style: "--pc:" + SEAT_HEX[SEAT_COLORS[s.seat]] }, [avatar(s), h("div", { class: "grow" }, [nameWithBadge(s.name || s.username || "Player", s.verified, s.uid), h("small", { text: SEAT_NAMES[SEAT_COLORS[s.seat]] + (s.uid === t.host ? " | host" : "") })])]));
+    seats.appendChild(h("div", { class: "sx-seat", style: "--pc:" + SEAT_HEX[SEAT_COLORS[s.seat]] }, [avatar(s), h("div", { class: "grow" }, [nameWithBadge(s.name || s.username || "Player", s.verified, s.uid, s), h("small", { text: SEAT_NAMES[SEAT_COLORS[s.seat]] + (s.uid === t.host ? " | host" : "") })])]));
   }
   for (const inv of t.invited || []) {
-    seats.appendChild(h("div", { class: "sx-seat wait" }, [avatar(inv.to), h("div", { class: "grow" }, [nameWithBadge(inv.to.name || inv.to.username || "Player", inv.to.verified, inv.to.uid), h("small", { text: "Invited | waiting..." })])]));
+    seats.appendChild(h("div", { class: "sx-seat wait" }, [avatar(inv.to), h("div", { class: "grow" }, [nameWithBadge(inv.to.name || inv.to.username || "Player", inv.to.verified, inv.to.uid, inv.to), h("small", { text: "Invited | waiting..." })])]));
   }
   const empty = t.size - t.seats.length - (t.invited || []).length;
   for (let i = 0; i < empty; i++) seats.appendChild(h("div", { class: "sx-seat empty" }, [h("div", { class: "cx-av" }, ["+"]), h("div", { class: "grow" }, [h("small", { text: "Open seat | invite a player below" })])]));
@@ -1286,7 +1286,7 @@ function renderOnlinePanel(card) {
   if (solo.length) {
     card.appendChild(h("div", { class: "cx-h", text: "Waiting for an answer" }));
     for (const o of solo) {
-      card.appendChild(h("div", { class: "cx-wait", "data-out": o.id }, [avatar(o.to), h("div", { class: "grow" }, [nameWithBadge(o.to.name || o.to.username, o.to.verified, o.to.uid), h("div", { class: "cx-sub", text: "Snakes and Ladders | waiting..." })]),
+      card.appendChild(h("div", { class: "cx-wait", "data-out": o.id }, [avatar(o.to), h("div", { class: "grow" }, [nameWithBadge(o.to.name || o.to.username, o.to.verified, o.to.uid, o.to), h("div", { class: "cx-sub", text: "Snakes and Ladders | waiting..." })]),
         h("button", { type: "button", class: "cx-btn ghost sm", onclick: () => api(BASE + "/challenge/" + encodeURIComponent(o.id) + "/cancel", {}).catch((e) => toast(e.message)) }, ["Cancel"])]));
     }
   }
@@ -1328,7 +1328,7 @@ function paintLobbyPlayers() {
     const seated = !!(state.table && state.table.seats.some((s) => s.uid === p.uid));
     const can = p.status === "available" && !waiting && !seated;
     const label = p.status === "offline" ? "Offline" : p.status === "playing" ? "In a game" : "Online";
-    box.appendChild(h("div", { class: "cx-player", "data-uid": p.uid }, [avatar(p, p.status), h("div", { class: "cx-pinfo" }, [nameWithBadge(p.name || p.username, p.verified, p.uid), h("span", { text: "@" + p.username + " | " + label })]),
+    box.appendChild(h("div", { class: "cx-player", "data-uid": p.uid }, [avatar(p, p.status), h("div", { class: "cx-pinfo" }, [nameWithBadge(p.name || p.username, p.verified, p.uid, p), h("span", { text: "@" + p.username + " | " + label })]),
       h("button", { type: "button", class: "cx-btn pill", "data-challenge": p.uid, disabled: can ? null : true, onclick: () => openChallengeSheet(p) }, [seated ? "Seated" : waiting ? "Sent" : state.table ? "Invite" : "Challenge"])]));
   }
 }
@@ -1369,7 +1369,7 @@ function openChallengeSheet(p) {
 
 function requestRow(r) {
   const left = Math.max(0, Math.round((r.expiresAt - serverNow()) / 1000));
-  return h("div", { class: "cx-req", "data-req": r.id }, [avatar(r.from), h("div", { class: "cx-pinfo" }, [nameWithBadge(r.from.name || r.from.username, r.from.verified, r.from.uid), h("span", { text: "wants to play Snakes and Ladders | " + (r.size > 2 ? r.size + " players | " : "") + left + "s" })]),
+  return h("div", { class: "cx-req", "data-req": r.id }, [avatar(r.from), h("div", { class: "cx-pinfo" }, [nameWithBadge(r.from.name || r.from.username, r.from.verified, r.from.uid, r.from), h("span", { text: "wants to play Snakes and Ladders | " + (r.size > 2 ? r.size + " players | " : "") + left + "s" })]),
     h("div", { class: "acts" }, [
       h("button", { type: "button", class: "cx-btn sm", "data-accept": r.id, onclick: () => respondChallenge(r, true) }, ["Accept"]),
       h("button", { type: "button", class: "cx-btn ghost sm", "data-decline": r.id, onclick: () => respondChallenge(r, false) }, ["Decline"]),

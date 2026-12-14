@@ -321,6 +321,7 @@ function loadBoard() {
       else avw.appendChild(h("div", "ac-av", (e.username || e.name || "?").charAt(0).toUpperCase()));
       row.appendChild(avw);
       var who = h("div", "ac-who"), nm = h("b"); nm.appendChild(h("span", "", e.username ? "@" + e.username : (e.name || "Player")));
+      if (e.verified && window.EsBadges) { var vbw = document.createElement("span"); vbw.innerHTML = window.EsBadges.html({ username: e.username, verified: true }, 15); if (vbw.firstElementChild) nm.appendChild(vbw.firstElementChild); }
       if (e.featured) { var f = badgeNode(e.featured, 22, false); f.title = e.featured.name + " (" + RARITY_LABELS[e.featured.rarity] + ")"; nm.appendChild(f); }
       who.appendChild(nm); who.appendChild(h("small", "", "Level " + e.level + " \u00b7 " + e.unlockedCount + " badges")); row.appendChild(who);
       var xp = h("div", "ac-xp", (state.board === "count" ? e.unlockedCount : (e.periodXP != null ? e.periodXP : e.totalXP)).toLocaleString());

@@ -499,14 +499,16 @@
     });
   }
 
-  function nameEl(name, verified) {
+  function esMark(svg, u) { return window.EsBadges ? window.EsBadges.mark(svg, u) : svg; }
+
+  function nameEl(name, verified, user) {
     var el = h("div", { class: "st-name" }, [h("span", { text: name, style: "overflow:hidden;text-overflow:ellipsis" })]);
-    if (verified) el.insertAdjacentHTML("beforeend", ICONS.verified);
+    if (verified) el.insertAdjacentHTML("beforeend", esMark(ICONS.verified, user));
     return el;
   }
 
-  function infoBlock(name, sub, verified) {
-    return h("div", { class: "st-info" }, [nameEl(name, verified), h("div", { class: "st-sub", text: sub })]);
+  function infoBlock(name, sub, verified, user) {
+    return h("div", { class: "st-info" }, [nameEl(name, verified, user), h("div", { class: "st-sub", text: sub })]);
   }
 
   function renderList() {
@@ -535,7 +537,7 @@
         var av = avatar(e.user);
         av.classList.add("st-ring");
         if (isSeen) av.classList.add("seen");
-        var row = h("button", { class: "st-row", type: "button" }, [av, infoBlock(nameOf(e.user), e.count + (e.count === 1 ? " update" : " updates") + " \u00b7 " + ago(e.latestAt), e.user && e.user.verified)]);
+        var row = h("button", { class: "st-row", type: "button" }, [av, infoBlock(nameOf(e.user), e.count + (e.count === 1 ? " update" : " updates") + " \u00b7 " + ago(e.latestAt), e.user && e.user.verified, e.user)]);
         row.addEventListener("click", function () { openUser(e.uid); });
         body.appendChild(row);
       });
@@ -939,7 +941,7 @@
       Array.prototype.forEach.call(oldCap, function (c, n) { if (n < oldCap.length - (s.type === "image" && s.caption ? 1 : 0)) c.remove(); });
       bars.forEach(function (b, n) { b.style.width = n < i ? "100%" : "0"; });
       nm.textContent = d.isOwner ? "My status" : nameOf(d.user);
-      if (!d.isOwner && d.user && d.user.verified) nm.insertAdjacentHTML("beforeend", ICONS.verified);
+      if (!d.isOwner && d.user && d.user.verified) nm.insertAdjacentHTML("beforeend", esMark(ICONS.verified, d.user));
       tm.textContent = ago(s.createdAt);
       if (d.isOwner) buildOwnerFoot(s); else buildViewerFoot(s);
       if (!s.seen) {
@@ -997,7 +999,7 @@
           return;
         }
         rows.forEach(function (r) {
-          var info = h("div", { class: "st-info" }, [nameEl(nameOf(r.user), r.user && r.user.verified)]);
+          var info = h("div", { class: "st-info" }, [nameEl(nameOf(r.user), r.user && r.user.verified, r.user)]);
           if (tab === "views") info.appendChild(h("div", { class: "st-sub", text: ago(r.viewedAt) }));
           else {
             info.appendChild(h("div", { class: "st-cmt", text: r.text }));

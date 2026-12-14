@@ -27,6 +27,7 @@ function sessionUid(req) {
 const PRIVATE_GUARD_TAG = '<script nonce="__CSP_NONCE__" src="/incognito-guard.js" defer></script>';
 const ACCESS_GUARD_TAG = '<script nonce="__CSP_NONCE__" src="/access-guard.js" defer></script>';
 const IOS_MOTION_TAG = '<script nonce="__CSP_NONCE__" src="/ios-motion.js" defer></script>';
+const ES_BADGES_TAG = '<script nonce="__CSP_NONCE__" src="/es-badges.js?v=1" defer></script>';
 const PRIVATE_GUARD_SKIP = ["/api/", "/embed/", "/s/", "/.well-known/"];
 const ALLOW_PRIVATE = /^(1|true|yes)$/i.test(String(process.env.ALLOW_PRIVATE_BROWSING || process.env.ALLOW_PRIVATE_LOGIN || ""));
 
@@ -44,6 +45,16 @@ export const cspNonce = (req, res, next) => {
       !PRIVATE_GUARD_SKIP.some((p) => req.path.startsWith(p))
     ) {
       body = body.replace("</head>", IOS_MOTION_TAG + "</head>");
+    }
+    if (
+      typeof body === "string" &&
+      res.statusCode < 400 &&
+      /^\s*<(!doctype|html)/i.test(body) &&
+      body.indexOf("</head>") !== -1 &&
+      body.indexOf("/es-badges.js") === -1 &&
+      !PRIVATE_GUARD_SKIP.some((p) => req.path.startsWith(p))
+    ) {
+      body = body.replace("</head>", ES_BADGES_TAG + "</head>");
     }
     if (
       typeof body === "string" &&

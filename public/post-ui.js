@@ -34,6 +34,7 @@ async function postJSON(url, body){
   return data;
 }
 const VERIFIED_BADGE = '<svg class="pf-verified" viewBox="0 0 24 24" width="18" height="18" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
+function esVbMark(svg, u){ return (typeof window !== 'undefined' && window.EsBadges) ? window.EsBadges.mark(svg, u) : svg; }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
 
 function formatCount(n){
@@ -341,7 +342,7 @@ async function runTagSearch(q){
       info.className = 'flist-info';
       const name = document.createElement('div');
       name.className = 'flist-name';
-      name.innerHTML = esc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? VERIFIED_BADGE : '');
+      name.innerHTML = esc((u.firstName || u.lastName) ? ((u.firstName || '') + ' ' + (u.lastName || '')).trim() : ('@' + u.username)) + ((u.isAdmin || u.verified) ? esVbMark(VERIFIED_BADGE, u) : '');
       const uname = document.createElement('div');
       uname.className = 'flist-username';
       uname.textContent = '@' + (u.matchedAltUsername || u.username);
@@ -711,7 +712,7 @@ let loadedCommentsById = {};
 function commentAuthorLabel(author){
   if (!author) return 'Someone';
   const name = ((author.firstName || '') + ' ' + (author.lastName || '')).trim();
-  return esc(name || ('@' + author.username)) + ((author.isAdmin || author.verified) ? VERIFIED_BADGE : '');
+  return esc(name || ('@' + author.username)) + ((author.isAdmin || author.verified) ? esVbMark(VERIFIED_BADGE, author) : '');
 }
 
 function renderCommentRow(c, postId){
@@ -1126,7 +1127,7 @@ function createHomePostCard(post){
   const nameEl = document.createElement('span');
   nameEl.className = 'feed-post-name';
   nameEl.innerHTML = esc((author.firstName || author.lastName) ? ((author.firstName || '') + ' ' + (author.lastName || '')).trim() : ('@' + (author.username || ''))) +
-    ((author.isAdmin || author.verified) ? VERIFIED_BADGE : '');
+    ((author.isAdmin || author.verified) ? esVbMark(VERIFIED_BADGE, author) : '');
   if (!restricted) nameEl.addEventListener('click', (e) => { e.stopPropagation(); goToProfile(author.username); });
   nameRow.appendChild(nameEl);
   body.appendChild(nameRow);

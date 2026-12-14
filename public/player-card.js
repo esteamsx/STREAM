@@ -147,6 +147,7 @@ const CSS = `
 
 const NS = "http://www.w3.org/2000/svg";
 const VERIFIED_BADGE = '<svg class="pf-verified" viewBox="0 0 24 24" width="18" height="18" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
+const esMark = (svg, u) => (typeof window !== "undefined" && window.EsBadges ? window.EsBadges.mark(svg, u) : svg);
 
 function ensureStyle() {
   if (document.getElementById(STYLE_ID)) return;
@@ -214,6 +215,7 @@ function toast(message) {
 
 function avatarNode(profile, photoSrc) {
   const box = el("div", "pc-av");
+  if (profile && profile.uid && !profile.guest && !String(profile.uid).startsWith("guest_")) box.dataset.esUid = profile.uid;
   const letter = String((profile && (profile.name || profile.username)) || "?").trim().charAt(0).toUpperCase() || "?";
   if (profile && profile.photo) {
     const img = document.createElement("img");
@@ -427,7 +429,7 @@ function render(body, data, fallback, ctx, close) {
   if (p.verified) {
     const verified = el("span");
     verified.style.display = "inline-flex";
-    verified.innerHTML = VERIFIED_BADGE;
+    verified.innerHTML = esMark(VERIFIED_BADGE, p);
     nameRow.appendChild(verified);
   }
   if (stats.byGame && stats.diamond) {

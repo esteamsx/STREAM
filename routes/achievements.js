@@ -15,7 +15,7 @@ const publicDef = (d) => ({
   requirement: { metric: d.requirement.metric, target: d.requirement.target },
 });
 
-export function createAchievementRouter({ engine, requireAdmin, searchUsers, loadSharp }) {
+export function createAchievementRouter({ engine, requireAdmin, searchUsers, loadSharp, isVerificationActive, isAdminEmail }) {
   const router = express.Router();
   const readLimiter = new SimpleRateLimiter(120, 60 * 1000, (req) => req.uid || req.ip, "Too many requests. Slow down.").middleware();
   const writeLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.uid, "Too many changes. Slow down.").middleware();
@@ -110,6 +110,8 @@ export function createAchievementRouter({ engine, requireAdmin, searchUsers, loa
           photo: leaderboardProfilePhoto(row.uid, profile),
           featured: featured ? publicDef(featured) : null,
           isSelf: row.uid === req.uid,
+          // from the profile already loaded for this row - no extra read
+          verified: !!((typeof isVerificationActive === "function" && isVerificationActive(profile)) || (typeof isAdminEmail === "function" && isAdminEmail(profile.email))),
         };
       }));
       res.json({ type, entries: entries.filter(Boolean) });

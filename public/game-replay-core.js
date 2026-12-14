@@ -8,6 +8,7 @@ const $ = (id) => document.getElementById(id);
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 001.5.86l10.5-6.5a1 1 0 000-1.72L9.5 4.64A1 1 0 008 5.5z"/></svg>';
 const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.4"/></svg>';
 const VERIFIED = '<svg viewBox="0 0 24 24" aria-label="Verified"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
+const esMark = (svg, u) => (typeof window !== "undefined" && window.EsBadges ? window.EsBadges.mark(svg, u) : svg);
 const GUEST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
 
 export function h(tag, attrs, kids) {
@@ -75,7 +76,7 @@ export function startReplay(cfg) {
       const node = h(href ? "a" : "div", { class: "gr-pl", "data-seat": p.seat, href, style: cfg.seatColor ? "--pc:" + cfg.seatColor(p) : null });
       const nm = h("b");
       nm.appendChild(document.createTextNode(nameOf(p)));
-      if (p.verified) nm.insertAdjacentHTML("beforeend", VERIFIED);
+      if (p.verified) nm.insertAdjacentHTML("beforeend", esMark(VERIFIED, p));
       if (!isGuest(p) && p.uid) { const crown = createActivityCrownBadge(p.uid); if (crown) nm.appendChild(crown); }
       const sub = cfg.playerSub ? cfg.playerSub(p) : "";
       node.append(avatar(p), h("span", { class: "gr-pin" }, [nm, sub ? h("span", { text: sub }) : null, isGuest(p) ? h("span", { class: "gr-guest-tag", text: "Guest" }) : null]));

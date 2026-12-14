@@ -87,7 +87,7 @@
     if (!user || !(user.verified || user.isAdmin) || !window.EsPosts || !window.EsPosts.verifiedBadge) return null;
     var wrap = document.createElement("span");
     wrap.style.display = "inline-flex";
-    wrap.innerHTML = window.EsPosts.verifiedBadge;
+    wrap.innerHTML = window.EsBadges ? window.EsBadges.mark(window.EsPosts.verifiedBadge, user) : window.EsPosts.verifiedBadge;
     return wrap;
   }
 

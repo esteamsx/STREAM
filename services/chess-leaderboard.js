@@ -27,6 +27,7 @@ function safeProfile(profile = {}) {
   return {
     username: String(profile.username || "").trim().slice(0, 40),
     name: String(profile.name || "").trim().slice(0, 80),
+    verified: profile.verified === true,
     photo: /^https:\/\//i.test(photo) || /^\/api\/chess\/avatar\/[A-Za-z0-9_-]+(?:\?v=[a-f0-9]+)?$/i.test(photo) ? photo.slice(0, 700) : null,
   };
 }
@@ -127,6 +128,7 @@ export async function readChessLeaderboard(db, { period = "all-time", metric, li
         uid: entry.id,
         username,
         name: resolved.name || username,
+        verified: resolved.verified,
         photo: resolved.photo,
         rating: entry.rating,
         ratingChangePercent: entry.ratingChangePercent,
@@ -158,6 +160,7 @@ export async function readChessLeaderboard(db, { period = "all-time", metric, li
       uid: String(doc.id),
       username,
       name: currentProfile.name || String(row.name || username).slice(0, 80),
+      verified: currentProfile.verified === true,
       photo: currentProfile.photo || row.photo || null,
       rating: Number(row.rating) || 5,
       ratedGames: Math.max(0, Number(row.ratedGames) || 0),

@@ -1,0 +1,333 @@
+/* ES TEAMS TV - shared verification badge helper + liquid-glass info sheet.
+ *
+ * One place decides how a verified badge looks and what happens when it is tapped:
+ *   - official accounts (@admin, @es0)  -> violet/fuchsia official badge
+ *   - every other verified account      -> the existing blue badge, unchanged
+ *
+ * Everything here runs in the browser only. It reads the user object the page already
+ * has (username / verified / isAdmin), so it makes NO Firestore reads, NO network
+ * requests and NO writes. Tapping a badge just opens a local bottom sheet.
+ *
+ * Usage from any page script (works with plain scripts and ES modules):
+ *   window.EsBadges.mark(EXISTING_BADGE_SVG_STRING, user)   // keeps the page's own size/class
+ *   window.EsBadges.html(user, 16)                            // for new code: full badge markup, '' if none
+ *   window.EsBadges.has(user)                                 // should this user show a badge at all?
+ */
+(function () {
+  "use strict";
+  if (window.EsBadges) return;
+
+  var OFFICIAL = { admin: 1, es0: 1 };
+  var CHANNEL_URL = "https://whatsapp.com/channel/0029VatAyCwFy72JdZXFPm29";
+  var SITE_URL = "https://esteamstv.devs.surf/";
+  var LEARN_MORE_URL = "/account?premium=1"; // existing Get Premium overlay on the Account page
+
+  var BLUE_SVG_PATHS =
+    '<path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/>' +
+    '<path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/>';
+
+  function uname(u) {
+    return String((u && u.username) || "").replace(/^@/, "").trim().toLowerCase();
+  }
+  function isGuest(u) {
+    return !!(u && u.guest === true);
+  }
+  /* Same gate every page already used: verified or admin. Guests never get a badge. */
+  function has(u) {
+    return !!(u && !isGuest(u) && (u.verified || u.isAdmin));
+  }
+  function isOfficial(u) {
+    return has(u) && OFFICIAL[uname(u)] === 1;
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  /* ---------- markup helpers ---------- */
+
+  /* Takes the page's own badge <svg ...> string and tags it (class, data, role) so it is
+     tappable. Size, margins and position stay exactly what the page already defined. */
+  function mark(svg, u) {
+    if (!svg || !has(u)) return svg || "";
+    var official = isOfficial(u);
+    var cls = "es-vb " + (official ? "es-vb-official" : "es-vb-blue");
+    var attrs =
+      ' data-es-vb="' + (official ? "official" : "blue") + '" data-es-un="' + esc(uname(u)) +
+      '" role="button" tabindex="0" aria-label="' + (official ? "Official ES TEAMS TV account" : "Verified account") + '"';
+    var out = String(svg);
+    if (/<svg[^>]*\sclass="/.test(out)) out = out.replace(/(<svg[^>]*\s)class="/, '$1class="' + cls + " ");
+    else out = out.replace("<svg", '<svg class="' + cls + '"');
+    out = out.replace(/\saria-label="[^"]*"/, ""); // replaced by the more specific label above
+    return out.replace("<svg", "<svg" + attrs);
+  }
+
+  function html(u, size) {
+    if (!has(u)) return "";
+    var px = size || 16;
+    var base = '<svg class="es-vb-base" viewBox="0 0 24 24" width="' + px + '" height="' + px + '">' + BLUE_SVG_PATHS + "</svg>";
+    return mark(base, u);
+  }
+
+  /* ---------- styles + shared gradient (injected once) ---------- */
+
+  function injectStyle() {
+    if (document.getElementById("esvb-style")) return;
+    var st = document.createElement("style");
+    st.id = "esvb-style";
+    st.textContent = [
+      "svg.es-vb{cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .22s cubic-bezier(.34,1.45,.64,1)}",
+      "svg.es-vb:active{transform:scale(.86)}",
+      "svg.es-vb:focus-visible{outline:2px solid var(--accent,#00E0FF);outline-offset:2px;border-radius:50%}",
+      "svg.es-vb-base{display:inline-flex;vertical-align:middle;margin-left:4px;flex-shrink:0}",
+      "svg.es-vb-official>path:first-child{fill:url(#esvbGrad)}",
+      "svg.es-vb-official{filter:drop-shadow(0 0 3px rgba(168,85,247,.55))}",
+      "#esvbDefs{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}",
+
+      ".esvb-ov{position:fixed;inset:0;z-index:2147483646;display:none;align-items:flex-end;justify-content:center;padding:0;",
+      "background:rgba(10,10,15,.55);-webkit-backdrop-filter:blur(10px) saturate(130%);backdrop-filter:blur(10px) saturate(130%);opacity:0;transition:opacity .28s ease}",
+      ".esvb-ov.esvb-on{display:flex}",
+      ".esvb-ov.esvb-in{opacity:1}",
+      ".esvb-sheet{position:relative;width:100%;max-width:460px;border-radius:22px 22px 0 0;overflow:hidden;isolation:isolate;touch-action:none;",
+      "padding:12px 24px calc(26px + env(safe-area-inset-bottom,0px));text-align:center;color:var(--text,#F3F3FA);",
+      "font-family:var(--font-body,'Inter',-apple-system,sans-serif);",
+      "background:linear-gradient(155deg,rgba(255,255,255,.1),rgba(255,255,255,.02) 40%,rgba(255,255,255,.04) 100%),rgba(255,255,255,.045);",
+      "-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%);",
+      "border:1px solid rgba(255,255,255,.16);border-bottom:0;box-shadow:0 -16px 50px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.14);",
+      "transform:translateY(105%);transition:transform .5s cubic-bezier(.34,1.3,.64,1)}",
+      ".esvb-ov.esvb-in .esvb-sheet{transform:translateY(0)}",
+      ".esvb-ov.esvb-drag .esvb-sheet{transition:none}",
+      ".esvb-ov.esvb-out .esvb-sheet{transform:translateY(105%);transition:transform .26s cubic-bezier(.4,0,1,1)}",
+      ".esvb-ov.esvb-out{opacity:0}",
+      ".esvb-sheet::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.55;",
+      "background:radial-gradient(120% 70% at 50% -10%,var(--esvb-glow,rgba(0,224,255,.28)),transparent 62%)}",
+      ".esvb-sheet.esvb-off{--esvb-glow:rgba(168,85,247,.32)}",
+      ".esvb-grab{display:block;width:38px;height:5px;border-radius:3px;margin:0 auto 16px;background:rgba(255,255,255,.28)}",
+      ".esvb-x{position:absolute;top:12px;right:14px;width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,.14);",
+      "background:rgba(255,255,255,.07);color:inherit;font-size:1.15rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}",
+      ".esvb-x:active{transform:scale(.9)}",
+      ".esvb-icon{width:64px;height:64px;margin:4px auto 14px;display:flex;align-items:center;justify-content:center;border-radius:50%;",
+      "background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.18),rgba(255,255,255,.03) 70%);border:1px solid rgba(255,255,255,.16);",
+      "box-shadow:0 8px 26px var(--esvb-glow,rgba(0,224,255,.28)),inset 0 1px 0 rgba(255,255,255,.2)}",
+      ".esvb-icon svg{width:36px;height:36px;cursor:default;pointer-events:none}",
+      ".esvb-msg{font-size:1.02rem;line-height:1.55;font-weight:500;margin:0 auto;max-width:330px}",
+      ".esvb-link{color:var(--accent,#00E0FF);font-weight:700;text-decoration:none;border-bottom:1.5px solid currentColor;padding-bottom:1px;cursor:pointer}",
+      ".esvb-sheet.esvb-off .esvb-link{color:#D8A8FF}",
+      ".esvb-link:active{opacity:.7}",
+      ".esvb-more{display:inline-block;margin-top:16px;font-size:.95rem;font-weight:700;color:var(--accent,#00E0FF);text-decoration:none;cursor:pointer}",
+      ".esvb-more:active{opacity:.7}",
+      ":root[data-theme='light'] .esvb-ov{background:rgba(245,246,250,.5)}",
+      ":root[data-theme='light'] .esvb-sheet{background:linear-gradient(155deg,rgba(255,255,255,.5),rgba(255,255,255,.16) 40%,rgba(255,255,255,.24) 100%);",
+      "border-color:rgba(255,255,255,.55);color:#14141C;box-shadow:0 -16px 50px rgba(20,20,28,.14),inset 0 1px 0 rgba(255,255,255,.6)}",
+      ":root[data-theme='light'] .esvb-grab{background:rgba(20,20,28,.25)}",
+      ":root[data-theme='light'] .esvb-x{background:rgba(20,20,28,.06);border-color:rgba(20,20,28,.12)}",
+      ":root[data-theme='light'] .esvb-sheet.esvb-off .esvb-link{color:#7A2FD0}",
+      "@media(min-width:720px){.esvb-ov{align-items:center;padding:20px}.esvb-sheet{border-radius:22px;border-bottom:1px solid rgba(255,255,255,.16);padding-bottom:28px}",
+      ".esvb-ov .esvb-sheet{transform:translateY(40px) scale(.96);opacity:0;transition:transform .45s cubic-bezier(.34,1.3,.64,1),opacity .25s ease}",
+      ".esvb-ov.esvb-in .esvb-sheet{transform:none;opacity:1}.esvb-ov.esvb-out .esvb-sheet{transform:translateY(24px) scale(.97);opacity:0}}",
+      "@media(prefers-reduced-motion:reduce){.esvb-ov,.esvb-sheet,svg.es-vb{transition:none!important}}"
+    ].join("");
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function injectDefs() {
+    if (document.getElementById("esvbDefs") || !document.body) return;
+    var holder = document.createElement("div");
+    holder.id = "esvbDefs";
+    holder.setAttribute("aria-hidden", "true");
+    holder.innerHTML =
+      '<svg width="0" height="0" focusable="false"><defs><linearGradient id="esvbGrad" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">' +
+      '<stop offset="0" stop-color="#F0C2FF"/><stop offset=".5" stop-color="#B565FF"/><stop offset="1" stop-color="#7C3AED"/></linearGradient></defs></svg>';
+    document.body.appendChild(holder);
+  }
+
+  /* ---------- bottom sheet ---------- */
+
+  var sheetEl = null, lastFocus = null, closing = false, prevOverflow = "";
+
+  function externalLink(href, text) {
+    var a = document.createElement("a");
+    a.className = "esvb-link";
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = text;
+    return a;
+  }
+
+  function build(official) {
+    var ov = document.createElement("div");
+    ov.className = "esvb-ov";
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.setAttribute("aria-label", official ? "Official ES TEAMS TV account" : "Verified account");
+
+    var sheet = document.createElement("div");
+    sheet.className = "esvb-sheet" + (official ? " esvb-off" : "");
+
+    var grab = document.createElement("span");
+    grab.className = "esvb-grab";
+    var x = document.createElement("button");
+    x.type = "button";
+    x.className = "esvb-x";
+    x.setAttribute("aria-label", "Close");
+    x.textContent = "\u00d7";
+    x.addEventListener("click", close);
+
+    var icon = document.createElement("div");
+    icon.className = "esvb-icon";
+    icon.innerHTML =
+      '<svg viewBox="0 0 24 24" class="' + (official ? "es-vb-official" : "") + '" aria-hidden="true">' + BLUE_SVG_PATHS + "</svg>";
+
+    var msg = document.createElement("p");
+    msg.className = "esvb-msg";
+    if (official) {
+      msg.appendChild(document.createTextNode("This is an official account of "));
+      msg.appendChild(externalLink(CHANNEL_URL, "ES TEAMS TV"));
+      msg.appendChild(document.createTextNode("."));
+    } else {
+      msg.appendChild(document.createTextNode("This account is officially verified by "));
+      msg.appendChild(externalLink(SITE_URL, "ES TEAMS TV"));
+      msg.appendChild(document.createTextNode("."));
+    }
+
+    sheet.appendChild(grab);
+    sheet.appendChild(x);
+    sheet.appendChild(icon);
+    sheet.appendChild(msg);
+
+    if (!official) {
+      var more = document.createElement("a");
+      more.className = "esvb-more";
+      more.href = LEARN_MORE_URL;
+      more.textContent = "Learn More";
+      sheet.appendChild(more);
+    }
+    ov.appendChild(sheet);
+
+    ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+    wireDrag(ov, sheet);
+    return ov;
+  }
+
+  function wireDrag(ov, sheet) {
+    var startY = 0, dy = 0, t0 = 0, active = false;
+    sheet.addEventListener("pointerdown", function (e) {
+      if (e.target.closest("a,button")) return;
+      active = true; startY = e.clientY; dy = 0; t0 = Date.now();
+      ov.classList.add("esvb-drag");
+      try { sheet.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    sheet.addEventListener("pointermove", function (e) {
+      if (!active) return;
+      dy = Math.max(0, e.clientY - startY);
+      sheet.style.transform = "translateY(" + dy + "px)";
+    });
+    function end() {
+      if (!active) return;
+      active = false;
+      ov.classList.remove("esvb-drag");
+      var fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+      sheet.style.transform = "";
+      if (dy > 90 || (fast && dy > 30)) close();
+    }
+    sheet.addEventListener("pointerup", end);
+    sheet.addEventListener("pointercancel", end);
+  }
+
+  function open(u) {
+    if (has(u)) openKind(isOfficial(u));
+  }
+
+  function openKind(official) {
+    injectStyle();
+    injectDefs();
+    if (sheetEl) finish();
+    closing = false;
+    lastFocus = document.activeElement;
+    sheetEl = build(!!official);
+    document.body.appendChild(sheetEl);
+    prevOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    sheetEl.classList.add("esvb-on");
+    void sheetEl.offsetWidth; // start the transition from the closed position
+    sheetEl.classList.add("esvb-in");
+    var btn = sheetEl.querySelector(".esvb-x");
+    if (btn) try { btn.focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  function finish() {
+    if (!sheetEl) return;
+    if (sheetEl.parentNode) sheetEl.parentNode.removeChild(sheetEl);
+    sheetEl = null;
+    closing = false;
+    document.documentElement.style.overflow = prevOverflow;
+    if (lastFocus && lastFocus.focus) try { lastFocus.focus({ preventScroll: true }); } catch (e) {}
+    lastFocus = null;
+  }
+
+  function close() {
+    if (!sheetEl || closing) return;
+    closing = true;
+    var el = sheetEl;
+    el.classList.add("esvb-out");
+    var done = false;
+    function go() { if (done) return; done = true; if (sheetEl === el) finish(); }
+    el.addEventListener("transitionend", function (e) { if (e.target === el.firstChild || e.target === el) go(); });
+    setTimeout(go, 340);
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && sheetEl) { e.preventDefault(); close(); }
+  });
+
+  /* ---------- tap handling (one delegated listener for the whole site) ---------- */
+
+  /* Badges are small, so a tap that lands within a few pixels of one still counts. */
+  function badgeNear(e) {
+    var node = e.target && e.target.closest ? e.target : null;
+    if (!node) return null;
+    var direct = node.closest("[data-es-vb]");
+    if (direct) return direct;
+    var pad = 6, x = e.clientX, y = e.clientY, scope = node;
+    for (var i = 0; i < 3 && scope; i++, scope = scope.parentElement) {
+      var list = scope.querySelectorAll ? scope.querySelectorAll("[data-es-vb]") : [];
+      if (list.length > 6) break;
+      for (var j = 0; j < list.length; j++) {
+        var r = list[j].getBoundingClientRect();
+        if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad) return list[j];
+      }
+      if (list.length) break;
+    }
+    return null;
+  }
+
+  function openFromBadge(el) {
+    openKind(el.getAttribute("data-es-vb") === "official");
+  }
+
+  document.addEventListener("click", function (e) {
+    if (e.target && e.target.closest && e.target.closest(".esvb-ov")) return;
+    var el = badgeNear(e);
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    openFromBadge(el);
+  }, true);
+
+  document.addEventListener("keydown", function (e) {
+    if ((e.key === "Enter" || e.key === " ") && e.target && e.target.getAttribute && e.target.getAttribute("data-es-vb")) {
+      e.preventDefault();
+      e.stopPropagation();
+      openFromBadge(e.target);
+    }
+  }, true);
+
+  function boot() { injectStyle(); injectDefs(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+
+  window.EsBadges = { has: has, isOfficial: isOfficial, mark: mark, html: html, open: open, close: close, OFFICIAL_USERNAMES: ["admin", "es0"] };
+})();
