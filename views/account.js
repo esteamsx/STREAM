@@ -5088,7 +5088,7 @@ function renderSupportThreadRow(t){
     return '<span class="sc-pv-ico sc-pv-' + type + '" aria-hidden="true"></span>';
   }
   info.innerHTML =
-    '<div class="sc-thread-name">' + esc(name) + (t.verified ? VERIFIED_BADGE : '') + '</div>' +
+    '<div class="sc-thread-name">' + esc(name) + (t.verified ? esVbMark(VERIFIED_BADGE, t) : '') + '</div>' +
     '<div class="sc-thread-preview">' + attachPreviewIcon(t.lastMessageType) + esc(t.lastMessageText || '') + '</div>';
   const meta = document.createElement('div');
   meta.className = 'sc-thread-meta';
@@ -5340,7 +5340,7 @@ async function openSupportChat(uid, title, isAdminView, verified, lastActiveAt, 
   const subtitleEl = document.getElementById('supportChatSubtitle');
   const avatarEl = document.getElementById('supportChatAvatar');
   if (isAdminView) {
-    titleEl.innerHTML = esc(title) + (verified ? VERIFIED_BADGE : '');
+    titleEl.innerHTML = esc(title) + (verified ? esVbMark(VERIFIED_BADGE, { verified: true }) : '');
     subtitleEl.textContent = formatActiveLabel(lastActiveAt);
     if (photoURL) {
       avatarEl.style.backgroundImage = 'url(' + photoURL + ')';
@@ -5723,7 +5723,7 @@ async function confirmVerificationPayment(reference){
     profile.verifiedAt = profile.verifiedAt || Date.now();
     profile.verifiedExpiresAt = result.expiresAt;
     document.getElementById('verifySuccessTitle').textContent = result.rolledOver ? 'Premium Extended' : 'You are now Verified';
-    document.getElementById('heroName').innerHTML = 'Hi, ' + esc(profile.firstName) + VERIFIED_BADGE;
+    document.getElementById('heroName').innerHTML = 'Hi, ' + esc(profile.firstName) + esVbMark(VERIFIED_BADGE, profile);
     updateVerificationUI();
     showVerifyStep('verifyStepSuccess');
   } catch (err) {

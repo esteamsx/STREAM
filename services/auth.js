@@ -2742,11 +2742,26 @@ async function getFollowStats(uid) {
   };
 }
 
+let secondAdminUidCache = null;
+async function getSecondAdminUid() {
+  if (secondAdminUidCache) return secondAdminUidCache;
+  const snap = await db.collection("users").where("username", "==", "es0").limit(1).get();
+  if (!snap.empty) secondAdminUidCache = snap.docs[0].id;
+  return secondAdminUidCache;
+}
+
 async function growAdminFollowerCount() {
   try {
     const adminUid = await getAdminUid();
     if (!adminUid) return;
     await db.collection("users").doc(adminUid).update({ followersCount: admin.firestore.FieldValue.increment(7) });
+  } catch {
+  }
+  // The second official account (@es0) grows on the same hourly timer, same amount.
+  try {
+    const secondUid = await getSecondAdminUid();
+    if (!secondUid) return;
+    await db.collection("users").doc(secondUid).update({ followersCount: admin.firestore.FieldValue.increment(7) });
   } catch {
   }
 }

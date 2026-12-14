@@ -27,7 +27,7 @@ function sessionUid(req) {
 const PRIVATE_GUARD_TAG = '<script nonce="__CSP_NONCE__" src="/incognito-guard.js" defer></script>';
 const ACCESS_GUARD_TAG = '<script nonce="__CSP_NONCE__" src="/access-guard.js" defer></script>';
 const IOS_MOTION_TAG = '<script nonce="__CSP_NONCE__" src="/ios-motion.js" defer></script>';
-const ES_BADGES_TAG = '<script nonce="__CSP_NONCE__" src="/es-badges.js?v=1" defer></script>';
+const ES_BADGES_TAG = '<script nonce="__CSP_NONCE__" src="/es-badges.js?v=2" defer></script>';
 const PRIVATE_GUARD_SKIP = ["/api/", "/embed/", "/s/", "/.well-known/"];
 const ALLOW_PRIVATE = /^(1|true|yes)$/i.test(String(process.env.ALLOW_PRIVATE_BROWSING || process.env.ALLOW_PRIVATE_LOGIN || ""));
 

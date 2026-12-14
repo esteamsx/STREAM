@@ -2944,8 +2944,8 @@ async function handleVerifyToggle(u, row, btn){
       btn.innerHTML = CHECK_ICON;
       btn.classList.add('done');
       const nameSpan = row.querySelector('.ad-row-name');
-      if (nameSpan && !nameSpan.innerHTML.includes('aria-label="Admin"')) {
-        nameSpan.innerHTML += VERIFIED_BADGE;
+      if (nameSpan && !nameSpan.innerHTML.includes('aria-label="Admin"') && !nameSpan.querySelector('[data-es-vb]')) {
+        nameSpan.innerHTML += esVbMark(VERIFIED_BADGE, u);
       }
       showToast('@' + u.username + ' is now verified.');
       setTimeout(() => {
@@ -3526,7 +3526,7 @@ document.getElementById('botsModalCloseBtn').addEventListener('click', () => {
       avatar.textContent = (((me.firstName || '')[0] || '') + ((me.lastName || '')[0] || '')) || 'A';
     }
     document.getElementById('adName').innerHTML =
-      '<span>' + esc(((me.firstName || me.lastName) ? ((me.firstName || '') + ' ' + (me.lastName || '')).trim() : ('@' + me.username))) + '</span>' + VERIFIED_BADGE;
+      '<span>' + esc(((me.firstName || me.lastName) ? ((me.firstName || '') + ' ' + (me.lastName || '')).trim() : ('@' + me.username))) + '</span>' + esVbMark(VERIFIED_BADGE, me);
   } catch (err) {
     document.getElementById('adName').textContent = 'Admin';
   }

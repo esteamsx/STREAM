@@ -55,7 +55,7 @@
     var cls = "es-vb " + (official ? "es-vb-official" : "es-vb-blue");
     var attrs =
       ' data-es-vb="' + (official ? "official" : "blue") + '" data-es-un="' + esc(uname(u)) +
-      '" role="button" tabindex="0" aria-label="' + (official ? "Official ES TEAMS TV account" : "Verified account") + '"';
+      '" role="button" aria-label="' + (official ? "Official ES TEAMS TV account" : "Verified account") + '"';
     var out = String(svg);
     if (/<svg[^>]*\sclass="/.test(out)) out = out.replace(/(<svg[^>]*\s)class="/, '$1class="' + cls + " ");
     else out = out.replace("<svg", '<svg class="' + cls + '"');
@@ -77,12 +77,10 @@
     var st = document.createElement("style");
     st.id = "esvb-style";
     st.textContent = [
-      "svg.es-vb{cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .22s cubic-bezier(.34,1.45,.64,1)}",
-      "svg.es-vb:active{transform:scale(.86)}",
-      "svg.es-vb:focus-visible{outline:2px solid var(--accent,#00E0FF);outline-offset:2px;border-radius:50%}",
+      "svg.es-vb{cursor:pointer;-webkit-tap-highlight-color:transparent;outline:0!important;box-shadow:none!important;background:none!important;border:0!important}",
+      "svg.es-vb:focus,svg.es-vb:focus-visible,svg.es-vb:active{outline:0!important}",
       "svg.es-vb-base{display:inline-flex;vertical-align:middle;margin-left:4px;flex-shrink:0}",
       "svg.es-vb-official>path:first-child{fill:url(#esvbGrad)}",
-      "svg.es-vb-official{filter:drop-shadow(0 0 3px rgba(168,85,247,.55))}",
       "#esvbDefs{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}",
 
       ".esvb-ov{position:fixed;inset:0;z-index:2147483646;display:none;align-items:flex-end;justify-content:center;padding:0;",
@@ -111,7 +109,8 @@
       "background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.18),rgba(255,255,255,.03) 70%);border:1px solid rgba(255,255,255,.16);",
       "box-shadow:0 8px 26px var(--esvb-glow,rgba(0,224,255,.28)),inset 0 1px 0 rgba(255,255,255,.2)}",
       ".esvb-icon svg{width:36px;height:36px;cursor:default;pointer-events:none}",
-      ".esvb-msg{font-size:1.02rem;line-height:1.55;font-weight:500;margin:0 auto;max-width:330px}",
+      ".esvb-msg{font-size:1.02rem;line-height:1.55;font-weight:500;margin:0 auto;max-width:330px;white-space:normal;overflow-wrap:anywhere}",
+      ".esvb-line2{display:block;margin-top:2px;white-space:nowrap}",
       ".esvb-link{color:var(--accent,#00E0FF);font-weight:700;text-decoration:none;border-bottom:1.5px solid currentColor;padding-bottom:1px;cursor:pointer}",
       ".esvb-sheet.esvb-off .esvb-link{color:#D8A8FF}",
       ".esvb-link:active{opacity:.7}",
@@ -156,6 +155,14 @@
     return a;
   }
 
+  function line2(link) {
+    var s = document.createElement("span");
+    s.className = "esvb-line2";
+    s.appendChild(link);
+    s.appendChild(document.createTextNode("."));
+    return s;
+  }
+
   function build(official) {
     var ov = document.createElement("div");
     ov.className = "esvb-ov";
@@ -183,13 +190,11 @@
     var msg = document.createElement("p");
     msg.className = "esvb-msg";
     if (official) {
-      msg.appendChild(document.createTextNode("This is an official account of "));
-      msg.appendChild(externalLink(CHANNEL_URL, "ES TEAMS TV"));
-      msg.appendChild(document.createTextNode("."));
+      msg.appendChild(document.createTextNode("This is an official account of"));
+      msg.appendChild(line2(externalLink(CHANNEL_URL, "ES TEAMS TV")));
     } else {
-      msg.appendChild(document.createTextNode("This account is officially verified by "));
-      msg.appendChild(externalLink(SITE_URL, "ES TEAMS TV"));
-      msg.appendChild(document.createTextNode("."));
+      msg.appendChild(document.createTextNode("This account is officially verified by"));
+      msg.appendChild(line2(externalLink(SITE_URL, "ES TEAMS TV")));
     }
 
     sheet.appendChild(grab);
@@ -290,6 +295,8 @@
     if (!node) return null;
     var direct = node.closest("[data-es-vb]");
     if (direct) return direct;
+    var plain = node.closest('svg[aria-label="Verified"]');
+    if (plain) { plain.setAttribute("data-es-vb", "blue"); return plain; }
     var pad = 6, x = e.clientX, y = e.clientY, scope = node;
     for (var i = 0; i < 3 && scope; i++, scope = scope.parentElement) {
       var list = scope.querySelectorAll ? scope.querySelectorAll("[data-es-vb]") : [];
