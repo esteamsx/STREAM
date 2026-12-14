@@ -110,6 +110,7 @@ button{cursor:pointer}
 .ac-who{flex:1;min-width:0}
 .ac-who b{display:flex;align-items:center;gap:6px;font-size:.88rem;white-space:nowrap}
 .ac-who b span{overflow:hidden;text-overflow:ellipsis}
+.ac-who b>svg.es-vb{margin-left:-2px;position:relative;top:0}
 .ac-who small{color:var(--muted);font-size:.7rem}
 .ac-xp{text-align:right;font:700 .95rem var(--font-mono)}
 .ac-xp small{display:block;font:600 .6rem var(--font-body);color:var(--muted);letter-spacing:.08em}

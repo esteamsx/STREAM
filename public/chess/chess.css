@@ -505,6 +505,7 @@
 .cx-leader-profile{display:flex;align-items:center;gap:10px;min-width:0;text-decoration:none;color:var(--text)}
 .cx-leader-profile:hover b{color:var(--accent)}
 .cx-leader-profile b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.78rem}
+.cx-leader-profile>svg.es-vb{margin-left:-6px;position:relative;top:0}
 .cx-leader-score,.cx-leader-support{text-align:center;white-space:nowrap;font:600 .78rem var(--font-mono);color:var(--text)}
 .cx-leader-score-content{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .cx-leader-trend{display:inline-flex;align-items:center;gap:4px;font:700 .64rem var(--font-mono)}
