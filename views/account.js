@@ -2987,7 +2987,7 @@ async function loadProfile(){
     openAccountRatingsCard();
   });
   avatar.appendChild(statsHitArea);
-  import('/profile-badge-ring.js?v=6').then((m) => m.attachBadgeRing(avatar, {
+  import('/profile-badge-ring.js?v=7').then((m) => m.attachBadgeRing(avatar, {
     tight: true,
     playerName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.username,
     onBadgeTap: () => openAccountRatingsCard(),

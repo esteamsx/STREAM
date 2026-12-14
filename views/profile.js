@@ -1494,6 +1494,7 @@ async function runTagSearch(q){
       row.style.cursor = 'pointer';
       const avatar = document.createElement('div');
       avatar.className = 'flist-avatar';
+      avatar.dataset.esUid = (u && u.uid) || '';
       if (u.uid) avatar.setAttribute('data-st-uid', u.uid);
       if (u.photoURL) {
         avatar.style.backgroundImage = 'url(' + u.photoURL + ')';
@@ -1555,6 +1556,7 @@ function createFeedPostCard(post){
 
   const avatar = document.createElement('div');
   avatar.className = 'feed-post-avatar';
+  avatar.dataset.esUid = (author && author.uid) || '';
   if (author.uid) avatar.setAttribute('data-st-uid', author.uid);
   if (author.photoURL) {
     avatar.style.backgroundImage = 'url(' + author.photoURL + ')';
@@ -2150,6 +2152,7 @@ function renderCommentRow(c, postId){
 
   const avatar = document.createElement('div');
   avatar.className = 'comment-avatar';
+  avatar.dataset.esUid = (c.author && c.author.uid) || '';
   if (c.author && c.author.uid) avatar.setAttribute('data-st-uid', c.author.uid);
   if (c.author && c.author.photoURL) {
     avatar.style.backgroundImage = 'url(' + c.author.photoURL + ')';
@@ -2690,6 +2693,7 @@ function flistRenderRow(u){
   row.className = 'flist-row';
   const avatar = document.createElement('div');
   avatar.className = 'flist-avatar';
+  avatar.dataset.esUid = (u && u.uid) || '';
   if (u.uid) avatar.setAttribute('data-st-uid', u.uid);
   if (u.photoURL) {
     avatar.style.backgroundImage = 'url(' + u.photoURL + ')';
@@ -2778,7 +2782,7 @@ document.getElementById('flistSearch').addEventListener('input', (e) => {
 });
 
 function mpvBadgeRing(user){
-  import('/profile-badge-ring.js?v=6').then((m) => {
+  import('/profile-badge-ring.js?v=7').then((m) => {
     const av = document.getElementById('mpvAvatar');
     if (user && user.uid) {
       m.attachBadgeRing(av, {
@@ -2954,7 +2958,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
     document.getElementById('pfWrap').style.display = 'block';
     setAvatar(user);
     setProfileAvatarCrown(user.uid, !!user.isSelf);
-    if (user.isViewerLoggedIn && user.uid) import('/profile-badge-ring.js?v=6').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
+    if (user.isViewerLoggedIn && user.uid) import('/profile-badge-ring.js?v=7').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
       uid: user.uid,
       playerName: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username,
       onBadgeTap: () => openPlayerRatingsCard(user),
@@ -3101,7 +3105,7 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
   setAvatar(profile);
   setProfileAvatarCrown(profile.uid, true);
   renderAchievementsSection(profile.uid, true);
-  import('/profile-badge-ring.js?v=6').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
+  import('/profile-badge-ring.js?v=7').then((m) => m.attachBadgeRing(document.getElementById('pfAvatarWrap'), {
     playerName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.username,
     onBadgeTap: () => openPlayerRatingsCard(profile, { selfEndpoint: true }),
   })).catch(() => {});

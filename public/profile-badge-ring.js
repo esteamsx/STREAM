@@ -1,5 +1,6 @@
 import { badgeSvg, ensureRatingBadgeStyle } from "/rating-badges.js";
-import { TIER_IDS, tierById } from "/rating-tiers.js";
+import { TIER_IDS, tierById, isPerfectTen } from "/rating-tiers.js";
+import { auraFor, auraVars, auraClasses, auraHtml, AURA_CSS } from "/profile-aura.js?v=1";
 
 const STYLE_ID = "esBadgeRingStyle";
 const RING_CLASS = "esbr";
@@ -29,6 +30,37 @@ const TIGHT_SLOTS = [
 
 const round = (n) => Math.round(n * 100) / 100;
 
+// Devices that report very little memory, or have data saver on, get the lighter
+// aura (two layers). Core count is not used: some phones under-report it.
+const LOW_END = typeof navigator !== "undefined" && !!((navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.connection && navigator.connection.saveData));
+const LITE_PX = 34;
+
+// Auras that are scrolled out of view are paused, so long leaderboards and
+// lists never run dozens of animations at once on a phone.
+const auraSeen = typeof IntersectionObserver === "function"
+  ? new IntersectionObserver((entries) => {
+    entries.forEach(({ target, isIntersecting }) => target.classList.toggle("esau-paused", !isIntersecting));
+    balanceAuras();
+  }, { rootMargin: "80px" })
+  : null;
+
+// On touch devices only the first few visible auras run every layer; the rest
+// use the lite layers (same colours and tier, fewer moving parts). Desktop
+// allows many more. Runs when avatars enter or leave the screen.
+const MAX_FULL = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 8 : 24;
+let balanceFrame = 0;
+function balanceAuras() {
+  if (balanceFrame) return;
+  balanceFrame = requestAnimationFrame(() => {
+    balanceFrame = 0;
+    let full = 0;
+    document.querySelectorAll(".esau:not(.esau-paused)").forEach((layer) => {
+      if (layer.dataset.lite === "1") return;
+      layer.classList.toggle("esau-lite", ++full > MAX_FULL);
+    });
+  });
+}
+
 const CSS = `
 .esbr{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;overflow:visible}
 .esbr-b{appearance:none;position:absolute;left:var(--x);top:var(--y);width:var(--s);padding:0;border:0;background:transparent;transform:translate(-50%,-50%) rotate(var(--r));opacity:var(--o);pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -53,7 +85,7 @@ function ensureStyle() {
   if (document.getElementById(STYLE_ID)) return;
   const s = document.createElement("style");
   s.id = STYLE_ID;
-  s.textContent = CSS;
+  s.textContent = CSS + AURA_CSS;
   document.head.appendChild(s);
 }
 
@@ -153,6 +185,19 @@ function buildRing(state) {
     if (state.onBadgeTap) state.onBadgeTap(event, detail);
     else state.host.dispatchEvent(new CustomEvent("es-rating-badge-tap", { bubbles: true, detail }));
   };
+  const aura = auraFor({ tier: state.tier, level: state.level, perfect: state.perfect });
+  if (aura) {
+    const layer = document.createElement("span");
+    const lite = LOW_END || (state.size > 0 && state.size < LITE_PX);
+    layer.className = auraClasses(aura, { lite });
+    if (lite) layer.dataset.lite = "1";
+    layer.style.cssText = auraVars(aura) + ";--au-r:" + (state.radius || "50%");
+    layer.setAttribute("aria-hidden", "true");
+    layer.dataset.aura = aura.id;
+    layer.innerHTML = auraHtml();
+    ring.appendChild(layer);
+    if (auraSeen) auraSeen.observe(layer);
+  }
   if (state.tier) ring.insertAdjacentHTML("beforeend", frameSvg(state.tier, !state.passive && !window.matchMedia("(prefers-reduced-motion: reduce)").matches));
   if (state.level) {
     const emblem = document.createElement("span");
@@ -192,15 +237,16 @@ function tierUrl(uid) {
 function loadTier(uid, { force = false } = {}) {
   const key = uid || "self";
   const hit = tierCache.get(key);
-  if (!force && hit && Date.now() - hit.at < CACHE_MS) return Promise.resolve(hit.tier);
+  if (!force && hit && Date.now() - hit.at < CACHE_MS) return Promise.resolve(hit.value);
   if (inflight.has(key)) return inflight.get(key);
   const p = fetch(tierUrl(uid), { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } })
     .then((res) => (res.ok ? res.json() : null))
     .then((data) => {
       const stats = data && data.stats;
       const tier = stats && stats.rated && TIER_IDS.includes(stats.tier) ? stats.tier : null;
-      tierCache.set(key, { at: Date.now(), tier });
-      return tier;
+      const value = { tier, perfect: !!tier && isPerfectTen(stats.ratingExact) };
+      tierCache.set(key, { at: Date.now(), value });
+      return value;
     })
     .catch(() => null)
     .finally(() => inflight.delete(key));
@@ -248,7 +294,17 @@ const attached = new Map(); // host -> { uid, tight, tier, token, observer }
 let pollTimer = 0;
 
 function removeRing(host) {
-  host.querySelectorAll(":scope > ." + RING_CLASS).forEach((node) => node.remove());
+  host.querySelectorAll(":scope > ." + RING_CLASS).forEach((node) => {
+    if (auraSeen) node.querySelectorAll(".esau").forEach((layer) => auraSeen.unobserve(layer));
+    node.remove();
+  });
+}
+
+// The aura follows the avatar's own corner shape (circle, squircle, ...).
+function avatarRadius(host) {
+  const read = (el) => { const r = getComputedStyle(el).borderRadius; return r && r !== "0px" ? r : ""; };
+  const img = host.querySelector(":scope > img");
+  return read(host) || (img && read(img)) || "50%";
 }
 
 function render(host, state) {
@@ -257,6 +313,8 @@ function render(host, state) {
   if (state.tier || state.level) {
     ensureRatingBadgeStyle();
     ensureStyle();
+    state.radius = avatarRadius(host);
+    state.size = host.getBoundingClientRect().width;
     if (getComputedStyle(host).position === "static") host.style.position = "relative";
     if (getComputedStyle(host).overflow !== "visible") {
       host.style.overflow = "visible";
@@ -271,14 +329,21 @@ function render(host, state) {
 function update(host, state, force) {
   const token = state.token;
   const batch = loadBadges(state.uid, force);
-  const rating = state.passive ? batch.then((found) => found.tier) : loadTier(state.uid, { force });
+  const rating = state.passive ? batch.then((found) => ({ tier: found.tier, perfect: !!found.perfect })) : loadTier(state.uid, { force });
   Promise.all([rating, batch]).then(([rated, found]) => {
-    const tier = TIER_IDS.includes(rated) ? rated : null;
+    const tier = rated && TIER_IDS.includes(rated.tier) ? rated.tier : null;
+    const perfect = !!tier && !!rated.perfect;
     const level = found.level >= 1 ? Math.floor(found.level) : null;
     if (attached.get(host) !== state || state.token !== token) return;
-    if (state.tier === tier && state.level === level && host.querySelector(":scope > ." + RING_CLASS)) return;
+    // The aura is recomputed from the current tier, level and perfect-10 flag
+    // every time, so a lost rank or lost XP level removes or lowers it here.
+    const aura = auraFor({ tier, level, perfect });
+    const auraId = aura ? aura.id : "";
+    if (state.tier === tier && state.level === level && state.perfect === perfect && state.auraId === auraId && host.querySelector(":scope > ." + RING_CLASS)) return;
     state.tier = tier;
     state.level = level;
+    state.perfect = perfect;
+    state.auraId = auraId;
     render(host, state);
   });
 }
@@ -317,6 +382,10 @@ export function attachBadgeRing(host, opts = {}) {
     onBadgeTap: typeof opts.onBadgeTap === "function" ? opts.onBadgeTap : null,
     tier: null,
     level: null,
+    perfect: false,
+    auraId: "",
+    size: 0,
+    radius: "",
     token: 1,
     observer: null,
     mutating: false,
@@ -351,7 +420,9 @@ function startPolling() {
 }
 
 if (typeof window !== "undefined") {
-  window.EsBadgeRing = { attachBadgeRing, clearBadgeRing };
+  window.EsBadgeRing = { attachBadgeRing, clearBadgeRing, refresh: () => refreshAll(true) };
+  // Any page can ask for an immediate re-check after a game or an XP award.
+  window.addEventListener("es-profile-badges-refresh", () => refreshAll(true));
 }
 
 const seen = new IntersectionObserver((entries) => entries.forEach(({ target, isIntersecting }) => {

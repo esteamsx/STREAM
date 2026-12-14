@@ -907,9 +907,19 @@ const ratingMilestones = createRatingMilestones({
   sendMilestoneEmail: sendRatingMilestoneEmail,
   creditPerfectTen: creditRatingPerfectTen,
 });
-const playerStats = createPlayerStats({ db, onMilestones: (payload) => ratingMilestones.handle(payload), onSettled: (payload) => achievements.onGameSettled(payload) });
+let profileBadgeRouter = null;
+const dropProfileBadgeCache = (players) => { if (profileBadgeRouter) for (const p of players || []) profileBadgeRouter.invalidate(p && p.uid); };
+const playerStats = createPlayerStats({
+  db,
+  onMilestones: (payload) => ratingMilestones.handle(payload),
+  // Rating and XP just changed for these players: drop their cached badge/aura state before and after XP is awarded.
+  onSettled: async (payload) => {
+    dropProfileBadgeCache(payload.players);
+    try { await achievements.onGameSettled(payload); } finally { dropProfileBadgeCache(payload.players); }
+  },
+});
 app.use(createAchievementRouter({ engine: achievements, requireAdmin: (req, res, next) => requireAdmin(req, res, next), searchUsers: (q, excludeUid, limit) => searchUsersByUsername(q, excludeUid, limit), loadSharp: async () => (await import("sharp")).default }));
-app.use(createProfileBadgeRouter({ requireAuth, achievements, playerStats }));
+app.use(profileBadgeRouter = createProfileBadgeRouter({ requireAuth, achievements, playerStats }));
 const gameReplayHistory = createGameReplayHistory({ db, resolveAttribution: (name) => playerStats.resolveGuestAttribution(name) });
 mpRuntime.persistence = mpPersistence;
 mpRuntime.playerStats = playerStats;

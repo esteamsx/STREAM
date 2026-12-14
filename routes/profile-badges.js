@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { levelProgress } from "../public/achievements-defs.js";
+import { isPerfectTen } from "../public/rating-tiers.js";
 
 const TTL_MS = 2 * 60 * 1000;
 const UID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -8,10 +9,10 @@ export function injectProfileBadges(req, res, next) {
   if (req.method !== "GET") return next();
   const send = res.send.bind(res);
   res.send = (body) => {
-    if (typeof body === "string" && body.includes("</body>") && !body.includes('src="/profile-badge-ring.js?v=6"')) {
+    if (typeof body === "string" && body.includes("</body>") && !body.includes('src="/profile-badge-ring.js?v=7"')) {
       const at = body.lastIndexOf("</body>");
       const nonce = res.locals.nonce ? ` nonce="${res.locals.nonce}"` : "";
-      body = body.slice(0, at) + `<script type="module" src="/profile-badge-ring.js?v=6"${nonce}></script>` + body.slice(at);
+      body = body.slice(0, at) + `<script type="module" src="/profile-badge-ring.js?v=7"${nonce}></script>` + body.slice(at);
     }
     return send(body);
   };
@@ -27,6 +28,8 @@ export function createProfileBadgeRouter({ requireAuth, achievements, playerStat
     const value = Promise.all([achievements.getState(uid), playerStats.getOverallStats(uid)]).then(([state, stats]) => ({
       level: levelProgress(state ? state.totalXP : 0).level,
       tier: stats && stats.rated ? stats.tier : null,
+      // Same stats object, so the aura's perfect-10 rule costs no extra read.
+      perfect: !!(stats && stats.rated && isPerfectTen(stats.ratingExact)),
     }));
     if (cache.size >= 5000) cache.clear();
     cache.set(uid, { at: Date.now(), value });
@@ -43,5 +46,8 @@ export function createProfileBadgeRouter({ requireAuth, achievements, playerStat
     }));
     res.set("Cache-Control", "private, no-store").json({ badges });
   });
+  // Called when a rating or XP value changes, so the next badge request shows
+  // the new aura tier instead of waiting for the cache to expire.
+  router.invalidate = (uid) => { if (uid) cache.delete(String(uid)); };
   return router;
 }

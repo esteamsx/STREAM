@@ -102,5 +102,7 @@ export function showAchievementToasts(list) {
   for (const item of list.slice(0, 5)) {
     if (item && typeof item.name === "string" && /^[a-z_]{3,16}$/.test(String(item.rarity || ""))) queue.push({ ...item, xp: Number(item.xp) || 0, coins: Number(item.coins) || 0 });
   }
+  // XP just changed: let avatar auras re-check the current level straight away.
+  if (list.length) { try { window.dispatchEvent(new Event("es-profile-badges-refresh")); } catch { /* optional */ } }
   if (!showing) showNext();
 }
