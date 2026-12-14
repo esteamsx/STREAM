@@ -10,9 +10,9 @@ const siteUi = read("../public/site-ui.js");
 const liveTvPage = read("../views/live-tv.js");
 
 test("rating frame surrounds the avatar and the level badge sits beneath it", () => {
-  assert.match(ring, /\.esbr-frame\{position:absolute;left:50%;top:50%;width:144%/);
-  assert.match(ring, /\.esbr-level\{position:absolute;left:50%;top:99%/);
-  assert.match(ring, /frameSvg\(state\.tier\)/);
+  assert.match(ring, /\.esbr-frame\{position:absolute;left:50%;top:50%;width:210%/);
+  assert.match(ring, /\.esbr-level\{position:absolute;left:50%;top:103%/);
+  assert.match(ring, /frameSvg\(state\.tier,/);
   assert.match(ring, /\/api\/profile-badges/);
 });
 

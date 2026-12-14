@@ -6,6 +6,7 @@ import { moveSoundKind } from "/chess/chess-effects.js";
 import { createVoice } from "/chess/chess-voice.js";
 import { attachPlayerCard, claimGuestIfRequested } from "/player-card.js";
 import { requestStreakGift } from "/game-streak-gift.js";
+import { attachBadgeRing } from "/profile-badge-ring.js?v=9";
 
 const GUEST_MATCH = /^\/chess\/guest\/([A-Za-z0-9_-]{6,40})\/?$/.exec(location.pathname);
 const GUEST_TOKEN = GUEST_MATCH ? GUEST_MATCH[1] : null;
@@ -124,6 +125,7 @@ function avatar(p, status) {
     box.appendChild(img);
   } else box.appendChild(document.createTextNode(letter));
   if (status) box.appendChild(h("i", { class: "st " + status }));
+  if (p && p.uid && !p.bot && !p.guest && !String(p.uid).startsWith("guest_")) attachBadgeRing(box, { uid: p.uid, passive: true });
   if (p && p.uid && !p.bot && (state.me && state.me.uid || (state.game && state.game.mode === "online")) && (!(p.guest || String(p.uid).startsWith("guest_")) || (state.game && state.game.mode === "online"))) attachPlayerCard(box, p, pcCtx);
   return box;
 }

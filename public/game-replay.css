@@ -12,7 +12,7 @@ a.gr-pl:hover{border-color:var(--accent)}
 .gr-pl.live{border-color:var(--pc,var(--accent));box-shadow:0 0 0 3px color-mix(in srgb,var(--pc,var(--accent)) 28%,transparent);transform:translateY(-1px)}
 .gr-pl.gone{opacity:.42}
 .gr-pl.won{box-shadow:0 0 0 2px var(--green)}
-.gr-av{width:34px;height:34px;border-radius:50%;flex:0 0 34px;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:.9rem;font-weight:700;color:#04141a;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.gr-av{width:34px;height:34px;border-radius:50%;flex:0 0 34px;display:flex;align-items:center;justify-content:center;overflow:visible;position:relative;font-size:.9rem;font-weight:700;color:#04141a;background:linear-gradient(135deg,var(--accent),var(--accent2))}
 .gr-av img{width:100%;height:100%;object-fit:cover}
 .gr-av.guest{background:var(--card2);color:var(--muted)}
 .gr-av svg{width:18px;height:18px}

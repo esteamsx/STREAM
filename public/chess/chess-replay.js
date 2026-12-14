@@ -5,6 +5,7 @@ import { pieceSymbols, PIECE_SETS } from "/chess/chess-pieces.js";
 import { sound } from "/chess/chess-sound.js";
 import { moveSoundKind } from "/chess/chess-effects.js";
 import { createActivityCrownBadge } from "/activity-crown.js";
+import { attachBadgeRing } from "/profile-badge-ring.js?v=9";
 
 const $ = (id) => document.getElementById(id);
 const FILES = "abcdefgh";
@@ -202,6 +203,7 @@ function pbar(color) {
     av.append(img);
   }
   if (isGuest(p)) { av.textContent = ""; av.classList.add("is-guest"); av.insertAdjacentHTML("beforeend", GUEST_ICON); }
+  if (!isGuest(p) && p?.uid) attachBadgeRing(av, { uid: p.uid, passive: true });
   const profile = p?.username && !isGuest(p)
     ? h("a", { class: "cx-rp-profile", href: `/u/${encodeURIComponent(p.username)}`, "aria-label": `Open ${name} profile` }, [av, h("span", { text: name })])
     : h("span", { class: "cx-rp-profile" }, [av, h("span", { text: name })]);

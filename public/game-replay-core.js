@@ -1,3 +1,4 @@
+import { attachBadgeRing } from "/profile-badge-ring.js?v=9";
 // Shared controller for the saved-game replay pages (/game-history/<game>/<id>).
 // It loads the saved frames, draws the player strip and move list, and runs previous / play / pause / next.
 // Each game supplies its own drawing code, so nothing from another game (or from Chess) appears in a replay.
@@ -40,6 +41,7 @@ function avatar(p) {
     img.addEventListener("error", () => { img.remove(); a.textContent = nameOf(p).charAt(0).toUpperCase(); }, { once: true });
     a.appendChild(img);
   } else a.textContent = nameOf(p).charAt(0).toUpperCase() || "?";
+  if (!isGuest(p) && p?.uid) attachBadgeRing(a, { uid: p.uid, passive: true });
   return a;
 }
 

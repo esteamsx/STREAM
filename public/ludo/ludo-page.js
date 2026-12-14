@@ -1,3 +1,4 @@
+import { attachBadgeRing } from "/profile-badge-ring.js?v=9";
 import { createActivityCrownBadge } from "/activity-crown.js";
 import {
   COLORS, COLOR_NAMES, START, HOME, SAFE,
@@ -132,6 +133,7 @@ function avatar(p, status) {
     box.appendChild(img);
   } else box.appendChild(document.createTextNode(letter));
   if (status) box.appendChild(h("i", { class: "st " + status }));
+  if (p && p.uid && !p.bot && !p.guest && !String(p.uid).startsWith("guest_")) attachBadgeRing(box, { uid: p.uid, passive: true });
   if (p && p.uid && !p.bot && (state.me && state.me.uid || (state.game && state.game.mode === "online")) && (!(p.guest || String(p.uid).startsWith("guest_")) || (state.game && state.game.mode === "online"))) {
     const context = state.game && state.game.mode === "online"
       ? { base: GUEST_TOKEN ? "/api/ludo/guest" : "/api/ludo", photoSrc, signupNext: GUEST_TOKEN ? "/ludo/guest/" + GUEST_TOKEN + "?claim=1" : "" }

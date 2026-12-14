@@ -98,7 +98,6 @@ const CSS = `
 @keyframes esbrFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(4deg)}}
 .esbr-frame{position:absolute;left:50%;top:50%;width:210%;height:210%;max-width:none;transform:translate(-50%,-50%);pointer-events:none;overflow:visible;filter:drop-shadow(0 0 5px var(--rt-glow))}
 .esbr-compact .esbr-frame{width:170%;height:170%}
-.cx-leader-av:has(.esbr-frame){margin:6px 10px}
 .esbr-level{position:absolute;left:50%;top:103%;width:max(16px,46%);line-height:0;transform:translate(-50%,-50%);z-index:1;pointer-events:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
 .esbr-level svg{display:block;width:100%;height:auto}
 .esbr-passive .esbr-level{pointer-events:none}

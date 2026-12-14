@@ -1,5 +1,6 @@
 import { cardOf } from "/whot/whot-engine.js";
 import { createActivityCrownBadge } from "/activity-crown.js";
+import { attachBadgeRing } from "/profile-badge-ring.js?v=9";
 
 const ROUTES = {
   chess: { api: "/api/chess", page: "/chess", label: "Chess" },
@@ -105,6 +106,7 @@ function playerAvatar(player) {
     img.addEventListener("error", () => { img.remove(); avatar.append(document.createTextNode(label)); }, { once: true });
     avatar.append(img);
   } else avatar.textContent = label;
+  if (!isGuest(player) && player?.uid) attachBadgeRing(avatar, { uid: player.uid, passive: true });
   return avatar;
 }
 function playerNode(player) {

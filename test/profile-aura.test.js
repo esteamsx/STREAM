@@ -143,6 +143,27 @@ test("every leaderboard and XP board gives its avatars the ring hook, and rows c
   assert.match(read("../views/achievements.js"), /avw\.dataset\.esUid = e\.uid/);
 });
 
+test("live games, history, and replay avatars explicitly attach passive rings", () => {
+  for (const file of [
+    "../public/chess/chess-page.js",
+    "../public/ludo/ludo-page.js",
+    "../public/snakes/snakes-page.js",
+    "../public/tictactoe/ttt-page.js",
+    "../public/whot/whot-page.js",
+  ]) {
+    const source = read(file);
+    assert.match(source, /from "\/profile-badge-ring\.js\?v=9"/, file);
+    assert.match(source, /attachBadgeRing\([^\n]+passive: true[^\n]*\)/, file);
+    assert.match(source, /!p\.bot|!p\.guest/, file);
+  }
+  for (const file of ["../public/game-history.js", "../public/game-replay-core.js", "../public/chess/chess-replay.js"]) {
+    const source = read(file);
+    assert.match(source, /from "\/profile-badge-ring\.js\?v=9"/, file);
+    assert.match(source, /attachBadgeRing\([^\n]+passive: true[^\n]*\)/, file);
+    assert.match(source, /isGuest/, file);
+  }
+});
+
 test("XP leaderboard keeps ring hosts in a fixed avatar column and loads the shared tap sound", () => {
   const achievements = read("../views/achievements.js");
   assert.match(achievements, /\.ac-avw\{position:relative;flex:0 0 40px;width:40px;height:40px;border-radius:50%\}/);
