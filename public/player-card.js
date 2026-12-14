@@ -143,7 +143,7 @@ const CSS = `
 @keyframes pcTwinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:.95;transform:scale(1)}}
 @media (max-width:380px){.pc-card{padding:22px 14px 18px;border-radius:26px}.pc-rating b{font-size:2.2rem}.pc-ladder{gap:3px}.pc-pip small{display:none}}
 @media (prefers-reduced-motion:reduce){.pc-badge,.pc-max,.pc-spark,.pc-fx .pc-rank::after{animation:none}.pc-spark{opacity:.8}}
-.pc-av:has(.esbr-frame){margin-bottom:34px}
+.pc-av:has(.esbr-frame){margin-bottom:18px}
 .pc-av:has(.esbr-frame) .esbr-frame{width:170%;height:170%}
 @media (min-width:600px) and (orientation:landscape){.pc-body>.pc-profile-head .pc-av:has(.esbr-frame){margin:2px 20px 0 0}}
 `;
