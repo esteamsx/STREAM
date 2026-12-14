@@ -97,6 +97,8 @@ const CSS = `
 @keyframes esbrPop{from{opacity:0;transform:translateY(8px) scale(.4) rotate(-40deg)}to{opacity:1;transform:translateY(0) scale(1) rotate(0)}}
 @keyframes esbrFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(4deg)}}
 .esbr-frame{position:absolute;left:50%;top:50%;width:210%;height:210%;max-width:none;transform:translate(-50%,-50%);pointer-events:none;overflow:visible;filter:drop-shadow(0 0 5px var(--rt-glow))}
+.esbr-compact .esbr-frame{width:170%;height:170%}
+.cx-leader-av:has(.esbr-frame){margin:6px 10px}
 .esbr-level{position:absolute;left:50%;top:103%;width:max(16px,46%);line-height:0;transform:translate(-50%,-50%);z-index:1;pointer-events:auto;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
 .esbr-level svg{display:block;width:100%;height:auto}
 .esbr-passive .esbr-level{pointer-events:none}
@@ -198,7 +200,7 @@ export function frameSvg(tierId, animate = true) {
 
 function buildRing(state) {
   const ring = document.createElement("span");
-  ring.className = RING_CLASS + (state.passive ? " esbr-passive" : "");
+  ring.className = RING_CLASS + (state.passive ? " esbr-passive" : "") + (state.passive && state.size > 0 && state.size < 48 ? " esbr-compact" : "");
   ring.setAttribute("role", "group");
   const who = state.playerName || "player";
   ring.setAttribute("aria-label", who + "'s badges");
@@ -251,6 +253,10 @@ function buildRing(state) {
   return ring;
 }
 
+// Last known tier/level per player. Game screens rebuild their avatars on every
+// update; drawing from this straight away means the frame never blinks out.
+const resolved = new Map();
+const RESOLVED_MS = 2 * 60 * 1000;
 const CACHE_MS = 20 * 1000;
 const tierCache = new Map();
 const inflight = new Map();
@@ -366,6 +372,7 @@ function update(host, state, force) {
     const aura = auraFor({ tier, level, perfect });
     const auraId = aura ? aura.id : "";
     if (state.tier === tier && state.level === level && state.perfect === perfect && state.auraId === auraId && host.querySelector(":scope > ." + RING_CLASS)) return;
+    resolved.set(state.uid || "me", { at: Date.now(), tier, level, perfect });
     state.tier = tier;
     state.level = level;
     state.perfect = perfect;
@@ -419,6 +426,13 @@ export function attachBadgeRing(host, opts = {}) {
   };
   attached.set(host, state);
   watchHost(host, state);
+  const known = resolved.get(state.uid || "me");
+  if (known && Date.now() - known.at < RESOLVED_MS && (known.tier || known.level)) {
+    state.tier = known.tier; state.level = known.level; state.perfect = known.perfect;
+    const aura = auraFor(known);
+    state.auraId = aura ? aura.id : "";
+    render(host, state);
+  }
   update(host, state, false);
   startPolling();
 }
@@ -458,9 +472,19 @@ const seen = new IntersectionObserver((entries) => entries.forEach(({ target, is
   if (uid && !uid.startsWith("guest_") && !attached.has(target)) attachBadgeRing(target, { uid: uid === "me" ? "" : uid, passive: true });
 }));
 
+function watch(node) {
+  const uid = node.dataset.esUid;
+  const known = uid && resolved.get(uid === "me" ? "me" : uid);
+  if (known && Date.now() - known.at < RESOLVED_MS && !uid.startsWith("guest_") && !attached.has(node)) {
+    attachBadgeRing(node, { uid: uid === "me" ? "" : uid, passive: true });
+    return;
+  }
+  seen.observe(node);
+}
+
 function scan(root) {
-  if (root.matches && root.matches("[data-es-uid]")) seen.observe(root);
-  if (root.querySelectorAll) root.querySelectorAll("[data-es-uid]").forEach((node) => seen.observe(node));
+  if (root.matches && root.matches("[data-es-uid]")) watch(root);
+  if (root.querySelectorAll) root.querySelectorAll("[data-es-uid]").forEach(watch);
 }
 
 if (typeof document !== "undefined") {

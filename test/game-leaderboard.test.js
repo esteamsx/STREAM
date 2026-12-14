@@ -33,7 +33,7 @@ test("game leaderboards rank only rated stats for the selected game", async () =
   assert.equal(result.entries[0].draws, 0);
   assert.equal(result.entries[0].photo, "https://images.example/player.webp");
   assert.equal("email" in result.entries[0], false);
-  assert.equal("uid" in result.entries[0], false);
+  assert.equal(typeof result.entries[0].uid, "string");
 });
 
 test("shared non-Chess game leaderboard displays draws after losses", async () => {

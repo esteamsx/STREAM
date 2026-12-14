@@ -104,6 +104,9 @@ button{cursor:pointer}
 .ac-row.me{border-color:var(--accent);background:rgba(0,224,255,.08)}
 .ac-rk{flex:0 0 28px;text-align:center;font:700 .95rem var(--font-mono);color:var(--muted)}
 .ac-row:nth-child(-n+3) .ac-rk{color:#f6c331}
+.ac-avw{position:relative;flex:0 0 40px;width:40px;height:40px;border-radius:50%}
+.ac-avw:has(.esbr-frame){margin:8px 12px 8px 10px}
+.ac-avw .ac-av{width:100%;height:100%}
 .ac-av{flex:0 0 40px;width:40px;height:40px;border-radius:50%;object-fit:cover;background:linear-gradient(135deg,var(--accent2),var(--accent));display:flex;align-items:center;justify-content:center;font-weight:700;color:#04141a}
 .ac-who{flex:1;min-width:0}
 .ac-who b{display:flex;align-items:center;gap:6px;font-size:.88rem;white-space:nowrap}
@@ -313,8 +316,10 @@ function loadBoard() {
     r.entries.forEach(function (e, i) {
       var row = h(e.username ? "a" : "div", "ac-row" + (e.isSelf ? " me" : "")); if (e.username) row.href = "/u/" + encodeURIComponent(e.username);
       row.appendChild(h("div", "ac-rk", String(e.rank)));
-      if (e.photo) { var im = h("img", "ac-av"); im.src = e.photo; im.alt = ""; im.loading = "lazy"; row.appendChild(im); }
-      else row.appendChild(h("div", "ac-av", (e.username || e.name || "?").charAt(0).toUpperCase()));
+      var avw = h("div", "ac-avw"); avw.dataset.esUid = e.uid || "";
+      if (e.photo) { var im = h("img", "ac-av"); im.src = e.photo; im.alt = ""; im.loading = "lazy"; avw.appendChild(im); }
+      else avw.appendChild(h("div", "ac-av", (e.username || e.name || "?").charAt(0).toUpperCase()));
+      row.appendChild(avw);
       var who = h("div", "ac-who"), nm = h("b"); nm.appendChild(h("span", "", e.username ? "@" + e.username : (e.name || "Player")));
       if (e.featured) { var f = badgeNode(e.featured, 22, false); f.title = e.featured.name + " (" + RARITY_LABELS[e.featured.rarity] + ")"; nm.appendChild(f); }
       who.appendChild(nm); who.appendChild(h("small", "", "Level " + e.level + " \u00b7 " + e.unlockedCount + " badges")); row.appendChild(who);

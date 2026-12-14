@@ -48,6 +48,7 @@ export async function readGameLeaderboard(db, { game, limit = 10, getProfile = n
     }
     return {
       rank: index + 1,
+      uid: entry.id,
       ...safeProfile(profile),
       rating: entry.rating,
       ratingChangePercent: entry.ratingChangePercent,

@@ -1687,6 +1687,7 @@ function openChessLeaderboard() {
     const body = h("tbody");
     for (const row of visibleEntries) {
       const avatarBox = h("div", { class: "cx-av cx-leader-av" });
+      avatarBox.dataset.esUid = (row && row.uid) || "";
       const initials = (row.name || row.username || "?").trim().charAt(0).toUpperCase() || "?";
       if (row.photo) {
         const image = h("img", { alt: "", referrerpolicy: "no-referrer", src: photoSrc(row.photo) });

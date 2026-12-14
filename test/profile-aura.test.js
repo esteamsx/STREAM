@@ -109,8 +109,8 @@ test("every page that imports the ring uses the same cache-busted URL", () => {
   const files = ["../public/site-ui.js", "../views/profile.js", "../views/account.js", "../views/live-tv.js", "../routes/profile-badges.js"];
   for (const file of files) {
     const text = read(file);
-    assert.doesNotMatch(text, /profile-badge-ring\.js\?v=7/, file);
-    assert.match(text, /profile-badge-ring\.js\?v=8/, file);
+    assert.doesNotMatch(text, /profile-badge-ring\.js\?v=[678]/, file);
+    assert.match(text, /profile-badge-ring\.js\?v=9/, file);
   }
 });
 
@@ -133,4 +133,17 @@ test("mobile performance guards: off-screen pause, visible-aura cap, small/low-e
 test("profile page feed, comment and follower-list avatars use the shared ring hook", () => {
   const profile = read("../views/profile.js");
   assert.equal((profile.match(/avatar\.dataset\.esUid = /g) || []).length, 4);
+});
+
+test("every leaderboard and XP board gives its avatars the ring hook, and rows carry a uid", () => {
+  assert.match(read("../services/game-leaderboard.js"), /uid: entry\.id/);
+  assert.match(read("../public/game-leaderboard.js"), /avatar\.dataset\.esUid/);
+  assert.match(read("../public/chess/chess-page.js"), /avatarBox\.dataset\.esUid/);
+  assert.match(read("../views/achievements.js"), /avw\.dataset\.esUid = e\.uid/);
+});
+
+test("ring draws from known data at once so rebuilt game avatars never blink", () => {
+  const ring = read("../public/profile-badge-ring.js");
+  assert.match(ring, /const resolved = new Map\(\)/);
+  assert.match(ring, /function watch\(node\)/);
 });
