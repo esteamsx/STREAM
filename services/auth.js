@@ -3826,7 +3826,7 @@ async function searchUsersByUsername(query, excludeUid, limit = 15) {
 
 const LAST_ACTIVE_UPDATE_THROTTLE_MS = 2 * 60 * 1000;
 
-const BACKGROUND_POLL_PATHS = ["/api/chess/hb", "/api/notifications/unread", "/api/feed/following/unseen-count", "/api/status/unseen-count", "/api/devices/prompt"];
+const BACKGROUND_POLL_PATHS = ["/api/chess/hb", "/api/chats/stream", "/api/chats/unread", "/api/notifications/unread", "/api/feed/following/unseen-count", "/api/status/unseen-count", "/api/devices/prompt"];
 const FRESH_PROFILE_PATHS = new Set(["/api/verification/initialize", "/api/coding/usage", "/api/billing"]);
 
 function requireAuth(req, res, next) {

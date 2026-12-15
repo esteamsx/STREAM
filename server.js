@@ -29,6 +29,8 @@ import { renderProfile } from "./views/profile.js";
 import { renderAchievements } from "./views/achievements.js";
 import { createAchievements, historicalProgressFromProfile } from "./services/achievements.js";
 import { createProfileBadgeRouter, injectProfileBadges } from "./routes/profile-badges.js";
+import { registerChatRoutes } from "./routes/chats.js";
+import { leaderboardProfilePhoto } from "./services/leaderboard-profile-photo.js";
 import { createAchievementRouter } from "./routes/achievements.js";
 import { renderReset } from "./views/reset.js";
 import { renderDmca } from "./views/dmca.js";
@@ -262,6 +264,7 @@ import {
   unfollowUser,
   isFollowing,
   primeFollowGraph,
+  getMutualUids,
   getFollowStats,
   growAdminFollowerCount,
   validateImageDataUrl,
@@ -576,7 +579,7 @@ app.get("/rating-badge/:file", async (req, res) => {
   }
 });
 
-const REVALIDATE_ALWAYS_FILES = new Set(["interactive.js", "face-scan.js", "claim-face.js", "sponsor.js", "promote.js", "pay-method.js", "admin-ads.js", "select-overlay.js", "site-ui.js", "post-ui.js", "home.js", "status-ui.js", "devtools-guard.js", "incognito-guard.js", "visitor-support.js", "chess-page.js", "chess-engine.js", "chess-bot.js", "chess-worker.js", "chess-pieces.js", "chess-sound.js", "chess-voice.js", "chess.css", "ttt-page.js", "ttt.css", "es-badges.js", "game-leaderboard.js", "player-card.js", "game-history.js", "game-replay-core.js", "chess-replay.js", "chess-presence.js", "ludo-page.js", "snakes-page.js", "whot-page.js"]);
+const REVALIDATE_ALWAYS_FILES = new Set(["interactive.js", "face-scan.js", "claim-face.js", "sponsor.js", "promote.js", "pay-method.js", "admin-ads.js", "select-overlay.js", "site-ui.js", "post-ui.js", "home.js", "status-ui.js", "devtools-guard.js", "incognito-guard.js", "visitor-support.js", "chess-page.js", "chess-engine.js", "chess-bot.js", "chess-worker.js", "chess-pieces.js", "chess-sound.js", "chess-voice.js", "chess.css", "ttt-page.js", "ttt.css", "es-badges.js", "game-leaderboard.js", "player-card.js", "game-history.js", "game-replay-core.js", "chess-replay.js", "chess-presence.js", "ludo-page.js", "snakes-page.js", "whot-page.js", "chats.js"]);
 
 app.use(
   express.static(path.join(__dirname, "public"), {
@@ -822,7 +825,7 @@ app.use(express.json({
   },
   verify: (req, res, buf) => { req.rawBody = buf; },
 }));
-const ID_ROUTE_PREFIXES = ["/api/chess", "/api/tictactoe", "/api/status", "/api/admin", "/api/posts", "/api/users", "/api/notifications", "/api/rewards", "/api/support", "/api/coin-gifts", "/api/follow", "/api/comments"];
+const ID_ROUTE_PREFIXES = ["/api/chess", "/api/tictactoe", "/api/status", "/api/admin", "/api/posts", "/api/users", "/api/notifications", "/api/rewards", "/api/support", "/api/coin-gifts", "/api/follow", "/api/comments", "/api/chats"];
 app.use((req, res, next) => {
   const path = String(req.originalUrl || "").split("?")[0];
   if (ID_ROUTE_PREFIXES.some((p) => path.startsWith(p)) && /%2f|%5c|%00|%2e%2e/i.test(path)) {
@@ -1020,6 +1023,9 @@ app.use(tttRouter);
 const gameLeaderboardRouter = express.Router();
 registerGameLeaderboardRoutes(gameLeaderboardRouter, { requireAuth, SimpleRateLimiter, db, getUserProfile, isVerificationActive, isAdminEmail });
 app.use(gameLeaderboardRouter);
+const chatsRouter = express.Router();
+registerChatRoutes(chatsRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, db, admin, getUserProfile, getMutualUids, isVerificationActive, isAdminEmail, profilePhoto: leaderboardProfilePhoto });
+app.use(chatsRouter);
 const multiplayerGiftLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.uid || req.ip, "Slow down a little.").middleware();
 app.get("/api/multiplayer-streak-gift/:gameType/:gameId", requireAuth, multiplayerGiftLimiter, async (req, res) => {
   try {

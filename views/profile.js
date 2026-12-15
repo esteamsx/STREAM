@@ -284,6 +284,14 @@ input{font-family:inherit}
 .pf-follow-btn:disabled{opacity:.6}
 .pf-follow-btn svg{width:18px;height:18px;flex-shrink:0}
 .pf-follow-btn.friends{border-color:rgba(0,224,255,.45);color:var(--accent)}
+#pfActionSlot.pf-has-chat{display:flex;gap:10px;align-items:flex-start}
+#pfActionSlot.pf-has-chat .pf-follow-btn{flex:1;width:auto;min-width:0}
+.pf-chat-btn{flex:none;width:46px;height:44px;margin-bottom:18px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--accent);cursor:pointer;
+  background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.05) 100%),rgba(255,255,255,.06);
+  border:1px solid rgba(0,224,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.25);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:transform .2s var(--ease)}
+.pf-chat-btn:active{transform:scale(.92)}
+.pf-chat-btn svg{width:20px;height:20px}
+.pf-chat-btn[hidden]{display:none}
 
 .page-overlay{
   position:fixed;inset:0;background:rgba(10,10,15,.75);backdrop-filter:blur(8px);
@@ -3078,6 +3086,21 @@ document.getElementById('pfAvatarInput').addEventListener('change', async (e) =>
         }
       });
       document.getElementById('pfActionSlot').appendChild(btn);
+      // Chat shortcut: only between friends (mutual follow), never for anyone else.
+      const chatBtn = document.createElement('button');
+      chatBtn.type = 'button';
+      chatBtn.className = 'pf-chat-btn';
+      chatBtn.setAttribute('aria-label', 'Message @' + user.username);
+      chatBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 01-11.6 7.1L4 20.5l1.4-4.7A8 8 0 1121 12z"/></svg>';
+      chatBtn.addEventListener('click', () => { if (window.EsChats) window.EsChats.open({ uid: user.uid }); });
+      const syncChatBtn = () => {
+        const isFriend = !!(user.isViewerLoggedIn && btn.classList.contains('friends'));
+        chatBtn.hidden = !isFriend;
+        document.getElementById('pfActionSlot').classList.toggle('pf-has-chat', isFriend);
+      };
+      document.getElementById('pfActionSlot').appendChild(chatBtn);
+      new MutationObserver(syncChatBtn).observe(btn, { attributes: true, attributeFilter: ['class'] });
+      syncChatBtn();
     }
 
     if (!user.isViewerLoggedIn) {

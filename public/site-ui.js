@@ -10,7 +10,7 @@ const ES_EXTRA_CSS = `
 .es-nav-hidden{display:none!important}
 #esBottomNav{transition:transform .22s var(--ease)}
 .es-menu-fab{transition:opacity .2s var(--ease),transform .15s var(--ease)}
-body:has(.page-overlay.show,.pm-overlay.show,.tr-overlay.show) #esBottomNav{transform:translateY(110%);pointer-events:none}
+body:has(.page-overlay.show,.pm-overlay.show,.tr-overlay.show,.ch-ov.show) #esBottomNav{transform:translateY(110%);pointer-events:none}
 body:has(.page-overlay.show,.pm-overlay.show,.tr-overlay.show) .es-menu-fab{opacity:0;pointer-events:none}
 body.es-has-nav{padding-bottom:calc(var(--bnav-h) + env(safe-area-inset-bottom,0px))}
 body.es-replaced-nav.es-has-nav{padding-bottom:0}
@@ -763,6 +763,7 @@ const ES_ICON_MENU = '<path stroke-linecap="round" stroke-linejoin="round" d="M4
 const ES_ICON_PLUS = '<path stroke-linecap="round" d="M12 5v14M5 12h14"/>';
 const ES_ICON_HOME = ES_LINKS[0].icon;
 const ES_ICON_LIVE = ES_LINKS[1].icon;
+const ES_ICON_CHAT = '<path stroke-linecap="round" stroke-linejoin="round" d="M21 12a8 8 0 01-11.6 7.1L4 20.5l1.4-4.7A8 8 0 1121 12z"/><path stroke-linecap="round" d="M8.5 11.5h7M8.5 14.5h4.5"/>';
 const ES_ICON_USER = ES_LINKS[2].icon;
 
 function esSvg(inner, size, cls) {
@@ -818,8 +819,45 @@ function esIsActive(href) {
 }
 
 function esSetDots(on) {
-  document.querySelectorAll(".js-dot").forEach((el) => el.classList.toggle("show", !!on));
+  esState.notifDot = !!on;
+  const show = !!on || (esState.chatUnread || 0) > 0;
+  document.querySelectorAll(".js-dot").forEach((el) => el.classList.toggle("show", show));
 }
+
+/* ---- Chats: unread state + live stream (server-sent events, no polling, no Firestore listener) ---- */
+function esApplyChatUnread(total) {
+  esState.chatUnread = Math.max(0, Number(total) || 0);
+  esSetCount("chats", esState.chatUnread);
+  esSetDots(esState.notifDot);
+}
+
+function esStartChatStream() {
+  if (esState.chatStream || !window.EventSource || !esState.me) return;
+  const src = new EventSource("/api/chats/stream");
+  esState.chatStream = src;
+  src.addEventListener("chat", (ev) => {
+    let d = null;
+    try { d = JSON.parse(ev.data); } catch (e) { return; }
+    if (d && d.t === "unread") esApplyChatUnread(d.total);
+    window.dispatchEvent(new CustomEvent("es-chat", { detail: d }));
+  });
+  src.onerror = () => {
+    // The browser retries on its own; give up for good if the server refused the stream.
+    if (src.readyState === 2) esState.chatStream = null;
+  };
+}
+
+function esLoadChats() {
+  if (!esState.chatsLoad) esState.chatsLoad = import("/chats.js?v=1");
+  return esState.chatsLoad;
+}
+
+window.EsChats = window.EsChats || {
+  open: function (arg) {
+    if (!esState.me) { window.location.href = "/login"; return; }
+    esLoadChats().then(() => { if (window.EsChats && window.EsChats.__ready) window.EsChats.open(arg); }).catch(() => {});
+  },
+};
 
 function esTrustCss() {
   if (document.getElementById("esTrustCss")) return;
@@ -1343,7 +1381,8 @@ function esBuildBottomNav() {
     return esEl("a", { class: "bnav-item", href: href, "data-es-href": href }, [wrap, label]);
   }
   nav.appendChild(tab("/", "Home", ES_ICON_HOME, "home"));
-  nav.appendChild(tab("/live", "Live TV", ES_ICON_LIVE));
+  const chatWrap = esEl("span", { class: "bnav-icon-wrap" }, [esSvg(ES_ICON_CHAT, 22), esEl("span", { class: "es-count", "data-es-count": "chats" })]);
+  nav.appendChild(esEl("button", { type: "button", class: "bnav-item", id: "esChatsTab", "aria-label": "Chats", onclick: function () { window.EsChats.open(); } }, [chatWrap, "Chats"]));
   nav.appendChild(esEl("button", { type: "button", class: "es-post-fab", "aria-label": "New post", onclick: esGoCompose }, [esSvg(ES_ICON_PLUS, 24)]));
   nav.appendChild(tab("/profile", "Profile", ES_ICON_USER, "profile"));
   const more = esEl("button", { type: "button", class: "bnav-item", "aria-label": "Menu", onclick: esOpenMenu }, [
@@ -1517,6 +1556,7 @@ window.EsUI = {
     esWelcomeToast(esState.me);
     (esState.waiters || []).forEach((fn) => fn(esState.me));
     esRefreshDots();
+    esStartChatStream();
     esCheckCoinGift();
     esSchedulePremiumPromotion(20000);
     esMaybeTrustPrompt();
