@@ -368,9 +368,10 @@
 .cx-vstate.cx-verr{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;max-width:220px;white-space:normal;line-height:1.35}
 
 /* verified badge next to names in the game and the people list */
-.cx-nm{display:flex !important;align-items:center;gap:5px;min-width:0}
+.cx-nm{display:flex !important;align-items:center;gap:2px;min-width:0}
 .cx-nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .cx-nm svg{width:15px;height:15px;flex-shrink:0}
+.cx-nm svg.es-vb{margin-left:0;position:relative;top:0}
 
 /* ---- Learn more: a light clickable text, not a box ---- */
 .cx-learn.mini{margin-top:8px;border:0;background:transparent;padding:0;border-radius:0;text-align:left}
@@ -553,11 +554,12 @@
 
 /* saved replay player identity uses the same live-game glass language */
 .cx-rp-pbar{gap:8px}
-.cx-rp-name{display:flex;align-items:center;gap:4px;min-width:0;flex:1}
+.cx-rp-name{display:flex;align-items:center;gap:2px;min-width:0;flex:1}
 .cx-rp-profile{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--text);text-decoration:none;border-radius:999px;padding:2px 5px 2px 2px}
 .cx-rp-profile:hover,.cx-rp-profile:focus-visible{color:var(--accent);background:rgba(0,224,255,.08)}
 .cx-rp-profile>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:clamp(100px,28vw,240px);font-size:.84rem;font-weight:700}
 .cx-rp-verified{width:15px;height:15px;flex:0 0 15px}
+.cx-rp-name>svg.es-vb{margin-left:0;position:relative;top:0}
 .cx-rp-crown.ac-trigger{top:0;width:20px;height:20px;margin-left:0}
 .cx-rp-pbar .who{flex:1;min-width:0}
 .cx-rp-pbar .cx-pcol{font-size:.7rem;color:var(--muted);white-space:nowrap}

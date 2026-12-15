@@ -17,8 +17,9 @@ a.gr-pl:hover{border-color:var(--accent)}
 .gr-av.guest{background:var(--card2);color:var(--muted)}
 .gr-av svg{width:18px;height:18px}
 .gr-pin{min-width:0;display:flex;flex-direction:column}
-.gr-pin b{font-size:.82rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px;display:flex;align-items:center;gap:4px}
+.gr-pin b{font-size:.82rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px;display:flex;align-items:center;gap:2px}
 .gr-pin b svg{width:13px;height:13px;flex:0 0 13px}
+.gr-pin b svg.es-vb{margin-left:0;position:relative;top:0}
 .gr-pin span{font-size:.68rem;color:var(--muted);white-space:nowrap}
 .gr-stage{position:relative}
 .gr-info{margin-top:12px;padding:12px}
