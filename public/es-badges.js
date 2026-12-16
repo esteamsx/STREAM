@@ -1,7 +1,7 @@
 /* ES TEAMS TV - shared verification badge helper + liquid-glass info sheet.
  *
  * One place decides how a verified badge looks and what happens when it is tapped:
- *   - official accounts (@admin, @es0)  -> violet/fuchsia official badge
+ *   - official accounts (@admin, @es0)  -> platinum/silver business badge
  *   - every other verified account      -> the existing blue badge, unchanged
  *
  * Everything here runs in the browser only. It reads the user object the page already
@@ -80,7 +80,9 @@
       "svg.es-vb{cursor:pointer;-webkit-tap-highlight-color:transparent;outline:0!important;box-shadow:none!important;background:none!important;border:0!important}",
       "svg.es-vb:focus,svg.es-vb:focus-visible,svg.es-vb:active{outline:0!important}",
       "svg.es-vb-base{display:inline-flex;vertical-align:middle;margin-left:4px;flex-shrink:0}",
-      "svg.es-vb-official>path:first-child{fill:url(#esvbGrad)}",
+      "svg.es-vb-official{filter:drop-shadow(0 1px 2px rgba(15,23,42,.28)) drop-shadow(0 0 2px rgba(226,232,240,.28))}",
+      "svg.es-vb-official>path:first-child{fill:url(#esvbPlatinumGrad)}",
+      "svg.es-vb-official>path:nth-child(2){stroke:#FFFFFF;filter:drop-shadow(0 1px 1px rgba(15,23,42,.4))}",
       "#esvbDefs{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}",
 
       ".esvb-ov{position:fixed;inset:0;z-index:2147483646;display:none;align-items:flex-end;justify-content:center;padding:0;",
@@ -100,7 +102,7 @@
       ".esvb-ov.esvb-out{opacity:0}",
       ".esvb-sheet::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.55;",
       "background:radial-gradient(120% 70% at 50% -10%,var(--esvb-glow,rgba(0,224,255,.28)),transparent 62%)}",
-      ".esvb-sheet.esvb-off{--esvb-glow:rgba(168,85,247,.32)}",
+      ".esvb-sheet.esvb-off{--esvb-glow:rgba(203,213,225,.34)}",
       ".esvb-grab{display:block;width:38px;height:5px;border-radius:3px;margin:0 auto 16px;background:rgba(255,255,255,.28)}",
       ".esvb-x{position:absolute;top:12px;right:14px;width:30px;height:30px;border-radius:50%;border:1px solid rgba(255,255,255,.14);",
       "background:rgba(255,255,255,.07);color:inherit;font-size:1.15rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}",
@@ -112,7 +114,7 @@
       ".esvb-msg{font-size:1.02rem;line-height:1.55;font-weight:500;margin:0 auto;max-width:330px;white-space:normal;overflow-wrap:anywhere}",
       ".esvb-line2{display:block;margin-top:2px;white-space:nowrap}",
       ".esvb-link{color:var(--accent,#00E0FF);font-weight:700;text-decoration:none;border-bottom:1.5px solid currentColor;padding-bottom:1px;cursor:pointer}",
-      ".esvb-sheet.esvb-off .esvb-link{color:#D8A8FF}",
+      ".esvb-sheet.esvb-off .esvb-link{color:#E2E8F0}",
       ".esvb-link:active{opacity:.7}",
       ".esvb-more{display:inline-block;margin-top:16px;font-size:.95rem;font-weight:700;color:var(--accent,#00E0FF);text-decoration:none;cursor:pointer}",
       ".esvb-more:active{opacity:.7}",
@@ -121,7 +123,7 @@
       "border-color:rgba(255,255,255,.55);color:#14141C;box-shadow:0 -16px 50px rgba(20,20,28,.14),inset 0 1px 0 rgba(255,255,255,.6)}",
       ":root[data-theme='light'] .esvb-grab{background:rgba(20,20,28,.25)}",
       ":root[data-theme='light'] .esvb-x{background:rgba(20,20,28,.06);border-color:rgba(20,20,28,.12)}",
-      ":root[data-theme='light'] .esvb-sheet.esvb-off .esvb-link{color:#7A2FD0}",
+      ":root[data-theme='light'] .esvb-sheet.esvb-off .esvb-link{color:#475569}",
       "@media(min-width:720px){.esvb-ov{align-items:center;padding:20px}.esvb-sheet{border-radius:22px;border-bottom:1px solid rgba(255,255,255,.16);padding-bottom:28px}",
       ".esvb-ov .esvb-sheet{transform:translateY(40px) scale(.96);opacity:0;transition:transform .45s cubic-bezier(.34,1.3,.64,1),opacity .25s ease}",
       ".esvb-ov.esvb-in .esvb-sheet{transform:none;opacity:1}.esvb-ov.esvb-out .esvb-sheet{transform:translateY(24px) scale(.97);opacity:0}}",
@@ -136,8 +138,8 @@
     holder.id = "esvbDefs";
     holder.setAttribute("aria-hidden", "true");
     holder.innerHTML =
-      '<svg width="0" height="0" focusable="false"><defs><linearGradient id="esvbGrad" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">' +
-      '<stop offset="0" stop-color="#F0C2FF"/><stop offset=".5" stop-color="#B565FF"/><stop offset="1" stop-color="#7C3AED"/></linearGradient></defs></svg>';
+      '<svg width="0" height="0" focusable="false"><defs><linearGradient id="esvbPlatinumGrad" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">' +
+      '<stop offset="0" stop-color="#475569"/><stop offset=".18" stop-color="#F8FAFC"/><stop offset=".42" stop-color="#A7B0BE"/><stop offset=".58" stop-color="#FFFFFF"/><stop offset=".82" stop-color="#CBD5E1"/><stop offset="1" stop-color="#475569"/></linearGradient></defs></svg>';
     document.body.appendChild(holder);
   }
 
