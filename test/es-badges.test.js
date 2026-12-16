@@ -20,3 +20,9 @@ test("standard blue verification badge remains unchanged", () => {
   assert.match(source, /official \? "official" : "blue"/);
   assert.match(source, /official \? "es-vb-official" : "es-vb-blue"/);
 });
+
+test("verification popup only responds to direct badge hits", () => {
+  assert.doesNotMatch(source, /getBoundingClientRect\(\)/);
+  assert.match(source, /var direct = node\.closest\("\[data-es-vb\]"\)/);
+  assert.match(source, /node\.closest\('svg\[aria-label="Verified"\]'\)/);
+});

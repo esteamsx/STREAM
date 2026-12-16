@@ -291,7 +291,7 @@
 
   /* ---------- tap handling (one delegated listener for the whole site) ---------- */
 
-  /* Badges are small, so a tap that lands within a few pixels of one still counts. */
+  /* Only the badge itself should open verification details; nearby controls must remain independent. */
   function badgeNear(e) {
     var node = e.target && e.target.closest ? e.target : null;
     if (!node) return null;
@@ -299,16 +299,6 @@
     if (direct) return direct;
     var plain = node.closest('svg[aria-label="Verified"]');
     if (plain) { plain.setAttribute("data-es-vb", "blue"); return plain; }
-    var pad = 6, x = e.clientX, y = e.clientY, scope = node;
-    for (var i = 0; i < 3 && scope; i++, scope = scope.parentElement) {
-      var list = scope.querySelectorAll ? scope.querySelectorAll("[data-es-vb]") : [];
-      if (list.length > 6) break;
-      for (var j = 0; j < list.length; j++) {
-        var r = list[j].getBoundingClientRect();
-        if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad) return list[j];
-      }
-      if (list.length) break;
-    }
     return null;
   }
 
