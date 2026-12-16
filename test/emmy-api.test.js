@@ -38,6 +38,7 @@ beforeEach(() => {
   handlers = {};
   calls = [];
   delete process.env.EMMY_API_KEY;
+  delete process.env.OMEGATECH_API_BASE_URL;
   externalHandler = (url) => {
     if (url.startsWith("https://dl.test/")) {
       return new Response("xx", { status: 206, headers: { "content-type": url.includes("audio") ? "audio/mpeg" : "video/mp4" } });
@@ -143,6 +144,40 @@ test("MP3 falls through to the next Emmy provider and keeps the adapter contract
   assert.equal(out.duration, 210);
   assert.equal(out.audioUrl, "https://dl.test/audio/abc?token=1");
   assert.equal(out.directAudioUrl, null);
+});
+
+test("MP3 and MP4 use OmegaTech after every Emmy provider fails", async () => {
+  const yt = await import("../services/youtube-downloader.js");
+  process.env.OMEGATECH_API_BASE_URL = process.env.EMMY_API_BASE_URL;
+  yt.__setDirectFallbackForTests(async () => { throw new Error("direct fallback must not run"); });
+  for (const endpoint of ["savetube", "ytshortdown", "clipto", "ssvid", "ytdl-rapidapi"]) {
+    handlers[endpoint] = () => ({ code: 500, body: { status: false, error: "upstream down" } });
+  }
+  handlers["download/play"] = (query) => ok({
+    title: "Omega Song",
+    audioUrl: "https://dl.test/audio/omega.mp3",
+    format: query.format,
+  });
+  handlers["download/ytultra"] = () => ok({
+    title: "Omega Video",
+    videoUrl: "https://dl.test/video/omega.mp4",
+  });
+
+  const mp3 = await yt.fetchYoutubeMp3("https://youtu.be/dQw4w9WgXcQ");
+  assert.equal(mp3.audioUrl, "https://dl.test/audio/omega.mp3");
+  assert.equal(mp3.title, "Omega Song");
+  assert.equal(calls.at(-1).name, "download/play");
+  assert.equal(calls.at(-1).query.action, "download");
+  assert.equal(calls.at(-1).query.videoId, "dQw4w9WgXcQ");
+  assert.equal(calls.at(-1).query.format, "mp3");
+
+  calls = [];
+  const mp4 = await yt.fetchYoutubeMp4("https://youtu.be/dQw4w9WgXcQ", "720");
+  assert.equal(mp4.videoUrl, "https://dl.test/video/omega.mp4");
+  assert.equal(mp4.title, "Omega Video");
+  assert.equal(calls.at(-1).name, "download/ytultra");
+  assert.equal(calls.at(-1).query.action, "download");
+  assert.equal(calls.at(-1).query.url, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
 });
 
 test("Clipto audio is selected as audio and its MP4 variants respect the requested quality", async () => {

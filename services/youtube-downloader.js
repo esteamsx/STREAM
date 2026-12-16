@@ -10,6 +10,7 @@ import {
   THUMB_KEYS,
   DURATION_KEYS,
 } from "./emmy-api.js";
+import { fetchOmegaYoutubeMp3, fetchOmegaYoutubeMp4 } from "./omegatech-api.js";
 
 const BUDGET_MS = 55000;
 const VIDEO_QUALITIES = ["144", "240", "360", "480", "720", "1080"];
@@ -175,10 +176,17 @@ async function resolve(steps, url, format) {
   try {
     return await firstSuccessful(steps, { budgetMs: BUDGET_MS });
   } catch (primaryError) {
-    try { return await directFallback(url, format); }
-    catch {
-      if (!primaryError.status) primaryError.status = 502;
-      throw primaryError;
+    try {
+      return format === "mp3"
+        ? await fetchOmegaYoutubeMp3(url)
+        : await fetchOmegaYoutubeMp4(url, format);
+    } catch (omegaError) {
+      console.error(`omegatech fallback failed format=${format}: ${(omegaError && omegaError.message) || omegaError}`);
+      try { return await directFallback(url, format); }
+      catch {
+        if (!primaryError.status) primaryError.status = 502;
+        throw primaryError;
+      }
     }
   }
 }

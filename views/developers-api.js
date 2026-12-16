@@ -7,7 +7,7 @@ const FEATURES = [
   {
     key: "mp3",
     title: "MP3 Downloader",
-    desc: "Search and download MP3 audio by title or artist.",
+    desc: "Search and download MP3 audio by title or artist. Emmy Henz is tried first, with OmegaTech as the second fallback.",
     icon: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     category: "Downloaders",
     endpoint: "GET /api/v1/dev/mp3?query=",
@@ -17,7 +17,7 @@ const FEATURES = [
   {
     key: "mp4",
     title: "MP4 Downloader",
-    desc: "Search and download MP4 video by title.",
+    desc: "Search and download MP4 video by title. Emmy Henz is tried first, with OmegaTech as the second fallback.",
     icon: '<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
     category: "Downloaders",
     endpoint: "GET /api/v1/dev/mp4?query=",
