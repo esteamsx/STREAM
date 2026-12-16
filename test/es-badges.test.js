@@ -9,6 +9,8 @@ test("business/official badge uses the platinum treatment", () => {
   assert.match(source, /esvbPlatinumGrad/);
   assert.match(source, /es-vb-official>path:nth-child\(2\)\{stroke:#FFFFFF/);
   assert.match(source, /esvb-sheet\.esvb-off\{--esvb-glow:rgba\(203,213,225/);
+  assert.match(source, /stop-color="#1F2937"/);
+  assert.match(source, /stop-color="#111827"/);
   assert.doesNotMatch(source, /#F0C2FF|#B565FF|#7C3AED/);
 });
 

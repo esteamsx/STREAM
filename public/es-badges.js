@@ -139,7 +139,7 @@
     holder.setAttribute("aria-hidden", "true");
     holder.innerHTML =
       '<svg width="0" height="0" focusable="false"><defs><linearGradient id="esvbPlatinumGrad" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">' +
-      '<stop offset="0" stop-color="#475569"/><stop offset=".18" stop-color="#F8FAFC"/><stop offset=".42" stop-color="#A7B0BE"/><stop offset=".58" stop-color="#FFFFFF"/><stop offset=".82" stop-color="#CBD5E1"/><stop offset="1" stop-color="#475569"/></linearGradient></defs></svg>';
+      '<stop offset="0" stop-color="#1F2937"/><stop offset=".18" stop-color="#CBD5E1"/><stop offset=".42" stop-color="#6B7280"/><stop offset=".58" stop-color="#E5E7EB"/><stop offset=".82" stop-color="#64748B"/><stop offset="1" stop-color="#111827"/></linearGradient></defs></svg>';
     document.body.appendChild(holder);
   }
 
