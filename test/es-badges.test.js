@@ -7,7 +7,7 @@ const source = readFileSync(new URL("../public/es-badges.js", import.meta.url), 
 test("business/official badge uses the platinum treatment", () => {
   assert.match(source, /es-vb-official>path:first-child\{fill:url\(#esvbPlatinumGrad\)\}/);
   assert.match(source, /esvbPlatinumGrad/);
-  assert.match(source, /es-vb-official>path:nth-child\(2\)\{stroke:#111827/);
+  assert.match(source, /es-vb-official>path:nth-child\(2\)\{stroke:#000000/);
   assert.match(source, /esvb-sheet\.esvb-off\{--esvb-glow:rgba\(203,213,225/);
   assert.match(source, /stop-color="#1F2937"/);
   assert.match(source, /stop-color="#111827"/);

@@ -82,7 +82,7 @@
       "svg.es-vb-base{display:inline-flex;vertical-align:middle;margin-left:4px;flex-shrink:0}",
       "svg.es-vb-official{filter:drop-shadow(0 1px 2px rgba(15,23,42,.28)) drop-shadow(0 0 2px rgba(226,232,240,.28))}",
       "svg.es-vb-official>path:first-child{fill:url(#esvbPlatinumGrad)}",
-      "svg.es-vb-official>path:nth-child(2){stroke:#111827;filter:drop-shadow(0 1px 1px rgba(255,255,255,.32))}",
+      "svg.es-vb-official>path:nth-child(2){stroke:#000000;filter:drop-shadow(0 1px 1px rgba(255,255,255,.32))}",
       "#esvbDefs{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}",
 
       ".esvb-ov{position:fixed;inset:0;z-index:2147483646;display:none;align-items:flex-end;justify-content:center;padding:0;",
