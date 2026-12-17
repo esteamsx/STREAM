@@ -205,11 +205,11 @@
       ".ch-subhead{display:flex;align-items:center;gap:6px;padding:4px 10px 6px;font-weight:800}",
       /* friends search + the existing blue searching dots */
       ".ch-search{position:sticky;top:0;z-index:2;padding:6px 14px 8px;background:linear-gradient(180deg,rgba(26,26,38,.92),rgba(26,26,38,.7));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}",
-      ".ch-sbox{display:flex;align-items:center;gap:8px;padding:0 12px;height:38px;border-radius:19px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);transition:border-color .25s,box-shadow .25s}",
+      ".ch-sbox{position:relative;display:flex;align-items:center;gap:8px;padding:0 12px;height:38px;border-radius:19px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);transition:border-color .25s,box-shadow .25s}",
       ".ch-sbox:focus-within{border-color:rgba(0,224,255,.55);box-shadow:0 0 0 3px rgba(0,224,255,.12)}",
-      ".ch-sbox input{flex:1;min-width:0;border:0;background:none;outline:none;color:inherit;font:inherit;font-size:.9rem;appearance:none;-webkit-appearance:none}",
+      ".ch-sbox input{flex:1;min-width:0;border:0;background:none;outline:none;color:inherit;font:inherit;font-size:.9rem;padding-right:28px;appearance:none;-webkit-appearance:none}",
       ".ch-sbox input::-webkit-search-cancel-button,.ch-sbox input::-webkit-search-decoration{display:none;-webkit-appearance:none}.ch-sbox input::-ms-clear{display:none}",
-      ".ch-sbox .ch-ic{width:24px;height:24px;flex:none;padding:0;color:inherit}.ch-sbox .ch-ic svg{width:18px;height:18px;stroke-width:3}",
+      ".ch-search-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;border:none;background:var(--surface-tint,rgba(255,255,255,.12));color:var(--text,#F3F3FA);font-size:1rem;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}",
       ".ch-sbox svg{color:var(--muted,#9aa0b4);flex:none}",
       ".ch-card .fs-loading{display:flex;align-items:center;justify-content:center;gap:8px;font-size:.8rem;color:var(--muted,#9aa0b4);padding:20px 8px}",
       ".ch-card .fs-loading-dots{display:inline-flex;gap:4px}",
@@ -1489,8 +1489,8 @@
     el.friendsTab = h("button", { class: "ch-tab", type: "button", onclick: function () { setTab("friends"); } }, ["Friends"]);
     el.tabs = h("div", { class: "ch-tabs" }, [h("span", { class: "ch-ind" }), el.inboxTab, el.friendsTab]);
     el.inboxPane = h("div", { class: "ch-pane" });
-    el.friendInput = h("input", { type: "text", placeholder: "Search friends", "aria-label": "Search friends", autocomplete: "off" });
-    el.friendClear = h("button", { class: "ch-ic", type: "button", "aria-label": "Clear search", style: "display:none;width:24px;height:24px", onclick: function () { el.friendInput.value = ""; onFriendSearch(); el.friendInput.focus(); } }, [svg(ICON.close, 14)]);
+    el.friendInput = h("input", { type: "search", placeholder: "Search friends", "aria-label": "Search friends", autocomplete: "off" });
+    el.friendClear = h("button", { class: "ch-search-clear", type: "button", "aria-label": "Clear search", style: "display:none", onclick: function () { el.friendInput.value = ""; onFriendSearch(); el.friendInput.focus(); } }, ["×"]);
     el.friendInput.addEventListener("input", onFriendSearch);
     el.friendsList = h("div");
     el.friendsPane = h("div", { class: "ch-pane" }, [h("div", { class: "ch-search" }, [h("div", { class: "ch-sbox" }, [svg(ICON.search, 16), el.friendInput, el.friendClear])]), el.friendsList]);
