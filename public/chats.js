@@ -178,7 +178,7 @@
       ".ch-tact.del{background:rgba(255,59,92,.75);border-color:rgba(255,59,92,.9)}",
       ".ch-tact.arc{background:rgba(0,224,255,.28);border-color:rgba(0,224,255,.6);color:var(--accent,#00E0FF)}",
       ".ch-row{position:relative;display:flex;align-items:center;gap:12px;height:" + ROW_H + "px;padding:0 18px;cursor:pointer;touch-action:pan-y;transition:background .2s,transform .35s " + SPRING + ";background:transparent;-webkit-user-select:none;user-select:none}",
-      ".ch-rw .ch-row{background:rgba(24,24,36,.55)}",
+      ".ch-rw .ch-row{background:transparent}",
       ".ch-row.drag{transition:none}",
       "@media(hover:hover){.ch-row:hover{background-color:rgba(255,255,255,.05)}}",
       ".ch-avw{position:relative;flex:none;width:46px;height:46px}",
@@ -594,7 +594,7 @@
     var q = el.friendInput.value.trim();
     el.friendClear.style.display = q ? "" : "none";
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(function () { if (q === S.friendQuery) return; S.friendQuery = q; S.friendsLoading = false; loadFriends(true); }, 260);
+    searchTimer = setTimeout(function () { if (q === S.friendQuery) return; S.friendQuery = q; S.friendsLoading = false; loadFriends(true); }, 150);
     if (q !== S.friendQuery) { S.friendsLoading = true; S.friends = []; renderSearching(q); }
   }
   function renderSearching(q) {
@@ -1028,7 +1028,7 @@
           });
         }).catch(function () { if (my === seq) { list.textContent = ""; list.appendChild(empty("Couldn't load friends", "", function () { load(input.value.trim()); })); } });
       }
-      input.addEventListener("input", function () { clearTimeout(tm); tm = setTimeout(function () { load(input.value.trim()); }, 260); });
+      input.addEventListener("input", function () { clearTimeout(tm); tm = setTimeout(function () { load(input.value.trim()); }, 150); });
       load("");
     });
   }
@@ -1356,7 +1356,7 @@
   function closeInfo() {
     if (!el.info) return;
     var n = el.info; el.info = null; el.infoPaint = null; el.infoTtl = null;
-    n.classList.remove("in"); setTimeout(function () { n.remove(); }, 260);
+    n.classList.remove("in"); setTimeout(function () { n.remove(); }, 150);
     document.documentElement.style.overflow = S.open ? "hidden" : "";
   }
   function openTtlPicker() {
@@ -1487,7 +1487,7 @@
     el.friendsTab = h("button", { class: "ch-tab", type: "button", onclick: function () { setTab("friends"); } }, ["Friends"]);
     el.tabs = h("div", { class: "ch-tabs" }, [h("span", { class: "ch-ind" }), el.inboxTab, el.friendsTab]);
     el.inboxPane = h("div", { class: "ch-pane" });
-    el.friendInput = h("input", { type: "search", placeholder: "Search friends", "aria-label": "Search friends", autocomplete: "off" });
+    el.friendInput = h("input", { type: "text", placeholder: "Search friends", "aria-label": "Search friends", autocomplete: "off" });
     el.friendClear = h("button", { class: "ch-ic", type: "button", "aria-label": "Clear search", style: "display:none;width:24px;height:24px", onclick: function () { el.friendInput.value = ""; onFriendSearch(); el.friendInput.focus(); } }, [svg(ICON.close, 14)]);
     el.friendInput.addEventListener("input", onFriendSearch);
     el.friendsList = h("div");
