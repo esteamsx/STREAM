@@ -206,7 +206,7 @@
       ".ch-subhead{display:flex;align-items:center;gap:6px;padding:4px 10px 6px;font-weight:800}",
       /* friends search + the existing blue searching dots */
       ".ch-search{position:sticky;top:0;z-index:2;padding:6px 14px 8px;background:linear-gradient(180deg,rgba(26,26,38,.92),rgba(26,26,38,.7));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}",
-      ".ch-sbox{display:flex;align-items:center;gap:8px;padding:0 12px;height:38px;border-radius:19px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);transition:border-color .25s,box-shadow .25s}",
+      ".ch-sbox{position:relative;display:flex;align-items:center;gap:8px;padding:0 12px;height:38px;border-radius:19px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);transition:border-color .25s,box-shadow .25s}",
       ".ch-sbox:focus-within{border-color:rgba(0,224,255,.55);box-shadow:0 0 0 3px rgba(0,224,255,.12)}",
       ".ch-sbox input{flex:1;min-width:0;border:0;background:none;outline:none;color:inherit;font:inherit;font-size:.9rem;padding-right:28px;appearance:none;-webkit-appearance:none}",
       ".ch-sbox input::-webkit-search-cancel-button,.ch-sbox input::-webkit-search-decoration{display:none;-webkit-appearance:none}.ch-sbox input::-ms-clear{display:none}",
@@ -306,7 +306,7 @@
       ".ch-note{display:flex;align-items:center;gap:7px;margin:6px 10px 0;padding:6px 12px;border-radius:12px;font-size:.76rem;line-height:1.3;color:var(--text,#F3F3FA);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}",
       ".ch-note svg{flex:none;color:#ffcf4a}.ch-note b{font-weight:800}.ch-note.free svg{color:#4ade80}",
       ".ch-paytxt{margin:2px 6px 12px;text-align:center;font-size:.95rem;line-height:1.45}.ch-paytxt b{color:#ffcf4a}",
-      ".ch-fcount{flex:none;font-size:.78rem;font-weight:700;color:var(--muted,#9aa0b4)}",
+      ".ch-fcount{flex:none;margin-right:30px;font-size:.78rem;font-weight:700;color:var(--muted,#9aa0b4);white-space:nowrap}",
       ".ch-zoom{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center}.ch-zoom img{max-width:96vw;max-height:92dvh;border-radius:10px}",
       /* long-press menu + sheets */
       ".ch-ctx{position:absolute;inset:0;z-index:30;background:rgba(10,10,16,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .2s}.ch-ctx.in{opacity:1}",
