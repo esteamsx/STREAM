@@ -139,15 +139,17 @@ test("card OTP verification returns users to retry the action with a fresh CAPTC
   assert.match(paymentsRouterSource + rewardsRouterSource, /Email verification expired\. Verify again, then retry this action with a fresh anti-bot check\./);
 });
 
-test("Admin J is server-locked behind the current admin's Face ID", () => {
+test("Admin J Face ID gate is retained but disabled unless its feature flag is enabled", () => {
   assert.match(serverSource, /const cachedAdminLockHtml = renderAdminLock\(authPageConfig\)/);
-  assert.match(serverSource, /res\.send\(await hasAdminFaceUnlock\(req\) \? cachedAdminHtml : cachedAdminLockHtml\)/);
+  assert.match(serverSource, /const ADMIN_FACE_UNLOCK_ENABLED = process\.env\.ADMIN_FACE_UNLOCK_ENABLED === "true"/);
+  assert.match(serverSource, /const locked = ADMIN_FACE_UNLOCK_ENABLED && !\(await hasAdminFaceUnlock\(req\)\)/);
+  assert.match(serverSource, /res\.send\(locked \? cachedAdminLockHtml : cachedAdminHtml\)/);
   assert.match(serverSource, /app\.post\("\/api\/admin\/face-unlock", facescanVerifyLimiter, requireSiteOrigin, requireAuth, requireAdminIdentity/);
   assert.match(serverSource, /const matchedUid = await matchFaceScan\(req\.body\?\.descriptor\)/);
   assert.match(serverSource, /matchedUid !== req\.uid/);
   assert.match(serverSource, /tokenHash: hashAdminFaceUnlock\(token\)/);
   assert.match(serverSource, /sessionHash: hashAdminFaceUnlock\(sessionId\)/);
-  assert.match(serverSource, /if \(\!\(await hasAdminFaceUnlock\(req\)\)\) return res\.status\(423\)/);
+  assert.match(serverSource, /if \(ADMIN_FACE_UNLOCK_ENABLED && !\(await hasAdminFaceUnlock\(req\)\)\) return res\.status\(423\)/);
   assert.match(serverSource, /res\.set\("Cache-Control", "private, no-store"\)/);
   assert.match(adminSource, /const dashboard = renderAdmin\(cfg\)/);
   assert.match(adminSource, /captureFaceDescriptor\(\{/);

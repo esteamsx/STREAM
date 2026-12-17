@@ -1583,6 +1583,8 @@ app.get("/u/:username", scrapeGate, (req, res) => {
 const ADMIN_FACE_UNLOCK_COOKIE = "admin_face_unlock";
 const ADMIN_FACE_UNLOCK_TTL_MS = 10 * 60 * 1000;
 const ADMIN_FACE_UNLOCK_COLLECTION = "admin_face_unlocks";
+// Re-enable the retained Admin J Face ID gate by setting ADMIN_FACE_UNLOCK_ENABLED=true.
+const ADMIN_FACE_UNLOCK_ENABLED = process.env.ADMIN_FACE_UNLOCK_ENABLED === "true";
 
 function hashAdminFaceUnlock(value) {
   return crypto.createHash("sha256").update(String(value || ""), "utf8").digest("hex");
@@ -1630,7 +1632,8 @@ app.get("/admin", scrapeGate, async (req, res) => {
   req.uid = uid;
   req.userProfile = profile;
   res.set("Cache-Control", "private, no-store");
-  res.send(await hasAdminFaceUnlock(req) ? cachedAdminHtml : cachedAdminLockHtml);
+  const locked = ADMIN_FACE_UNLOCK_ENABLED && !(await hasAdminFaceUnlock(req));
+  res.send(locked ? cachedAdminLockHtml : cachedAdminHtml);
 });
 
 async function requireAdmin(req, res, next) {
@@ -1638,7 +1641,7 @@ async function requireAdmin(req, res, next) {
     const profile = req.userProfile || (await getUserProfile(req.uid));
     if (!profile || !isAdminEmail(profile.email)) return res.status(403).json({ error: "Not authorized." });
     req.userProfile = profile;
-    if (!(await hasAdminFaceUnlock(req))) return res.status(423).set("Cache-Control", "no-store").json({ error: "Admin J is locked. Face ID verification is required." });
+    if (ADMIN_FACE_UNLOCK_ENABLED && !(await hasAdminFaceUnlock(req))) return res.status(423).set("Cache-Control", "no-store").json({ error: "Admin J is locked. Face ID verification is required." });
     next();
   } catch (err) {
     res.status(403).json({ error: "Not authorized." });
