@@ -186,7 +186,7 @@
     function excluded(target) {
       if (!target || !target.closest) return true;
       var codingOverviewSurface = target.closest('[data-coding-overview]');
-      var protectedSurface = target.closest('[data-no-overview],[data-no-status-swipe],video,iframe,canvas,input,textarea,select,[contenteditable],[role="slider"],[class*="game"],[class*="board"],[class*="player"],[class*="chat"],[class*="comment"],[class*="map"],.music-player,.st-panel,.st-full,.st-over,.page-overlay.show');
+      var protectedSurface = target.closest('[data-no-overview],[data-no-status-swipe],video,iframe,canvas,input,textarea,select,[contenteditable],[role="slider"],[class*="game"],[class*="board"],[class*="player"],[class*="chat"],.ch-ov,[class*="comment"],[class*="map"],.music-player,.st-panel,.st-full,.st-over,.page-overlay.show');
       if (protectedSurface && !(codingOverviewSurface && protectedSurface.matches('[class*="chat"]'))) return true;
       var homeFeed = target.closest('.hm-feed-card');
       if (homeFeed) {
@@ -522,7 +522,7 @@
   var pullLabel = pullRefresh.querySelector('.es-ios-pull-label');
   var pullIcon = pullRefresh.querySelector('.es-ios-pull-icon');
   var pullExcluded = function(target){
-    return !!(target && target.closest && target.closest('[data-no-smooth],video,iframe,canvas,input,textarea,select,button,a,[class*="chat"],[class*="comment"],[class*="feed"],[class*="map"],.page-overlay,.music-player,#esPageOverview'));
+    return !!(target && target.closest && target.closest('[data-no-smooth],video,iframe,canvas,input,textarea,select,button,a,[class*="chat"],.ch-ov,[class*="comment"],[class*="feed"],[class*="map"],.page-overlay,.music-player,#esPageOverview'));
   };
   var resetPull = function(){
     pullActive = false;

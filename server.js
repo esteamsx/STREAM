@@ -30,6 +30,7 @@ import { renderAchievements } from "./views/achievements.js";
 import { createAchievements, historicalProgressFromProfile } from "./services/achievements.js";
 import { createProfileBadgeRouter, injectProfileBadges } from "./routes/profile-badges.js";
 import { registerChatRoutes } from "./routes/chats.js";
+import { publicSettings as messagingSettingsFor } from "./services/chat-policy.js";
 import { leaderboardProfilePhoto } from "./services/leaderboard-profile-photo.js";
 import { createAchievementRouter } from "./routes/achievements.js";
 import { renderReset } from "./views/reset.js";
@@ -222,6 +223,8 @@ import {
   addAltUsername,
   removeAltUsername,
   updatePrivacySettings,
+  updateMessagingSettings,
+  chargeForChatMessage,
   getWatchSeconds,
   addWatchSeconds,
   seedWatchSecondsIfEmpty,
@@ -1024,7 +1027,7 @@ const gameLeaderboardRouter = express.Router();
 registerGameLeaderboardRoutes(gameLeaderboardRouter, { requireAuth, SimpleRateLimiter, db, getUserProfile, isVerificationActive, isAdminEmail });
 app.use(gameLeaderboardRouter);
 const chatsRouter = express.Router();
-registerChatRoutes(chatsRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, db, admin, getUserProfile, getMutualUids, isVerificationActive, isAdminEmail, profilePhoto: leaderboardProfilePhoto });
+registerChatRoutes(chatsRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, db, admin, getUserProfile, getMutualUids, isVerificationActive, isAdminEmail, profilePhoto: leaderboardProfilePhoto, updateMessagingSettings, chargeForChatMessage, iceServers: chessHub.iceServers });
 app.use(chatsRouter);
 const multiplayerGiftLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.uid || req.ip, "Slow down a little.").middleware();
 app.get("/api/multiplayer-streak-gift/:gameType/:gameId", requireAuth, multiplayerGiftLimiter, async (req, res) => {
@@ -4488,6 +4491,7 @@ app.get("/api/profile", requireAuth, async (req, res) => {
       lockProfile: !!profile.lockProfile,
       showProfilePhoto: profile.showProfilePhoto !== false,
       readReceipts: profile.readReceipts !== false,
+      messaging: messagingSettingsFor(profile, isVerificationActive(profile) || isAdminEmail(profile.email)),
       followersVisibility: ["friends", "only_me"].includes(profile.followersVisibility) ? profile.followersVisibility : "everyone",
       followingVisibility: ["friends", "only_me"].includes(profile.followingVisibility) ? profile.followingVisibility : "everyone",
       bio: profile.bio || "",
@@ -4808,8 +4812,8 @@ app.get("/api/support/messages", requireAuth, async (req, res) => {
   try {
     res.json({ messages: await getSupportMessages(req.uid, false) });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Could not load your chat." });
+    console.error("[support] could not load chat", err && err.code, err && err.message);
+    res.status(500).json({ error: "Could not load your chat." + (err && err.code ? " (" + String(err.code).slice(0, 40) + ")" : "") });
   }
 });
 

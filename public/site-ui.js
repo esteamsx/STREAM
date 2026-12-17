@@ -874,7 +874,7 @@ function esRouteCall(d) {
   esState.callBuf.push(d);
   if (esState.callLoading) return;
   esState.callLoading = true;
-  import("/chat-calls.js?v=1").then(() => {
+  import("/chat-calls.js?v=2").then(() => {
     const buf = esState.callBuf; esState.callBuf = null; esState.callLoading = false;
     buf.forEach((ev) => window.EsCalls.handle(ev));
   }).catch(() => { esState.callBuf = null; esState.callLoading = false; });

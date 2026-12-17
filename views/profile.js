@@ -288,7 +288,7 @@ input{font-family:inherit}
 #pfActionSlot.pf-has-chat .pf-follow-btn{flex:1;width:auto;min-width:0}
 .pf-chat-btn{flex:none;width:46px;height:44px;margin-bottom:18px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--accent);cursor:pointer;
   background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.05) 100%),rgba(255,255,255,.06);
-  border:1px solid rgba(0,224,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.25);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:transform .2s var(--ease)}
+  border:1px solid rgba(0,224,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.25);-webkit-backdrop-filter:blur(18px) saturate(1.18);backdrop-filter:blur(18px) saturate(1.18);transition:transform .2s var(--ease)}
 .pf-chat-btn:active{transform:scale(.92)}
 .pf-chat-btn svg{width:20px;height:20px}
 .pf-chat-btn[hidden]{display:none}

@@ -816,6 +816,19 @@ input{font-family:inherit}
   box-shadow:0 10px 30px rgba(20,20,28,.16),inset 0 1px 0 rgba(255,255,255,.7);
 }
 .pv-menu.pv-menu-up{top:auto;bottom:calc(100% + 4px)}
+.pv-lockwrap{display:none;margin-left:6px;vertical-align:-2px;color:var(--muted)}
+.pv-menu:not(.is-premium) .pv-lockwrap,#chargeRow:not(.is-premium) .pv-lockwrap{display:inline-block}
+.pv-menu button[data-premium]:not(.active){}
+#chargeRow.dim .tfa-switch{opacity:.5}
+.chg-panel{margin:-6px 0 16px;padding:12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)}
+.chg-top{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.chg-select,.chg-input{height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:var(--text);font:inherit;font-size:.84rem;padding:0 10px;min-width:0}
+.chg-select{flex:1}.chg-select option{color:#111}
+.chg-input{width:92px;text-align:center;font-weight:700}
+.chg-unit{font-size:.78rem;color:var(--muted)}
+.chg-slider{width:100%;accent-color:var(--accent);margin:2px 0 6px}
+.chg-hint{font-size:.72rem;line-height:1.4;color:var(--muted)}
+
 .pv-menu button{display:block;width:100%;text-align:left;padding:10px 14px;background:transparent;border:none;color:var(--text);font-size:.82rem}
 .pv-menu button:hover{background:var(--dark3)}
 .pv-menu button.active{color:var(--accent);font-weight:700}
@@ -1489,6 +1502,37 @@ body:has(.page-overlay.show){overflow:hidden}
             <button type="button" data-value="friends">Friends</button>
             <button type="button" data-value="only_me">Only Me</button>
           </div>
+        </div>
+
+
+        <div class="pv-row">
+          <div>
+            <div class="tfa-toggle-label">Who Can Message Me?</div>
+            <div class="tfa-toggle-sub" id="whoMsgSub">Everyone</div>
+          </div>
+          <button type="button" class="pv-configure" id="whoMsgConfigureBtn">Configure</button>
+          <div class="pv-menu pv-menu-up" id="whoMsgMenu" style="display:none">
+            <button type="button" data-value="everyone">Everyone</button>
+            <button type="button" data-value="no_one" data-premium="1">No One <span class="pv-lockwrap"><svg class="pv-lock" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="10.5" width="13" height="9" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg></span></button>
+            <button type="button" data-value="premium_only" data-premium="1">Premium Users Only <span class="pv-lockwrap"><svg class="pv-lock" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="10.5" width="13" height="9" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg></span></button>
+          </div>
+        </div>
+
+        <div class="tfa-toggle-row" id="chargeRow" style="margin-bottom:16px">
+          <div>
+            <div class="tfa-toggle-label">Charge Per Message <span class="pv-lockwrap"><svg class="pv-lock" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="10.5" width="13" height="9" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg></span></div>
+            <div class="tfa-toggle-sub" id="chargeSub">Off</div>
+          </div>
+          <div class="tfa-switch" id="chargeSwitch"><div class="tfa-switch-dot"></div></div>
+        </div>
+        <div class="chg-panel" id="chargePanel" style="display:none">
+          <div class="chg-top">
+            <select id="chargeSelect" class="chg-select" aria-label="Coin amount presets"></select>
+            <input type="number" id="chargeInput" class="chg-input" min="1" max="1000" step="1" inputmode="numeric" aria-label="Coins per message">
+            <span class="chg-unit">coins</span>
+          </div>
+          <input type="range" id="chargeSlider" class="chg-slider" min="1" max="1000" step="1" value="10" aria-label="Coins per message slider">
+          <div class="chg-hint">Charged per message to non-Premium senders. Premium members always message you free. Max 1,000 coins.</div>
         </div>
 
         <div class="acc-msg" id="privacyMsg"></div>
@@ -2251,6 +2295,8 @@ body:has(.page-overlay.show){overflow:hidden}
           <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Free bot deployment</div>
           <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>AI coding agent (Cod\\NG) for code help and downloadable file fixes</div>
           <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>15% off other eligible paid services and coin charges</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Unlimited voice calls within Chats</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Chat coin gifting</div>
           <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Earn ₦600+ daily from successful Premium referrals</div>
         </div>
         <div class="verify-price-row">
@@ -4640,6 +4686,7 @@ function renderPrivacyState(){
 
   document.getElementById('followersVisSub').textContent = visibilityLabel(profile.followersVisibility);
   document.getElementById('followingVisSub').textContent = visibilityLabel(profile.followingVisibility);
+  applyMessagingFromServer(profile.messaging);
 }
 
 async function togglePrivacySwitch(switchId, subId, field){
@@ -4714,6 +4761,113 @@ document.addEventListener('click', (e) => {
     document.querySelectorAll('.pv-menu').forEach(m => { m.style.display = 'none'; });
   }
 });
+
+
+var MSG_CHARGE_MAX = 1000;
+var MSG_CHARGE_PRESETS = [1, 5, 10, 25, 50, 100, 250, 500, 1000];
+var msgState = { who: 'everyone', enabled: false, amount: 10 };
+function memberPremium(){ return !!(profile && (profile.verified || profile.isAdmin)); }
+function whoMsgLabel(v){ return v === 'no_one' ? 'No One' : v === 'premium_only' ? 'Premium Users Only' : 'Everyone'; }
+function applyMessagingFromServer(m){
+  profile.messaging = m || {};
+  msgState.who = profile.messaging.whoCanMessage || 'everyone';
+  msgState.enabled = !!profile.messaging.chargeEnabled;
+  msgState.amount = profile.messaging.chargeAmount >= 1 ? profile.messaging.chargeAmount : 10;
+  paintMessagingUI();
+}
+function paintMessagingUI(){
+  const premium = memberPremium();
+  const menu = document.getElementById('whoMsgMenu');
+  const row = document.getElementById('chargeRow');
+  if (!menu || !row) return;
+  menu.classList.toggle('is-premium', premium);
+  row.classList.toggle('is-premium', premium);
+  document.getElementById('whoMsgSub').textContent = whoMsgLabel(msgState.who);
+  menu.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === msgState.who));
+  const canCharge = premium && msgState.who === 'everyone';
+  row.classList.toggle('dim', !canCharge);
+  document.getElementById('chargeSwitch').classList.toggle('on', canCharge && msgState.enabled);
+  document.getElementById('chargeSub').textContent = !premium ? 'Premium only' : msgState.who !== 'everyone' ? 'Off. Set Who Can Message Me? to Everyone first' : msgState.enabled ? msgState.amount + (msgState.amount === 1 ? ' coin' : ' coins') + ' per message' : 'Off';
+  document.getElementById('chargePanel').style.display = canCharge && msgState.enabled ? 'block' : 'none';
+  setChargeControls(msgState.amount);
+}
+function setChargeControls(n){
+  const sel = document.getElementById('chargeSelect');
+  if (!sel.options.length){
+    MSG_CHARGE_PRESETS.forEach(v => { const o = document.createElement('option'); o.value = String(v); o.textContent = v + (v === 1 ? ' coin' : ' coins'); sel.appendChild(o); });
+    const c = document.createElement('option'); c.value = 'custom'; c.textContent = 'Custom'; sel.appendChild(c);
+  }
+  sel.value = MSG_CHARGE_PRESETS.indexOf(n) >= 0 ? String(n) : 'custom';
+  document.getElementById('chargeInput').value = String(n);
+  document.getElementById('chargeSlider').value = String(n);
+}
+async function saveMessaging(body, okMsg){
+  const msgEl = document.getElementById('privacyMsg');
+  try {
+    const res = await postJSON('/api/chats/settings', body);
+    applyMessagingFromServer(res.messaging);
+    flashMsg(msgEl, okMsg || 'Saved.', true);
+    return true;
+  } catch (err) {
+    flashMsg(msgEl, err.message || 'Could not update setting.', false);
+    paintMessagingUI();
+    return false;
+  }
+}
+function parseChargeAmount(raw){
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= MSG_CHARGE_MAX ? n : null;
+}
+document.getElementById('whoMsgConfigureBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const menu = document.getElementById('whoMsgMenu');
+  document.querySelectorAll('.pv-menu').forEach(m => { if (m !== menu) m.style.display = 'none'; });
+  menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+});
+document.getElementById('whoMsgMenu').querySelectorAll('button').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const value = btn.dataset.value;
+    if (btn.dataset.premium && !memberPremium()){
+      flashMsg(document.getElementById('privacyMsg'), 'This option is a Premium feature. Get verified to unlock it.', false);
+      return;
+    }
+    if (value === msgState.who){ document.getElementById('whoMsgMenu').style.display = 'none'; return; }
+    await saveMessaging({ whoCanMessage: value });
+    document.getElementById('whoMsgMenu').style.display = 'none';
+  });
+});
+document.getElementById('chargeSwitch').addEventListener('click', async () => {
+  const msgEl = document.getElementById('privacyMsg');
+  if (!memberPremium()) return flashMsg(msgEl, 'Charge Per Message is a Premium feature. Get verified to unlock it.', false);
+  if (msgState.who !== 'everyone') return flashMsg(msgEl, 'Set Who Can Message Me? to Everyone to use Charge Per Message.', false);
+  const sw = document.getElementById('chargeSwitch');
+  sw.classList.add('busy');
+  await saveMessaging({ chargeEnabled: !msgState.enabled, chargeAmount: msgState.amount });
+  sw.classList.remove('busy');
+});
+document.getElementById('chargeSlider').addEventListener('input', (e) => { setChargeControls(Number(e.target.value)); });
+document.getElementById('chargeSlider').addEventListener('change', (e) => { const n = parseChargeAmount(e.target.value); if (n) saveMessaging({ chargeAmount: n }); });
+document.getElementById('chargeSelect').addEventListener('change', (e) => {
+  if (e.target.value === 'custom') { document.getElementById('chargeInput').focus(); return; }
+  const n = parseChargeAmount(e.target.value);
+  if (n){ setChargeControls(n); saveMessaging({ chargeAmount: n }); }
+});
+document.getElementById('chargeInput').addEventListener('input', (e) => {
+  const n = parseChargeAmount(e.target.value);
+  if (n){ document.getElementById('chargeSlider').value = String(n); document.getElementById('chargeSelect').value = MSG_CHARGE_PRESETS.indexOf(n) >= 0 ? String(n) : 'custom'; }
+});
+function commitChargeInput(){
+  const inp = document.getElementById('chargeInput');
+  const n = parseChargeAmount(inp.value);
+  if (!n){
+    flashMsg(document.getElementById('privacyMsg'), 'Enter a whole number of coins from 1 to 1,000.', false);
+    setChargeControls(msgState.amount);
+    return;
+  }
+  if (n !== msgState.amount) saveMessaging({ chargeAmount: n });
+}
+document.getElementById('chargeInput').addEventListener('change', commitChargeInput);
+document.getElementById('chargeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter'){ e.preventDefault(); commitChargeInput(); e.target.blur(); } });
 
 function renderTfaState(){
   const setupPrompt = document.getElementById('tfaSetupPrompt');
@@ -5322,7 +5476,11 @@ async function loadSupportChatMessages(isInitial){
     if (wasAtBottom) body.scrollTop = body.scrollHeight;
     refreshSupportUnread();
   } catch (err) {
-    body.innerHTML = '<div class="sc-chat-empty">Could not load this chat.</div>';
+    if (!isInitial && supportChatLastSig) return;
+    const why = err && err.message && err.message !== 'Could not load your chat.' ? '<div style="margin-top:6px;font-size:.72rem;opacity:.7">' + esc(err.message) + '</div>' : '';
+    body.innerHTML = '<div class="sc-chat-empty">Could not load this chat.' + why + '<div style="margin-top:10px"><button type="button" class="pv-configure" id="scRetryLoad">Try again</button></div></div>';
+    const retry = document.getElementById('scRetryLoad');
+    if (retry) retry.addEventListener('click', () => { body.innerHTML = '<div class="sc-chat-empty">Loading...</div>'; loadSupportChatMessages(true); });
   }
 }
 

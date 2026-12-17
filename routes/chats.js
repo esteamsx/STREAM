@@ -29,7 +29,7 @@ export function registerChatRoutes(router, deps) {
   const fail = (res, err, fallback) => {
     const status = err && err.status ? err.status : 400;
     if (!err || !err.status) console.error("[chats]", err && err.message);
-    noStore(res).status(status).json({ error: err && err.status ? err.message : fallback, code: err && err.code });
+    noStore(res).status(status).json({ error: err && err.status ? err.message : fallback, code: err && err.code, amount: err && err.amount, peerName: err && err.peerName });
   };
   const peerParam = (req, res) => {
     const peer = String(req.params.peer || "");
@@ -139,7 +139,7 @@ export function registerChatRoutes(router, deps) {
       const message = await chats.send(req.uid, peer, {
         text: b.text, attachment: b.attachment, viewOnce: !!b.viewOnce,
         replyToId: b.replyTo && MSG_ID.test(String(b.replyTo.id || "")) ? String(b.replyTo.id) : null,
-        cid: b.cid,
+        cid: b.cid, senderProfile: req.userProfile, confirmCharge: Number(b.confirmCharge) || 0,
       });
       noStore(res).json({ message });
     } catch (err) { fail(res, err, "Could not send your message."); }
@@ -178,7 +178,7 @@ export function registerChatRoutes(router, deps) {
     const to = String((req.body && req.body.to) || "");
     if (!peer || !id) return;
     if (!UID.test(to) || to === req.uid) return noStore(res).status(400).json({ error: "Choose a friend to forward to." });
-    try { noStore(res).json({ message: await chats.forward(req.uid, peer, id, to) }); }
+    try { noStore(res).json({ message: await chats.forward(req.uid, peer, id, to, { senderProfile: req.userProfile, confirmCharge: Number(req.body && req.body.confirmCharge) || 0, cid: req.body && req.body.cid ? String(req.body.cid).slice(0, 40) : null }) }); }
     catch (err) { fail(res, err, "Could not forward this message."); }
   });
 
@@ -222,6 +222,15 @@ export function registerChatRoutes(router, deps) {
     if (!peer) return;
     try { noStore(res).json(await chats.restoreChat(req.uid, peer, req.body && req.body.prev)); }
     catch (err) { fail(res, err, "Could not restore this chat."); }
+  });
+
+  /* ---------- messaging settings (Premium rules are enforced in the service, never in the browser) ---------- */
+  router.post("/api/chats/settings", requireAuth, requireSiteOrigin, sendLimiter, async (req, res) => {
+    try {
+      const settings = await deps.updateMessagingSettings(req.uid, req.body || {});
+      chats.broadcastPolicy(req.uid).catch(() => {});
+      noStore(res).json({ ok: true, messaging: settings });
+    } catch (err) { fail(res, err, "Could not save this setting."); }
   });
 
   /* ---------- calls ---------- */

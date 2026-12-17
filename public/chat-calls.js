@@ -127,12 +127,13 @@
     var name = h("div", { class: "cc-name", text: p.name || "@" + p.username });
     var remote = h("video", { class: "cc-remote", autoplay: true, playsinline: true });
     var local = h("video", { class: "cc-local", autoplay: true, playsinline: true, muted: true });
+    var audio = h("audio", { autoplay: true, playsinline: true, style: "display:none" });
     local.muted = true;
     var top = h("div", { class: "cc-top" }, [av, name, status, kindEl]);
     var bottom = h("div");
-    var root = h("div", { class: "cc-ov " + (c.kind === "video" ? "video" : "voice"), role: "dialog", "aria-modal": "true", "aria-label": "Call with " + (p.name || p.username) }, [remote, local, top, bottom]);
+    var root = h("div", { class: "cc-ov " + (c.kind === "video" ? "video" : "voice"), role: "dialog", "aria-modal": "true", "aria-label": "Call with " + (p.name || p.username) }, [remote, local, audio, top, bottom]);
     document.body.appendChild(root);
-    S.ui = { root: root, status: status, remote: remote, local: local, bottom: bottom, buttons: {} };
+    S.ui = { root: root, status: status, remote: remote, local: local, audio: audio, bottom: bottom, buttons: {} };
     if (S.remote) remote.srcObject = S.remote;
     if (S.local) { local.srcObject = S.local; if (c.kind === "video") local.classList.add("on"); }
     paintControls(mode);
@@ -213,10 +214,15 @@
 
   /* ---------- media + peer connection ---------- */
   function getMedia(kind) {
-    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: kind === "video" ? { facingMode: S.facing, width: { ideal: 1280 }, height: { ideal: 720 } } : false });
+    var constraints = { audio: { echoCancellation: true, noiseSuppression: true }, video: kind === "video" ? { facingMode: S.facing, width: { ideal: 1280 }, height: { ideal: 720 } } : false };
+    /* The same permission explainer the multiplayer games show before the microphone prompt. */
+    return import("/permission-gate.js").then(function (g) {
+      return g.requestMedia(constraints, { kind: kind === "video" ? "camera" : "microphone", title: kind === "video" ? "Use your camera and microphone" : "Use your microphone", reason: "ES TEAMS only uses your microphone" + (kind === "video" ? " and camera" : "") + " during the call." });
+    });
   }
   function mediaError(e) {
     var n = String((e && e.name) || "");
+    if (n === "PermissionGateError" && e.message) return e.message;
     if (/NotAllowed|Permission|denied/i.test(n)) return "Microphone or camera access is blocked. Allow it in your browser settings to call.";
     if (/NotFound|Overconstrained/i.test(n)) return "No microphone or camera was found.";
     return "Couldn't access your microphone or camera.";
@@ -233,17 +239,42 @@
       pc.onicecandidate = function (e) { if (e.candidate) signal("ice", e.candidate.toJSON()); };
       pc.ontrack = function (e) {
         S.remote = e.streams[0] || S.remote || new MediaStream([e.track]);
-        if (S.ui) { S.ui.remote.srcObject = S.remote; var p = S.ui.remote.play(); if (p && p.catch) p.catch(function () {}); }
+        if (S.ui) {
+          S.ui.remote.srcObject = S.remote; var p = S.ui.remote.play(); if (p && p.catch) p.catch(function () {});
+          S.ui.audio.srcObject = S.remote;
+          var ap = S.ui.audio.play();
+          if (ap && ap.catch) ap.catch(function () {
+            /* autoplay blocked: resume on the next tap, as the game voice chat does */
+            var again = function () { document.removeEventListener("pointerdown", again, true); if (S.ui) S.ui.audio.play().catch(function () {}); };
+            document.addEventListener("pointerdown", again, true);
+          });
+        }
       };
       pc.onconnectionstatechange = function () {
         if (S.pc !== pc) return;
         var st = pc.connectionState;
-        if (st === "connected") { setLive(); setStatus("00:00"); beginTimer(); }
+        if (st === "connected") { clearTimeout(S.restartTimer); S.restarts = 0; setLive(); setStatus("00:00"); beginTimer(); }
         else if (st === "connecting") setStatus("Connecting\u2026");
-        else if (st === "disconnected") setStatus("Reconnecting\u2026");
-        else if (st === "failed") { notify("The call couldn't connect. Your network may block direct calls."); endCall(true); }
+        else if (st === "disconnected") { setStatus("Reconnecting\u2026"); scheduleRecovery(pc, 4000); }
+        else if (st === "failed") scheduleRecovery(pc, 0);
       };
     });
+  }
+  /* A dropped connection gets a few ICE restarts (started by the caller) before the call is given up. */
+  function restartIce(pc) {
+    if (!S.call || S.call.role !== "caller" || (S.restarts || 0) >= 3) return false;
+    S.restarts = (S.restarts || 0) + 1;
+    pc.createOffer({ iceRestart: true }).then(function (o) { return pc.setLocalDescription(o).then(function () { return signal("offer", { type: o.type, sdp: o.sdp }); }); }).catch(function () {});
+    return true;
+  }
+  function scheduleRecovery(pc, delay) {
+    clearTimeout(S.restartTimer);
+    S.restartTimer = setTimeout(function () {
+      if (S.pc !== pc || pc.connectionState === "connected") return;
+      if (restartIce(pc)) { scheduleRecovery(pc, 8000); return; }
+      if (S.call && S.call.role === "caller") { notify("The call couldn't connect. Your network may block direct calls."); endCall(true); return; }
+      S.restartTimer = setTimeout(function () { if (S.pc === pc && pc.connectionState !== "connected") { notify("The call lost its connection."); endCall(true); } }, 12000);
+    }, delay);
   }
   function beginTimer() {
     if (S.timer) return;
@@ -304,7 +335,7 @@
   }
 
   function cleanup(msg) {
-    stopRing(); clearInterval(S.timer); S.timer = 0;
+    stopRing(); clearInterval(S.timer); S.timer = 0; clearTimeout(S.restartTimer); S.restarts = 0;
     var c = S.call; S.call = null;
     if (c && c.timeout) clearTimeout(c.timeout);
     try { if (S.pc) { S.pc.onconnectionstatechange = null; S.pc.close(); } } catch (e) {}

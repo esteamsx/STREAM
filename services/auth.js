@@ -14,6 +14,7 @@ import { channelCoinCost, dailyCoinClaimAmount, FREE_CHANNEL_REACTION_COST, FREE
 import { isFirstPremiumPayment, planPremiumReferralAwards } from "./premium-referral-rewards.js";
 import { sendVerificationCode, sendBanNotificationEmail, sendWithdrawalRequestEmail, sendNewDeviceLoginAlertEmail } from "./mailer.js";
 import { appendCoinLedger, coinLedgerMismatch, verifyCoinLedgerChain } from "./coin-ledger.js";
+import { messagingPatch, publicSettings } from "./chat-policy.js";
 import { finalizeCoinCreditPayment } from "./coin-payment-finalization.js";
 import { openDeviceSession, checkDeviceSession, touchDeviceSession, revokeDeviceSession, revokeAllDeviceSessions, TRUSTED_SESSION_TTL_MS } from "./device-sessions.js";
 import { createWeeklyActivityService } from "./weekly-activity.js";
@@ -606,6 +607,57 @@ async function updatePrivacySettings(uid, updates) {
   await db.collection("users").doc(uid).update(data);
   invalidateUserProfileCache(uid);
   return data;
+}
+
+async function updateMessagingSettings(uid, updates) {
+  const profile = await getUserProfile(uid);
+  if (!profile) throw Object.assign(new Error("Account not found."), { status: 404 });
+  const premium = isVerificationActive(profile) || isAdminEmail(profile.email);
+  const patch = messagingPatch(profile, updates, premium);
+  await db.collection("users").doc(uid).update(patch);
+  invalidateUserProfileCache(uid);
+  return publicSettings({ ...profile, ...patch }, premium);
+}
+
+/* Charges a sender for one chat message and creates the message in the SAME Firestore transaction, so a
+   payment can never exist without its message and a message can never exist without its payment.
+   The message document id is derived from the sender's client id, so a retry or a double tap finds the
+   existing message and is not charged again. */
+async function chargeForChatMessage({ senderUid, recipientUid, amount, messageRef, commit }) {
+  const cost = Math.floor(Number(amount));
+  if (!Number.isInteger(cost) || cost < 1) throw Object.assign(new Error("Invalid message charge."), { status: 400, code: "chat/bad_charge_amount" });
+  const senderRef = db.collection("users").doc(senderUid);
+  const recipientRef = db.collection("users").doc(recipientUid);
+  let balanceAfter = 0;
+  let duplicate = false;
+  await db.runTransaction(async (tx) => {
+    duplicate = false;
+    const [senderSnap, recipientSnap, messageSnap] = await Promise.all([tx.get(senderRef), tx.get(recipientRef), tx.get(messageRef)]);
+    if (messageSnap.exists) { duplicate = true; return; }
+    if (!senderSnap.exists) throw Object.assign(new Error("Account not found."), { status: 404 });
+    if (!recipientSnap.exists) throw Object.assign(new Error("User not found."), { status: 404 });
+    const senderData = senderSnap.data();
+    const recipientData = recipientSnap.data();
+    if (coinLedgerMismatch(senderData)) {
+      throw Object.assign(new Error("Your coin balance failed a security check. Contact support."), { status: 409, code: "coins/ledger-mismatch" });
+    }
+    assertCoinsAllowed(senderData);
+    const balance = senderData.coinBalance || 0;
+    if (balance < cost) {
+      throw Object.assign(new Error(`You need ${cost} coins to send this message. You have ${balance}.`), { status: 402, code: "coins/insufficient", need: cost, have: balance });
+    }
+    balanceAfter = balance - cost;
+    const senderLedger = appendCoinLedger(tx, senderRef, senderData, -cost, "chat_message_fee", { toUid: recipientUid, messageId: messageRef.id });
+    const recipientLedger = appendCoinLedger(tx, recipientRef, recipientData, cost, "chat_message_income", { fromUid: senderUid, messageId: messageRef.id });
+    tx.update(senderRef, { coinBalance: admin.firestore.FieldValue.increment(-cost), ...senderLedger });
+    tx.update(recipientRef, { coinBalance: admin.firestore.FieldValue.increment(cost), ...recipientLedger });
+    commit(tx);
+  });
+  if (!duplicate) {
+    invalidateUserProfileCache(senderUid);
+    invalidateUserProfileCache(recipientUid);
+  }
+  return { duplicate, spent: duplicate ? 0 : cost, balance: duplicate ? null : balanceAfter };
 }
 
 const MAX_WATCH_SYNC_SECONDS = 300;
@@ -6860,6 +6912,8 @@ export {
   addAltUsername,
   removeAltUsername,
   updatePrivacySettings,
+  updateMessagingSettings,
+  chargeForChatMessage,
   getWatchSeconds,
   addWatchSeconds,
   seedWatchSecondsIfEmpty,

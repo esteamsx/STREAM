@@ -27,10 +27,12 @@ export function createCallService({ chats, isPremium, iceServers = [] }) {
   const live = (id) => { const c = calls.get(id); return c && c.state !== "ended" ? c : null; };
 
   function stunAndTurn(forCall) {
-    const servers = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
-    // TURN relays carry media for people behind strict NATs. Credentials only go to call participants.
-    if (forCall) for (const s of iceServers) servers.push(s);
-    return servers;
+    /* The same STUN and TURN list the multiplayer games use for voice, so one relay setup serves both. */
+    const list = typeof iceServers === "function" ? iceServers() : iceServers;
+    const stunOnly = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+    if (!forCall) return stunOnly;
+    if (typeof iceServers === "function") return list.length ? list : stunOnly;
+    return [...stunOnly, ...list];
   }
 
   async function invite(uid, profile, to, kind) {
@@ -38,6 +40,7 @@ export function createCallService({ chats, isPremium, iceServers = [] }) {
     if (!isPremium(profile)) throw fail(402, "Calling is a Premium feature.", "premium_required");
     if (!to || to === uid) throw fail(400, "Invalid call.");
     if (!(await chats.areFriends(uid, to))) throw fail(403, "You can only call friends.");
+    if (chats.assertMayMessage) await chats.assertMayMessage(uid, to, profile);
     const callee = await chats.summary(to, profile);
     if (!callee) throw fail(404, "User not found.");
     if (busy.has(uid)) throw fail(409, "You're already in a call.", "busy_self");

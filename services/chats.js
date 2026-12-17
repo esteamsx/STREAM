@@ -15,6 +15,9 @@
 //   edit 1-2 | delete 1-2 | react 1 | archive 1 | disappearing timer 2 | view-once 1 transaction
 //   inbox, unread, typing, presence: memory only after one query per user.
 
+import { createHash } from "crypto";
+import { composeFor } from "./chat-policy.js";
+
 const MESSAGE_MAX_LEN = 2000;
 const IMAGE_MAX_CHARS = 600 * 1024;
 const AUDIO_MAX_CHARS = 780 * 1024;
@@ -61,13 +64,16 @@ function sniffAudio(dataUrl) {
 
 const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
 
-export function createChatsService({ db, admin, getUserProfile, getMutualUids, isVerificationActive, isAdminEmail, profilePhoto }) {
+export function createChatsService({ db, admin, getUserProfile, getMutualUids, isVerificationActive, isAdminEmail, profilePhoto, isPremium: isPremiumDep, chargeForChatMessage }) {
   const FieldValue = admin.firestore.FieldValue;
   const threads = new Map();
   const inboxes = new Map();
   const msgCache = new Map();
   const streams = new Map();
   const typingAt = new Map();
+
+  const isPremium = isPremiumDep || ((p) => !!p && ((isVerificationActive && isVerificationActive(p)) || (isAdminEmail && isAdminEmail(p.email))));
+  const paidMessageId = (uid, cid) => createHash("sha256").update(`${uid}:${cid}`).digest("hex").slice(0, 30);
 
   const threadId = (a, b) => [a, b].sort().join("_");
   const threadRef = (id) => db.collection("dmThreads").doc(id);
@@ -296,6 +302,7 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
       if (!before) { if (msgCache.size >= 400) msgCache.clear(); msgCache.set(id, { at: now, messages: raw, more }); }
     }
     const peerInfo = await loadPeer(peer, viewerProfile);
+    const compose = friends ? await composeBetween(uid, peer, viewerProfile) : null;
     const wm = t ? watermarks(t, uid, peerInfo && peerInfo.profile) : { peerDeliveredAt: 0, peerReadAt: 0 };
     return {
       messages: raw.filter((r) => visibleTo(r, uid, t, now)).map(toClient),
@@ -303,10 +310,39 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
       peer: peerInfo && peerInfo.summary,
       ...wm,
       canSend: friends,
+      compose,
       ttl: num(t && t.ttl),
       ttlBy: (t && t.ttlBy) || null,
       archived: !!(t && t.archived && t.archived[uid]),
     };
+  }
+
+  /* ---------- who can message whom, and what it costs ---------- */
+
+  async function composeBetween(uid, peer, senderProfile) {
+    const [recipient, sender] = await Promise.all([getUserProfile(peer).catch(() => null), senderProfile ? Promise.resolve(senderProfile) : getUserProfile(uid).catch(() => null)]);
+    const c = composeFor({ recipient: recipient || {}, recipientPremium: isPremium(recipient), senderPremium: isPremium(sender) });
+    const name = recipient ? [recipient.firstName, recipient.lastName].filter(Boolean).join(" ") || recipient.username || "" : "";
+    return { ...c, name, username: (recipient && recipient.username) || "" };
+  }
+
+  async function assertMayMessage(uid, peer, senderProfile) {
+    const c = await composeBetween(uid, peer, senderProfile);
+    if (!c.allowed) {
+      throw fail(403, c.reason === "no_one" ? `${c.name || "This person"} isn't accepting messages.` : `Only ${c.name || "Premium members"} can send message`, `chat/${c.reason}`);
+    }
+    return c;
+  }
+
+  async function broadcastPolicy(uid) {
+    try {
+      const friends = [...(await getMutualUids(uid))].slice(0, PRESENCE_FANOUT_MAX);
+      for (const f of friends) {
+        if (!isOnline(f)) continue;
+        const c = await composeBetween(f, uid, null);
+        emit(f, "chat", { t: "policy", peer: uid, compose: c });
+      }
+    } catch { /* best effort, the next open of the chat reads it again */ }
   }
 
   /* ---------- validation ---------- */
@@ -349,16 +385,15 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
   }
 
   // Core append used by send / forward / call records.
-  async function append(uid, peer, thread, fields, { unreadForPeer = true } = {}) {
+  async function append(uid, peer, thread, fields, { unreadForPeer = true, payment = null } = {}) {
     const id = threadId(uid, peer);
     const now = Date.now();
     const ttlMs = num(thread && thread.ttl) * 1000;
-    const msgRef = msgsOf(id).doc();
+    const msgRef = payment ? msgsOf(id).doc(paidMessageId(uid, payment.cid)) : msgsOf(id).doc();
     const doc = { from: uid, createdAt: now, deleted: false, kind: "text", text: "", ...fields, expiresAt: ttlMs ? now + ttlMs : null };
+    if (payment) doc.charge = payment.amount;
     // `expireAt` is a real Timestamp so Firestore's own TTL policy can delete the document for free.
     if (doc.expiresAt && admin.firestore.Timestamp && admin.firestore.Timestamp.fromMillis) doc.expireAt = admin.firestore.Timestamp.fromMillis(doc.expiresAt);
-    await msgRef.set(doc);
-
     const pv = previewOf(doc);
     const prev = thread || { unread: {} };
     const patch = {
@@ -368,7 +403,18 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     };
     const writePatch = { ...patch, unread: { [uid]: 0 }, readAt: { [uid]: now }, deliveredAt: { [uid]: now } };
     if (unreadForPeer) writePatch.unread[peer] = FieldValue.increment(1);
-    await threadRef(id).set(writePatch, { merge: true });
+
+    if (payment) {
+      const paid = await chargeForChatMessage({ senderUid: uid, recipientUid: peer, amount: payment.amount, messageRef: msgRef, commit: (tx) => { tx.set(msgRef, doc); tx.set(threadRef(id), writePatch, { merge: true }); } });
+      if (paid.duplicate) {
+        const prior = await msgRef.get();
+        return { raw: rawFrom(msgRef.id, prior.data() || doc), thread: thread || {}, duplicate: true, charged: 0, balance: null };
+      }
+      payment.result = paid;
+    } else {
+      await msgRef.set(doc);
+      await threadRef(id).set(writePatch, { merge: true });
+    }
 
     const next = putThread(id, {
       ...patch,
@@ -378,7 +424,7 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     touchInbox(uid, id); touchInbox(peer, id);
     const raw = rawFrom(msgRef.id, { ...doc, hasImage: doc.kind === "image", hasAudio: doc.kind === "audio" });
     cachePush(id, raw);
-    return { raw, thread: next };
+    return { raw, thread: next, charged: payment && payment.result ? payment.result.spent : 0, balance: payment && payment.result ? payment.result.balance : null };
   }
 
   function announce(uid, peer, { raw, thread }) {
@@ -389,9 +435,10 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     return pushUnread(peer);
   }
 
-  async function send(uid, peer, { text, attachment, viewOnce, replyToId, cid, forwarded = false }) {
+  async function send(uid, peer, { text, attachment, viewOnce, replyToId, cid, forwarded = false, senderProfile = null, confirmCharge = 0 }) {
     const { t } = await assertAccess(uid, peer, { needFriends: true });
     if (!(await summary(peer, null))) throw fail(404, "User not found.");
+    const policy = await assertMayMessage(uid, peer, senderProfile);
     const body = String(text || "").trim();
     const asViewOnce = !!viewOnce;
     if (asViewOnce && !(attachment && attachment.type === "image")) throw fail(400, "View once is for photos.");
@@ -407,6 +454,12 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
       const dup = cache.messages.find((m) => m.cid === cleanCid && m.from === uid);
       if (dup) return toClient(dup); // retry of a message that already went through
     }
+    if (policy.charge > 0) {
+      if (!cleanCid) throw fail(400, "This message can't be sent right now. Try again.", "chat/cid_required");
+      if (Number(confirmCharge) !== policy.charge) {
+        throw Object.assign(fail(402, `${policy.name || "This person"} charged you ${policy.charge} coins per message.`, "chat/payment_required"), { amount: policy.charge, peerName: policy.name });
+      }
+    }
     const replyTo = await lookupReply(id, replyToId);
 
     const fields = { text: asViewOnce ? "" : body, replyTo, cid: cleanCid, forwarded: !!forwarded };
@@ -416,12 +469,13 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
       if (att.type === "image") { fields.hasImage = true; fields.viewOnce = asViewOnce; fields.viewedAt = null; }
       else { fields.hasAudio = true; fields.audioDur = att.duration; fields.wave = att.wave; }
     }
-    const res = await append(uid, peer, t, fields);
+    const res = await append(uid, peer, t, fields, policy.charge > 0 ? { payment: { amount: policy.charge, cid: cleanCid } } : {});
+    if (res.duplicate) return { ...toClient(res.raw), charged: 0 };
     await announce(uid, peer, res);
-    return toClient(res.raw);
+    return policy.charge > 0 ? { ...toClient(res.raw), charged: res.charged, balance: res.balance } : toClient(res.raw);
   }
 
-  async function forward(uid, srcPeer, messageId, toUid) {
+  async function forward(uid, srcPeer, messageId, toUid, extra = {}) {
     await assertAccess(uid, srcPeer);
     const snap = await msgsOf(threadId(uid, srcPeer)).doc(String(messageId)).get();
     if (!snap.exists) throw fail(404, "Message not found.");
@@ -431,7 +485,7 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     const attachment = m.attachmentDataUrl
       ? (m.kind === "audio" ? { type: "audio", dataUrl: m.attachmentDataUrl, duration: m.audioDur, wave: m.wave } : { type: "image", dataUrl: m.attachmentDataUrl })
       : null;
-    return send(uid, toUid, { text: m.text, attachment, forwarded: true });
+    return send(uid, toUid, { text: m.text, attachment, forwarded: true, senderProfile: extra.senderProfile || null, confirmCharge: extra.confirmCharge || 0, cid: extra.cid || null });
   }
 
   async function edit(uid, peer, messageId, text) {
@@ -709,6 +763,7 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     const secs = Number(seconds);
     if (!TTL_OPTIONS.includes(secs)) throw fail(400, "That timer isn't available.");
     const { t } = await assertAccess(uid, peer, { needFriends: true });
+    await assertMayMessage(uid, peer, null);
     const id = threadId(uid, peer);
     if (num(t && t.ttl) === secs) return { ttl: secs };
     const now = Date.now();
@@ -751,6 +806,6 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
   return {
     connect, disconnect, getInbox, getFriends, getMessages, send, forward, edit, remove, react, viewOnce, getMedia,
     ack, markRead, typing, unreadSummary, areFriends, isOnline, summary, setArchived, deleteChat, restoreChat,
-    setDisappearing, recordCall, sweepExpired, emit, setOfflineHook: (fn) => { offlineHook = fn; },
+    setDisappearing, recordCall, assertMayMessage, composeBetween, broadcastPolicy, sweepExpired, emit, setOfflineHook: (fn) => { offlineHook = fn; },
   };
 }
