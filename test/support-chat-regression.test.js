@@ -36,3 +36,11 @@ test("Chats overlay uses a lighter veil and a clearer saturated glass surface", 
   assert.match(chats, /background:rgba\(10,10,15,\.34\);-webkit-backdrop-filter:blur\(3px\)/);
   assert.match(chats, /backdrop-filter:blur\(8px\) saturate\(1\.35\)/);
 });
+
+test("Chat profile and confirmation overlays use clearer translucent glass in both themes", () => {
+  assert.match(chats, /\.ch-sheetbk\{[^}]*background:rgba\(10,10,16,\.32\)[^}]*blur\(3px\)/);
+  assert.match(chats, /\.ch-sheet\{[^}]*rgba\(8,14,22,\.12\)[^}]*blur\(8px\) saturate\(1\.35\)/);
+  assert.match(chats, /\.ch-info\{[^}]*background:rgba\(10,10,15,\.32\)[^}]*blur\(3px\)/);
+  assert.match(chats, /rgba\(8,14,22,\.04\);-webkit-backdrop-filter:blur\(8px\) saturate\(1\.35\)/);
+  assert.match(chats, /:root\[data-theme='light'\] \.ch-sheet\{background:rgba\(255,255,255,\.72\)/);
+});
