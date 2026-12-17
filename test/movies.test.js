@@ -4,7 +4,7 @@ import http from "node:http";
 import fs from "node:fs";
 import { Writable } from "node:stream";
 import { getStatus, getHome, getCatalog, getSearch, getSuggest, getDetail, getStreams, proxyStream, normalizeItem, normalizeDetail, apiBase, resetCache, MovieError } from "../services/moviebox.js";
-import { registerMovieRoutes } from "../routes/movies.js";
+import { registerMovieRoutes, isTemporary480pUnlockActive } from "../routes/movies.js";
 import { VERIFICATION_PRICE_NGN, VERIFICATION_ROLLOVER_PRICE_NGN } from "../services/paystack.js";
 import { injectPromoSlot } from "../middleware/promo-slot.js";
 
@@ -69,6 +69,13 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const URL_BASE = "http://127.0.0.1:" + server.address().port;
 const reset = () => { resetCache(); state.calls = []; state.fail = {}; state.delay = 0; state.lastProxyRange = null; process.env.MOVIEBOX_API_URL = URL_BASE; };
 test.after(() => server.close());
+
+test("temporary 480p unlock is limited to 6pm-midnight Nigeria time today", () => {
+  assert.equal(isTemporary480pUnlockActive(Date.UTC(2026, 11, 17, 16, 59)), false, "before 6pm Lagos");
+  assert.equal(isTemporary480pUnlockActive(Date.UTC(2026, 11, 17, 17, 0)), true, "6pm Lagos start");
+  assert.equal(isTemporary480pUnlockActive(Date.UTC(2026, 11, 17, 22, 59)), true, "before midnight Lagos");
+  assert.equal(isTemporary480pUnlockActive(Date.UTC(2026, 11, 17, 23, 0)), false, "midnight Lagos expiry");
+});
 
 test("with no API address set, everything says so and nothing is called", async () => {
   delete process.env.MOVIEBOX_API_URL; resetCache(); state.calls = [];

@@ -2,6 +2,17 @@ import { Readable, pipeline } from "node:stream";
 import { getStatus, getHome, getCatalog, getSearch, getSuggest, getDetail, getStreams, proxyStream, MovieError } from "../services/moviebox.js";
 import { createMovieDownload, listMovieDownloads, getMovieDownload, retryMovieDownload, pauseMovieDownload, resumeMovieDownload, cancelMovieDownload, streamMovieDownload } from "../services/movie-download-manager.js";
 
+const TEMP_480P_UNLOCK_DATE_NG = "2026-12-17";
+const LAGOS_OFFSET_MS = 60 * 60 * 1000;
+const TEMP_480P_UNLOCK_START_MINUTE = 18 * 60;
+
+export function isTemporary480pUnlockActive(now = Date.now()) {
+  const lagos = new Date(Number(now) + LAGOS_OFFSET_MS);
+  const lagosDate = lagos.toISOString().slice(0, 10);
+  const lagosMinute = lagos.getUTCHours() * 60 + lagos.getUTCMinutes();
+  return lagosDate === TEMP_480P_UNLOCK_DATE_NG && lagosMinute >= TEMP_480P_UNLOCK_START_MINUTE;
+}
+
 /* Movies API for the /movies page. Browsing needs a signed-in account, but not verification; verification only gates
    higher-resolution downloads below. Data comes from the Moviebox-API through services/moviebox.js. */
 export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, isVerificationActive, isAdminEmail, listMovieWatchLater, getMovieWatchLater, saveMovieWatchLater, removeMovieWatchLater }) {
@@ -63,11 +74,14 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
     const profile = req.userProfile || (getUserProfile ? await getUserProfile(req.uid) : null);
     return !!(profile && ((isVerificationActive && isVerificationActive(profile)) || (isAdminEmail && isAdminEmail(profile.email))));
   }
+  function temporary480pFor(resolution) {
+    return String(resolution || "").replace(/p$/i, "") === "480" && isTemporary480pUnlockActive();
+  }
   router.post("/api/movies/download-jobs", requireAuth, requireSiteOrigin, limiter, async (req, res) => {
     try {
       const premium = await premiumFor(req);
       const resolution = String(req.body?.res || req.body?.resolution || "").replace(/p$/i, "");
-      if (!premium && resolution !== "360") return res.status(403).json({ error: "Higher resolutions require Premium.", code: "premium_required" });
+      if (!premium && resolution !== "360" && !temporary480pFor(resolution)) return res.status(403).json({ error: "Higher resolutions require Premium.", code: "premium_required" });
       const job = await createMovieDownload(req.uid, { ...req.body, resolution });
       res.status(202).set("Cache-Control", "no-store").json(job);
     } catch (e) {
@@ -112,7 +126,7 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
       const data = await getStreams(subjectId, slug, se, ep);
       const sources = (data.sources || []).map((source) => {
         const resolution = String(source.resolution || "").replace(/p$/i, "");
-        const free = resolution === "360";
+        const free = resolution === "360" || temporary480pFor(resolution);
         const allowed = premium || free;
         return {
           resolution: source.resolution, format: source.format, size: source.size,
@@ -128,7 +142,7 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
     try {
       const premium = await premiumFor(req);
       const resolution = String(req.query.res || "").replace(/p$/i, "");
-      if (!premium && resolution !== "360") return res.status(403).json({ error: "Higher resolutions require Premium.", code: "premium_required" });
+      if (!premium && resolution !== "360" && !temporary480pFor(resolution)) return res.status(403).json({ error: "Higher resolutions require Premium.", code: "premium_required" });
       const response = await proxyStream(String(req.params.subjectId), String(req.query.slug || ""), req.query.se, req.query.ep, resolution, req.get("range"));
       res.status(response.status);
       ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified"].forEach((key) => { const value = response.headers.get(key); if (value) res.set(key, value); });
@@ -154,7 +168,7 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
     try {
       const premium = await premiumFor(req);
       const resolution = String(req.query.res || "").replace(/p$/i, "");
-      if (!premium && resolution !== "360") return res.status(403).json({ error: "Higher resolutions require Premium.", code: "premium_required" });
+      if (!premium && resolution !== "360" && !temporary480pFor(resolution)) return res.status(403).json({ error: "Higher resolutions require Premium.", code: "premium_required" });
       const response = await proxyStream(String(req.params.subjectId), String(req.query.slug || ""), req.query.se, req.query.ep, resolution, req.get("range"));
       res.status(response.status);
       ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified"].forEach((key) => { const value = response.headers.get(key); if (value) res.set(key, value); });
