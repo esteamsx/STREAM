@@ -839,6 +839,10 @@ function esStartChatStream() {
     let d = null;
     try { d = JSON.parse(ev.data); } catch (e) { return; }
     if (d && d.t === "unread") esApplyChatUnread(d.total);
+    // Delivery receipts: this device has the message, so tell the server (the sender's single tick becomes two).
+    if (d && d.t === "pending") esAckChats(d.peers);
+    if (d && d.t === "msg" && !d.mine && !(window.__esChatViewing === d.peer && document.visibilityState === "visible")) esQueueAck(d.peer);
+    if (d && d.t === "call") esRouteCall(d);
     window.dispatchEvent(new CustomEvent("es-chat", { detail: d }));
   });
   src.onerror = () => {
@@ -848,8 +852,32 @@ function esStartChatStream() {
 }
 
 function esLoadChats() {
-  if (!esState.chatsLoad) esState.chatsLoad = import("/chats.js?v=1");
+  if (!esState.chatsLoad) esState.chatsLoad = import("/chats.js?v=2");
   return esState.chatsLoad;
+}
+
+function esAckChats(peers) {
+  if (!peers || !peers.length) return;
+  fetch("/api/chats/ack", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ peers: peers }) }).catch(() => {});
+}
+function esQueueAck(peer) {
+  esState.ackQueue = esState.ackQueue || new Set();
+  esState.ackQueue.add(peer);
+  clearTimeout(esState.ackTimer);
+  esState.ackTimer = setTimeout(() => { const peers = [...esState.ackQueue]; esState.ackQueue.clear(); esAckChats(peers); }, 500);
+}
+
+/* Incoming calls can arrive on any page: load the calling module on demand and hand it events in order. */
+function esRouteCall(d) {
+  if (window.EsCalls && window.EsCalls.__ready && !esState.callBuf) return; // its own listener receives it
+  esState.callBuf = esState.callBuf || [];
+  esState.callBuf.push(d);
+  if (esState.callLoading) return;
+  esState.callLoading = true;
+  import("/chat-calls.js?v=1").then(() => {
+    const buf = esState.callBuf; esState.callBuf = null; esState.callLoading = false;
+    buf.forEach((ev) => window.EsCalls.handle(ev));
+  }).catch(() => { esState.callBuf = null; esState.callLoading = false; });
 }
 
 window.EsChats = window.EsChats || {
@@ -1271,6 +1299,12 @@ function esBuildMenu() {
 
   section("Social");
   list.appendChild(link("/profile"));
+  // Chats: the bottom bar is hidden on desktop, so the menu is how desktop users reach it.
+  const chatsItem = action("Chats", ES_ICON_CHAT, function () { esCloseOverlay("esMenuOverlay"); window.EsChats.open(); });
+  chatsItem.setAttribute("id", "esMenuChats");
+  chatsItem.appendChild(esEl("span", { class: "es-count", "data-es-count": "chats", style: "position:static;margin-left:auto;border-color:transparent" }));
+  list.appendChild(chatsItem);
+  esSetCount("chats", esState.chatUnread || 0);
   list.appendChild(link("/achievements"));
   const notif = action("Notifications", ES_ICON_BELL, esOpenNotifications);
   notif.appendChild(esEl("span", { class: "notif-menu-dot js-dot" }));

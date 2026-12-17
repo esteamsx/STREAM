@@ -1,66 +1,89 @@
-// ES TEAMS direct messages between friends.
+// ES TEAMS direct messages between friends (friends = mutual follows).
 //
-// Modelled on the existing Customer Care chat: one thread document plus a `messages`
-// subcollection, unread counters on the thread, reply preview, delete-for-everyone and
-// image attachments. Realtime comes from an in-memory Server-Sent-Events hub (same idea as
-// the chess/ludo hubs), so there are NO Firestore listeners and no polling.
+// Storage reuses the Customer Care design: one thread document plus a `messages` subcollection.
+// Realtime is an in-memory Server-Sent-Events hub, so there are no Firestore listeners and no polling.
 //
-// Firestore cost, per action:
-//   send            2 writes  (message + thread merge)
-//   open a chat     1 query   (latest 30 messages, then served from memory for 10 min)
-//   mark read       1 write   only when the thread really had unread messages
-//   delete          1-2 writes
-//   inbox / unread  0 reads   after one query per user (kept up to date by events)
-//   typing/presence 0         memory only
+// Message status (WhatsApp rules) is derived from two per-thread watermarks, never from "is online":
+//   sent       accepted by the backend
+//   delivered  the recipient's device acknowledged receipt   (thread.deliveredAt[uid])
+//   read       the recipient opened the conversation          (thread.readAt[uid]), shown only if
+//              that recipient has Read Receipts enabled
+// The Inbox preview and the open conversation both use the same watermarks, so they always agree.
 //
-// Friends = mutual follows (the site's existing "Friends" state). One-way follows never count.
+// Firestore cost per action:
+//   send 2 writes | open chat 1 query then memory | read 1 write (only if unread) | delivered ack 1 write
+//   edit 1-2 | delete 1-2 | react 1 | archive 1 | disappearing timer 2 | view-once 1 transaction
+//   inbox, unread, typing, presence: memory only after one query per user.
 
 const MESSAGE_MAX_LEN = 2000;
 const IMAGE_MAX_CHARS = 600 * 1024;
-const DELETE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const AUDIO_MAX_CHARS = 780 * 1024;
+const AUDIO_MAX_SECONDS = 180;
+const EDIT_WINDOW_MS = 15 * 60 * 1000;
+const DELETE_WINDOW_MS = 48 * 60 * 60 * 1000;
 const PAGE_SIZE = 30;
 const MSG_CACHE_TTL_MS = 10 * 60 * 1000;
 const INBOX_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_STREAMS_PER_USER = 5;
 const PRESENCE_FANOUT_MAX = 500;
+const FRIEND_SEARCH_SCAN_MAX = 400;
+export const TTL_OPTIONS = [0, 24 * 60 * 60, 7 * 24 * 60 * 60, 90 * 24 * 60 * 60];
+export const REACTIONS = ["\u{1F44D}", "\u2764\uFE0F", "\u{1F602}", "\u{1F62E}", "\u{1F622}", "\u{1F64F}"];
 
 const IMAGE_URL = /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const AUDIO_URL = /^data:audio\/(?:webm|ogg|mp4|mpeg|wav|x-wav|aac|x-m4a)(?:;codecs=[A-Za-z0-9.,-]+)?;base64,[A-Za-z0-9+/=]+$/i;
 
+function bytesOf(dataUrl, n = 48) {
+  const i = dataUrl.indexOf(",") + 1;
+  return Buffer.from(dataUrl.slice(i, i + Math.ceil((n * 4) / 3)), "base64");
+}
 function sniffImage(dataUrl) {
   try {
-    const b = Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1, dataUrl.indexOf(",") + 40), "base64");
+    const b = bytesOf(dataUrl);
     if (b[0] === 0xff && b[1] === 0xd8) return true;
     if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return true;
     if (b.slice(0, 3).toString() === "GIF") return true;
     if (b.slice(0, 4).toString() === "RIFF" && b.slice(8, 12).toString() === "WEBP") return true;
-  } catch { /* fall through */ }
+  } catch { /* not an image */ }
+  return false;
+}
+function sniffAudio(dataUrl) {
+  try {
+    const b = bytesOf(dataUrl);
+    if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return true; // webm / matroska
+    if (b.slice(0, 4).toString() === "OggS") return true;
+    if (b.slice(4, 8).toString() === "ftyp") return true; // mp4 / m4a
+    if (b.slice(0, 3).toString() === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return true; // mp3 / aac
+    if (b.slice(0, 4).toString() === "RIFF" && b.slice(8, 12).toString() === "WAVE") return true;
+  } catch { /* not audio */ }
   return false;
 }
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
+const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
 
 export function createChatsService({ db, admin, getUserProfile, getMutualUids, isVerificationActive, isAdminEmail, profilePhoto }) {
   const FieldValue = admin.firestore.FieldValue;
-  const threads = new Map(); // threadId -> thread data (kept in sync by events)
-  const inboxes = new Map(); // uid -> { at, ids:Set }
-  const msgCache = new Map(); // threadId -> { at, messages:[ascending, no image data] }
-  const streams = new Map(); // uid -> Set(sink)
+  const threads = new Map();
+  const inboxes = new Map();
+  const msgCache = new Map();
+  const streams = new Map();
   const typingAt = new Map();
 
   const threadId = (a, b) => [a, b].sort().join("_");
   const threadRef = (id) => db.collection("dmThreads").doc(id);
+  const msgsOf = (id) => threadRef(id).collection("messages");
   const peerOf = (t, uid) => (t.members[0] === uid ? t.members[1] : t.members[0]);
+  const num = (v) => Number(v) || 0;
 
   /* ---------- realtime hub ---------- */
 
   function emit(uid, event, data) {
     const set = streams.get(uid);
     if (!set) return;
-    for (const sink of set) {
-      try { sink.send(event, data); } catch { /* closed sinks are removed by the close handler */ }
-    }
+    for (const sink of set) { try { sink.send(event, data); } catch { /* closed sinks are removed on close */ } }
   }
   const isOnline = (uid) => streams.has(uid) && streams.get(uid).size > 0;
+  let offlineHook = null;
 
   async function broadcastPresence(uid, profile, online) {
     if (profile && profile.showActiveStatus === false) return; // privacy: never announce
@@ -78,7 +101,13 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     set.add(sink);
     sink.profile = profile;
     if (first) broadcastPresence(uid, profile, true);
-    try { sink.send("chat", { t: "unread", ...(await unreadSummary(uid)) }); } catch { /* ignore */ }
+    try {
+      sink.send("chat", { t: "unread", ...(await unreadSummary(uid)) });
+      // Messages that arrived while this user had no connected device. The client acknowledges them,
+      // which is what turns the sender's single tick into two.
+      const pending = await pendingDelivery(uid);
+      if (pending.length) sink.send("chat", { t: "pending", peers: pending });
+    } catch { /* ignore */ }
     return true;
   }
 
@@ -89,31 +118,49 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     if (set.size === 0) {
       streams.delete(uid);
       broadcastPresence(uid, sink.profile, false);
+      if (offlineHook) offlineHook(uid);
     }
   }
 
-  /* ---------- people ---------- */
+  /* ---------- people + status rules ---------- */
 
   async function areFriends(a, b) {
     if (!a || !b || a === b) return false;
-    const mine = await getMutualUids(a);
-    return mine.has(b);
+    return (await getMutualUids(a)).has(b);
   }
 
-  async function summary(peerUid, viewerProfile) {
+  async function loadPeer(peerUid, viewerProfile) {
     const p = await getUserProfile(peerUid).catch(() => null);
     if (!p || p.pendingDeletion || p.banned || !p.username) return null;
     const shares = p.showActiveStatus !== false && (!viewerProfile || viewerProfile.showActiveStatus !== false);
     return {
-      uid: peerUid,
-      username: p.username,
-      name: [p.firstName, p.lastName].filter(Boolean).join(" "),
-      photo: profilePhoto(peerUid, p),
-      verified: !!((isVerificationActive && isVerificationActive(p)) || (isAdminEmail && isAdminEmail(p.email))),
-      // WhatsApp-style reciprocity: if either person hides Active Status, neither sees it.
-      online: shares && isOnline(peerUid),
-      lastActiveAt: shares ? p.lastActiveAt || null : null,
+      profile: p,
+      summary: {
+        uid: peerUid,
+        username: p.username,
+        name: [p.firstName, p.lastName].filter(Boolean).join(" "),
+        photo: profilePhoto(peerUid, p),
+        verified: !!((isVerificationActive && isVerificationActive(p)) || (isAdminEmail && isAdminEmail(p.email))),
+        // Reciprocal like WhatsApp: if either person hides Active Status, neither sees it.
+        online: shares && isOnline(peerUid),
+        lastActiveAt: shares ? p.lastActiveAt || null : null,
+      },
     };
+  }
+  const summary = async (peerUid, viewerProfile) => (await loadPeer(peerUid, viewerProfile))?.summary || null;
+
+  /* The single source of truth for ticks. `peerProfile` decides whether read state may be shown. */
+  function watermarks(thread, viewerUid, peerProfile) {
+    const peer = peerOf(thread, viewerUid);
+    const read = num(thread.readAt && thread.readAt[peer]);
+    const delivered = Math.max(num(thread.deliveredAt && thread.deliveredAt[peer]), read); // read implies delivered
+    const shareRead = !peerProfile || peerProfile.readReceipts !== false;
+    return { peerDeliveredAt: delivered, peerReadAt: shareRead ? read : 0 };
+  }
+  function statusOf(createdAt, wm) {
+    if (createdAt <= wm.peerReadAt) return "read";
+    if (createdAt <= wm.peerDeliveredAt) return "delivered";
+    return "sent";
   }
 
   /* ---------- threads ---------- */
@@ -126,7 +173,7 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     snap.forEach((d) => {
       ids.add(d.id);
       const cached = threads.get(d.id);
-      if (!cached || (cached.updatedAt || 0) <= (d.data().updatedAt || 0)) threads.set(d.id, { id: d.id, ...d.data() });
+      if (!cached || num(cached.updatedAt) <= num(d.data().updatedAt)) threads.set(d.id, { id: d.id, ...d.data() });
     });
     if (inboxes.size >= 5000) inboxes.clear();
     inboxes.set(uid, { at: Date.now(), ids });
@@ -142,10 +189,17 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     return t;
   }
 
-  function touchInbox(uid, id) {
-    const box = inboxes.get(uid);
-    if (box) box.ids.add(id);
+  function putThread(id, patch) {
+    const prev = threads.get(id) || { id, unread: {}, readAt: {}, deliveredAt: {}, archived: {}, clearedAt: {}, hiddenLast: {} };
+    const next = { ...prev };
+    for (const [k, v] of Object.entries(patch)) next[k] = v && typeof v === "object" && !Array.isArray(v) ? { ...(prev[k] || {}), ...v } : v;
+    threads.set(id, next);
+    return next;
   }
+  const touchInbox = (uid, id) => { const box = inboxes.get(uid); if (box) box.ids.add(id); };
+
+  const clearedFor = (t, uid) => num(t.clearedAt && t.clearedAt[uid]);
+  const isCleared = (t, uid) => clearedFor(t, uid) >= num(t.lastMessageAt);
 
   async function unreadSummary(uid) {
     const ids = await loadInbox(uid);
@@ -153,68 +207,66 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     const byPeer = {};
     for (const id of ids) {
       const t = threads.get(id);
-      const n = t && t.unread ? Number(t.unread[uid]) || 0 : 0;
-      if (n > 0) { total += n; byPeer[peerOf(t, uid)] = n; }
+      const n = t && t.unread ? num(t.unread[uid]) : 0;
+      if (n > 0 && !isCleared(t, uid)) { total += n; byPeer[peerOf(t, uid)] = n; }
     }
     return { total, conversations: Object.keys(byPeer).length, byPeer };
   }
+  const pushUnread = async (uid) => { try { emit(uid, "chat", { t: "unread", ...(await unreadSummary(uid)) }); } catch { /* next event refreshes */ } };
 
-  const pushUnread = async (uid) => { try { emit(uid, "chat", { t: "unread", ...(await unreadSummary(uid)) }); } catch { /* the next event refreshes it */ } };
-
-  async function getInbox(uid, viewerProfile) {
+  async function pendingDelivery(uid) {
     const ids = await loadInbox(uid);
-    const rows = [];
+    const out = [];
     for (const id of ids) {
       const t = threads.get(id);
-      if (!t || !t.lastMessageAt) continue;
-      rows.push(t);
-    }
-    rows.sort((a, b) => {
-      const ua = (a.unread && a.unread[uid]) > 0 ? 1 : 0;
-      const ub = (b.unread && b.unread[uid]) > 0 ? 1 : 0;
-      return ub - ua || (b.lastMessageAt || 0) - (a.lastMessageAt || 0);
-    });
-    const out = [];
-    for (const t of rows.slice(0, 100)) {
-      const peer = await summary(peerOf(t, uid), viewerProfile);
-      if (!peer) continue;
-      out.push({
-        peer,
-        last: { text: t.lastMessageText || "", type: t.lastMessageType || "", at: t.lastMessageAt, mine: t.lastSenderUid === uid },
-        unread: Number(t.unread && t.unread[uid]) || 0,
-        peerReadAt: Number(t.readAt && t.readAt[peerOf(t, uid)]) || 0,
-      });
+      if (t && t.lastSenderUid && t.lastSenderUid !== uid && num(t.lastMessageAt) > num(t.deliveredAt && t.deliveredAt[uid])) out.push(peerOf(t, uid));
     }
     return out;
   }
 
-  async function getFriends(uid, viewerProfile, offset, limit) {
-    const mutual = [...(await getMutualUids(uid))];
-    const ids = await loadInbox(uid);
-    const lastAt = (peer) => { const t = threads.get(threadId(uid, peer)); return ids.has(threadId(uid, peer)) && t ? t.lastMessageAt || 0 : 0; };
-    mutual.sort((a, b) => lastAt(b) - lastAt(a));
-    const page = mutual.slice(offset, offset + limit);
-    const friends = [];
-    for (const f of page) {
-      const s = await summary(f, viewerProfile);
-      if (s) friends.push(s);
-    }
-    return { friends, next: offset + limit < mutual.length ? offset + limit : null, total: mutual.length };
+  /* ---------- messages: shapes, visibility, previews ---------- */
+
+  function previewOf(m) {
+    if (m.deleted) return { text: "", type: "deleted" };
+    if (m.kind === "call") return { text: "", type: "call", call: m.call };
+    if (m.kind === "audio") return { text: "", type: "audio", dur: m.audioDur };
+    if (m.kind === "image") return { text: m.viewOnce ? "" : m.text || "", type: m.viewOnce ? "viewonce" : "image" };
+    return { text: String(m.text || "").slice(0, 120), type: "" };
   }
 
-  /* ---------- messages ---------- */
+  // Raw entries are what the cache holds (never media bytes). toClient() is what a viewer receives.
+  function rawFrom(id, m) {
+    return {
+      id, from: m.from, kind: m.kind || "text", text: m.deleted ? "" : m.text || "", createdAt: m.createdAt,
+      deleted: !!m.deleted, replyTo: m.replyTo || null, editedAt: m.editedAt || null, forwarded: !!m.forwarded,
+      hasImage: !!m.hasImage && !m.deleted && !m.viewedAt, hasAudio: !!m.hasAudio && !m.deleted,
+      viewOnce: !!m.viewOnce && !m.deleted, viewedAt: m.viewedAt || null,
+      audioDur: m.audioDur || 0, wave: m.wave || null, call: m.call || null, sys: m.sys || null,
+      reactions: m.reactions || {}, expiresAt: m.expiresAt || null, cid: m.cid || null, hiddenFor: m.hiddenFor || [],
+    };
+  }
+  function toClient(r) {
+    const { hiddenFor, ...rest } = r;
+    return rest;
+  }
+  const expired = (r, now) => !!r.expiresAt && r.expiresAt <= now;
+  const visibleTo = (r, uid, thread, now) => !expired(r, now) && !r.hiddenFor.includes(uid) && r.createdAt > clearedFor(thread || {}, uid);
 
-  const publicMessage = (id, m) => ({
-    id,
-    from: m.from,
-    text: m.deleted ? "" : m.text || "",
-    createdAt: m.createdAt,
-    deleted: !!m.deleted,
-    replyTo: m.replyTo || null,
-    hasImage: !!m.hasImage && !m.deleted,
-    deliveredAt: m.deliveredAt || null,
-    cid: m.cid || null,
-  });
+  function cacheMessages(id) {
+    const c = msgCache.get(id);
+    return c && Date.now() - c.at < MSG_CACHE_TTL_MS ? c : null;
+  }
+  function cachePush(id, raw) {
+    const c = msgCache.get(id);
+    if (c) c.messages = [...c.messages.filter((x) => x.id !== raw.id), raw].slice(-60);
+  }
+  function cachePatch(id, mid, patch) {
+    const c = msgCache.get(id);
+    if (c) c.messages = c.messages.map((x) => (x.id === mid ? { ...x, ...patch } : x));
+  }
+  async function purge(id, ids) {
+    try { await Promise.all(ids.map((mid) => msgsOf(id).doc(mid).delete())); } catch { /* best effort; the sweeper retries */ }
+  }
 
   async function assertAccess(uid, peer, { needFriends = false } = {}) {
     if (!peer || peer === uid) throw fail(400, "Invalid chat.");
@@ -228,190 +280,477 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
   async function getMessages(uid, peer, viewerProfile, before) {
     const { t, friends } = await assertAccess(uid, peer);
     const id = threadId(uid, peer);
-    let messages;
-    const cached = msgCache.get(id);
-    if (!before && cached && Date.now() - cached.at < MSG_CACHE_TTL_MS) {
-      messages = cached.messages;
-    } else {
-      let q = threadRef(id).collection("messages").orderBy("createdAt", "desc");
+    const now = Date.now();
+    let raw;
+    let more;
+    const cached = !before && cacheMessages(id);
+    if (cached) { raw = cached.messages; more = cached.more; }
+    else {
+      let q = msgsOf(id).orderBy("createdAt", "desc");
       if (before) q = q.startAfter(Number(before));
       const snap = await q.limit(PAGE_SIZE).get();
-      messages = snap.docs.map((d) => publicMessage(d.id, d.data())).reverse();
-      if (!before) {
-        if (msgCache.size >= 400) msgCache.clear();
-        msgCache.set(id, { at: Date.now(), messages });
-      }
+      raw = snap.docs.map((d) => rawFrom(d.id, d.data())).reverse();
+      more = snap.docs.length >= PAGE_SIZE;
+      const dead = raw.filter((r) => expired(r, now)).map((r) => r.id);
+      if (dead.length) purge(id, dead); // lazy cleanup of anything that expired but is still stored
+      if (!before) { if (msgCache.size >= 400) msgCache.clear(); msgCache.set(id, { at: now, messages: raw, more }); }
     }
+    const peerInfo = await loadPeer(peer, viewerProfile);
+    const wm = t ? watermarks(t, uid, peerInfo && peerInfo.profile) : { peerDeliveredAt: 0, peerReadAt: 0 };
     return {
-      messages,
-      hasMore: messages.length >= PAGE_SIZE,
-      peer: await summary(peer, viewerProfile),
-      peerReadAt: Number(t && t.readAt && t.readAt[peer]) || 0,
+      messages: raw.filter((r) => visibleTo(r, uid, t, now)).map(toClient),
+      hasMore: more,
+      peer: peerInfo && peerInfo.summary,
+      ...wm,
       canSend: friends,
+      ttl: num(t && t.ttl),
+      ttlBy: (t && t.ttlBy) || null,
+      archived: !!(t && t.archived && t.archived[uid]),
     };
   }
 
-  function validateImage(att) {
+  /* ---------- validation ---------- */
+
+  function validateAttachment(att, viewOnce) {
     if (!att) return null;
     const url = att.dataUrl;
-    if (att.type !== "image" || typeof url !== "string" || !IMAGE_URL.test(url)) throw fail(400, "That image couldn't be read.");
-    if (url.length > IMAGE_MAX_CHARS) throw fail(400, "That image is too large.");
-    if (!sniffImage(url)) throw fail(400, "That doesn't look like a valid image.");
-    return url;
+    if (att.type === "image") {
+      if (typeof url !== "string" || !IMAGE_URL.test(url)) throw fail(400, "That image couldn't be read.");
+      if (url.length > IMAGE_MAX_CHARS) throw fail(400, "That image is too large.");
+      if (!sniffImage(url)) throw fail(400, "That doesn't look like a valid image.");
+      return { type: "image", dataUrl: url };
+    }
+    if (att.type === "audio") {
+      if (viewOnce) throw fail(400, "Voice messages can't be sent as view once.");
+      if (typeof url !== "string" || !AUDIO_URL.test(url)) throw fail(400, "That recording couldn't be read.");
+      if (url.length > AUDIO_MAX_CHARS) throw fail(400, "That recording is too long.");
+      if (!sniffAudio(url)) throw fail(400, "That doesn't look like a valid recording.");
+      const dur = Math.round(Number(att.duration));
+      if (!(dur >= 1 && dur <= AUDIO_MAX_SECONDS)) throw fail(400, "Voice messages can be up to 3 minutes.");
+      const wave = Array.isArray(att.wave) ? att.wave.slice(0, 64).map((n) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)))) : null;
+      return { type: "audio", dataUrl: url, duration: dur, wave };
+    }
+    throw fail(400, "That attachment isn't supported.");
   }
 
-  async function send(uid, peer, { text, attachment, replyToId, cid }) {
+  /* ---------- writing messages ---------- */
+
+  async function lookupReply(id, replyToId) {
+    if (!replyToId) return null;
+    const cache = cacheMessages(id);
+    let r = cache && cache.messages.find((m) => m.id === replyToId);
+    if (!r) {
+      const snap = await msgsOf(id).doc(String(replyToId)).get();
+      if (snap.exists) r = rawFrom(snap.id, snap.data());
+    }
+    if (!r || r.deleted) return null;
+    const label = r.kind === "audio" ? "Voice message" : r.kind === "image" ? (r.viewOnce ? "Photo" : r.text || "Photo") : r.text;
+    return { id: r.id, from: r.from, text: String(label || "").slice(0, 200), kind: r.kind };
+  }
+
+  // Core append used by send / forward / call records.
+  async function append(uid, peer, thread, fields, { unreadForPeer = true } = {}) {
+    const id = threadId(uid, peer);
+    const now = Date.now();
+    const ttlMs = num(thread && thread.ttl) * 1000;
+    const msgRef = msgsOf(id).doc();
+    const doc = { from: uid, createdAt: now, deleted: false, kind: "text", text: "", ...fields, expiresAt: ttlMs ? now + ttlMs : null };
+    // `expireAt` is a real Timestamp so Firestore's own TTL policy can delete the document for free.
+    if (doc.expiresAt && admin.firestore.Timestamp && admin.firestore.Timestamp.fromMillis) doc.expireAt = admin.firestore.Timestamp.fromMillis(doc.expiresAt);
+    await msgRef.set(doc);
+
+    const pv = previewOf(doc);
+    const prev = thread || { unread: {} };
+    const patch = {
+      members: [uid, peer].sort(), updatedAt: now,
+      lastMessageText: pv.text, lastMessageType: pv.type, lastMessageAt: now, lastSenderUid: uid,
+      lastMessageId: msgRef.id, lastExpiresAt: doc.expiresAt, lastCall: pv.call || null, lastDur: pv.dur || 0,
+    };
+    const writePatch = { ...patch, unread: { [uid]: 0 }, readAt: { [uid]: now }, deliveredAt: { [uid]: now } };
+    if (unreadForPeer) writePatch.unread[peer] = FieldValue.increment(1);
+    await threadRef(id).set(writePatch, { merge: true });
+
+    const next = putThread(id, {
+      ...patch,
+      unread: { [uid]: 0, [peer]: num(prev.unread && prev.unread[peer]) + (unreadForPeer ? 1 : 0) },
+      readAt: { [uid]: now }, deliveredAt: { [uid]: now },
+    });
+    touchInbox(uid, id); touchInbox(peer, id);
+    const raw = rawFrom(msgRef.id, { ...doc, hasImage: doc.kind === "image", hasAudio: doc.kind === "audio" });
+    cachePush(id, raw);
+    return { raw, thread: next };
+  }
+
+  function announce(uid, peer, { raw, thread }) {
+    const message = toClient(raw);
+    const last = { text: thread.lastMessageText, type: thread.lastMessageType, at: thread.lastMessageAt, id: thread.lastMessageId, call: thread.lastCall, dur: thread.lastDur };
+    emit(peer, "chat", { t: "msg", peer: uid, message, last });
+    emit(uid, "chat", { t: "msg", peer, message, mine: true, last });
+    return pushUnread(peer);
+  }
+
+  async function send(uid, peer, { text, attachment, viewOnce, replyToId, cid, forwarded = false }) {
     const { t } = await assertAccess(uid, peer, { needFriends: true });
-    const peerSummary = await summary(peer, null);
-    if (!peerSummary) throw fail(404, "User not found.");
+    if (!(await summary(peer, null))) throw fail(404, "User not found.");
     const body = String(text || "").trim();
-    const image = validateImage(attachment);
-    if (!body && !image) throw fail(400, "Type a message first.");
+    const asViewOnce = !!viewOnce;
+    if (asViewOnce && !(attachment && attachment.type === "image")) throw fail(400, "View once is for photos.");
+    const att = validateAttachment(attachment, asViewOnce);
+    if (!body && !att) throw fail(400, "Type a message first.");
     if (body.length > MESSAGE_MAX_LEN) throw fail(400, "Message is too long.");
+    if (att && att.type === "audio" && body) throw fail(400, "Voice messages can't have a caption.");
     const id = threadId(uid, peer);
     const cleanCid = cid ? String(cid).slice(0, 40) : null;
 
-    const cache = msgCache.get(id);
+    const cache = cacheMessages(id);
     if (cleanCid && cache) {
       const dup = cache.messages.find((m) => m.cid === cleanCid && m.from === uid);
-      if (dup) return dup; // retry of a message that already went through
+      if (dup) return toClient(dup); // retry of a message that already went through
     }
+    const replyTo = await lookupReply(id, replyToId);
 
-    let replyTo = null;
-    if (replyToId) {
-      let replied = cache && cache.messages.find((m) => m.id === replyToId);
-      if (!replied) {
-        const snap = await threadRef(id).collection("messages").doc(String(replyToId)).get();
-        if (snap.exists) replied = publicMessage(snap.id, snap.data());
-      }
-      if (replied && !replied.deleted) {
-        replyTo = { id: replied.id, from: replied.from, text: (replied.text || (replied.hasImage ? "Photo" : "")).slice(0, 200) };
-      }
+    const fields = { text: asViewOnce ? "" : body, replyTo, cid: cleanCid, forwarded: !!forwarded };
+    if (att) {
+      fields.kind = att.type;
+      fields.attachmentDataUrl = att.dataUrl;
+      if (att.type === "image") { fields.hasImage = true; fields.viewOnce = asViewOnce; fields.viewedAt = null; }
+      else { fields.hasAudio = true; fields.audioDur = att.duration; fields.wave = att.wave; }
     }
-
-    const now = Date.now();
-    const delivered = isOnline(peer) ? now : null;
-    const msgRef = threadRef(id).collection("messages").doc();
-    const doc = {
-      from: uid,
-      text: body,
-      createdAt: now,
-      replyTo,
-      hasImage: !!image,
-      attachmentDataUrl: image || null,
-      deliveredAt: delivered,
-      cid: cleanCid,
-      deleted: false,
-    };
-    await msgRef.set(doc);
-    const preview = body || "Photo";
-    await threadRef(id).set(
-      {
-        members: [uid, peer].sort(),
-        lastMessageText: preview.slice(0, 120),
-        lastMessageType: body ? "" : "image",
-        lastMessageAt: now,
-        lastSenderUid: uid,
-        updatedAt: now,
-        unread: { [uid]: 0, [peer]: FieldValue.increment(1) },
-        readAt: { [uid]: now },
-      },
-      { merge: true }
-    );
-
-    const prev = t || { id, members: [uid, peer].sort(), unread: {}, readAt: {} };
-    const next = {
-      ...prev,
-      lastMessageText: preview.slice(0, 120),
-      lastMessageType: body ? "" : "image",
-      lastMessageAt: now,
-      lastSenderUid: uid,
-      updatedAt: now,
-      unread: { ...(prev.unread || {}), [uid]: 0, [peer]: (Number(prev.unread && prev.unread[peer]) || 0) + 1 },
-      readAt: { ...(prev.readAt || {}), [uid]: now },
-    };
-    threads.set(id, next);
-    touchInbox(uid, id);
-    touchInbox(peer, id);
-
-    const message = publicMessage(msgRef.id, doc);
-    const c = msgCache.get(id);
-    if (c) c.messages = [...c.messages, message].slice(-60);
-
-    emit(peer, "chat", { t: "msg", peer: uid, message, last: { text: next.lastMessageText, type: next.lastMessageType, at: now } });
-    emit(uid, "chat", { t: "msg", peer, message, mine: true, last: { text: next.lastMessageText, type: next.lastMessageType, at: now } });
-    await pushUnread(peer);
-    return message;
+    const res = await append(uid, peer, t, fields);
+    await announce(uid, peer, res);
+    return toClient(res.raw);
   }
 
-  async function markRead(uid, peer) {
-    const id = threadId(uid, peer);
-    const t = await getThread(id);
-    if (!t || !t.members.includes(uid)) return { ok: true, cleared: 0 };
-    const n = Number(t.unread && t.unread[uid]) || 0;
-    if (n <= 0) return { ok: true, cleared: 0 }; // nothing unread: no write
-    const now = Date.now();
-    await threadRef(id).update({ [`unread.${uid}`]: 0, [`readAt.${uid}`]: now });
-    threads.set(id, { ...t, unread: { ...(t.unread || {}), [uid]: 0 }, readAt: { ...(t.readAt || {}), [uid]: now } });
-    emit(peer, "chat", { t: "read", peer: uid, at: now });
-    await pushUnread(uid); // keeps every open tab/device of the reader in sync
-    return { ok: true, cleared: n, at: now };
+  async function forward(uid, srcPeer, messageId, toUid) {
+    await assertAccess(uid, srcPeer);
+    const snap = await msgsOf(threadId(uid, srcPeer)).doc(String(messageId)).get();
+    if (!snap.exists) throw fail(404, "Message not found.");
+    const m = snap.data();
+    if (m.deleted || m.viewOnce || (m.kind !== "text" && m.kind !== "image" && m.kind !== "audio")) throw fail(400, "This message can't be forwarded.");
+    if (m.expiresAt && m.expiresAt <= Date.now()) throw fail(404, "Message not found.");
+    const attachment = m.attachmentDataUrl
+      ? (m.kind === "audio" ? { type: "audio", dataUrl: m.attachmentDataUrl, duration: m.audioDur, wave: m.wave } : { type: "image", dataUrl: m.attachmentDataUrl })
+      : null;
+    return send(uid, toUid, { text: m.text, attachment, forwarded: true });
   }
 
-  async function remove(uid, peer, messageId) {
+  async function edit(uid, peer, messageId, text) {
     const id = threadId(uid, peer);
-    const t = await getThread(id);
-    if (!t) throw fail(404, "Message not found.");
-    const ref = threadRef(id).collection("messages").doc(String(messageId));
+    const { t } = await assertAccess(uid, peer);
+    const ref = msgsOf(id).doc(String(messageId));
     const snap = await ref.get();
     if (!snap.exists) throw fail(404, "Message not found.");
     const m = snap.data();
-    if (m.from !== uid) throw fail(403, "You can only delete your own messages.");
+    const body = String(text || "").trim();
+    if (m.from !== uid) throw fail(403, "You can only edit your own messages.");
+    if (m.deleted) throw fail(400, "This message was deleted.");
+    if (m.kind !== "text") throw fail(400, "Only text messages can be edited.");
+    if (m.expiresAt && m.expiresAt <= Date.now()) throw fail(404, "Message not found.");
+    if (Date.now() - m.createdAt > EDIT_WINDOW_MS) throw fail(400, "Messages can only be edited for 15 minutes.");
+    if (!body) throw fail(400, "A message can't be empty.");
+    if (body.length > MESSAGE_MAX_LEN) throw fail(400, "Message is too long.");
+    if (body === m.text) return { id: messageId, text: body, editedAt: m.editedAt || null };
+    const editedAt = Date.now();
+    await ref.update({ text: body, editedAt });
+    cachePatch(id, messageId, { text: body, editedAt });
+    let last = null;
+    if (t && t.lastMessageId === messageId) {
+      await threadRef(id).update({ lastMessageText: body.slice(0, 120) });
+      putThread(id, { lastMessageText: body.slice(0, 120) });
+      last = { text: body.slice(0, 120), type: "" };
+    }
+    emit(peer, "chat", { t: "edit", peer: uid, id: messageId, text: body, editedAt, last });
+    emit(uid, "chat", { t: "edit", peer, id: messageId, text: body, editedAt, last, mine: true });
+    return { id: messageId, text: body, editedAt };
+  }
+
+  async function remove(uid, peer, messageId, scope = "everyone") {
+    const id = threadId(uid, peer);
+    const { t } = await assertAccess(uid, peer);
+    if (!t) throw fail(404, "Message not found.");
+    const ref = msgsOf(id).doc(String(messageId));
+    const snap = await ref.get();
+    if (!snap.exists) throw fail(404, "Message not found.");
+    const m = snap.data();
+
+    if (scope === "me") {
+      const hidden = Array.isArray(m.hiddenFor) ? m.hiddenFor : [];
+      if (!hidden.includes(uid)) {
+        await ref.update({ hiddenFor: FieldValue.arrayUnion(uid) });
+        cachePatch(id, messageId, { hiddenFor: [...hidden, uid] });
+      }
+      if (t.lastMessageId === messageId) {
+        await threadRef(id).update({ [`hiddenLast.${uid}`]: m.createdAt });
+        putThread(id, { hiddenLast: { [uid]: m.createdAt } });
+      }
+      emit(uid, "chat", { t: "hide", peer, id: messageId });
+      return { ok: true };
+    }
+
+    if (m.from !== uid) throw fail(403, "You can only delete your own messages for everyone.");
     if (m.deleted) return { ok: true };
-    if (Date.now() - m.createdAt > DELETE_WINDOW_MS) throw fail(400, "This message can no longer be deleted.");
-    await ref.update({ deleted: true, text: "", hasImage: false, attachmentDataUrl: null, replyTo: null });
+    if (Date.now() - m.createdAt > DELETE_WINDOW_MS) throw fail(400, "This message can no longer be deleted for everyone.");
+    await ref.update({ deleted: true, text: "", hasImage: false, hasAudio: false, attachmentDataUrl: null, replyTo: null, reactions: {}, viewOnce: false });
 
     const patch = {};
-    const peerUnread = Number(t.unread && t.unread[peer]) || 0;
-    const peerReadAt = Number(t.readAt && t.readAt[peer]) || 0;
-    if (peerUnread > 0 && m.createdAt > peerReadAt) patch[`unread.${peer}`] = FieldValue.increment(-1);
-    if (m.createdAt === t.lastMessageAt) { patch.lastMessageText = ""; patch.lastMessageType = "deleted"; }
+    const peerUnread = num(t.unread && t.unread[peer]);
+    if (peerUnread > 0 && m.createdAt > num(t.readAt && t.readAt[peer])) patch[`unread.${peer}`] = FieldValue.increment(-1);
+    const wasLast = t.lastMessageId === messageId;
+    if (wasLast) { patch.lastMessageText = ""; patch.lastMessageType = "deleted"; patch.lastCall = null; }
     if (Object.keys(patch).length) await threadRef(id).update(patch);
-
-    const next = { ...t, unread: { ...(t.unread || {}) } };
-    if (patch[`unread.${peer}`]) next.unread[peer] = Math.max(0, peerUnread - 1);
-    if (patch.lastMessageType) { next.lastMessageText = ""; next.lastMessageType = "deleted"; }
-    threads.set(id, next);
-    const c = msgCache.get(id);
-    if (c) c.messages = c.messages.map((x) => (x.id === messageId ? { ...x, text: "", deleted: true, hasImage: false, replyTo: null } : x));
-    emit(peer, "chat", { t: "del", peer: uid, id: messageId, last: { text: next.lastMessageText, type: next.lastMessageType } });
-    emit(uid, "chat", { t: "del", peer, id: messageId, mine: true, last: { text: next.lastMessageText, type: next.lastMessageType } });
+    const local = {};
+    if (patch[`unread.${peer}`]) local.unread = { [peer]: Math.max(0, peerUnread - 1) };
+    if (wasLast) Object.assign(local, { lastMessageText: "", lastMessageType: "deleted", lastCall: null });
+    if (Object.keys(local).length) putThread(id, local);
+    cachePatch(id, messageId, { deleted: true, text: "", hasImage: false, hasAudio: false, replyTo: null, reactions: {}, viewOnce: false });
+    const last = wasLast ? { text: "", type: "deleted" } : null;
+    emit(peer, "chat", { t: "del", peer: uid, id: messageId, last });
+    emit(uid, "chat", { t: "del", peer, id: messageId, mine: true, last });
     await pushUnread(peer);
     return { ok: true };
   }
 
-  async function getImage(uid, peer, messageId) {
+  async function react(uid, peer, messageId, emoji) {
+    const id = threadId(uid, peer);
     await assertAccess(uid, peer);
-    const snap = await threadRef(threadId(uid, peer)).collection("messages").doc(String(messageId)).get();
+    if (emoji !== null && !REACTIONS.includes(emoji)) throw fail(400, "That reaction isn't available.");
+    const ref = msgsOf(id).doc(String(messageId));
+    const snap = await ref.get();
+    if (!snap.exists) throw fail(404, "Message not found.");
+    const m = snap.data();
+    if (m.deleted || m.kind === "system" || m.kind === "call") throw fail(400, "You can't react to this message.");
+    await ref.update({ [`reactions.${uid}`]: emoji === null ? FieldValue.delete() : emoji });
+    const reactions = { ...(m.reactions || {}) };
+    if (emoji === null) delete reactions[uid]; else reactions[uid] = emoji;
+    cachePatch(id, messageId, { reactions });
+    emit(peer, "chat", { t: "react", peer: uid, id: messageId, reactions });
+    emit(uid, "chat", { t: "react", peer, id: messageId, reactions });
+    return { reactions };
+  }
+
+  /* ---------- view once + media ---------- */
+
+  async function viewOnce(uid, peer, messageId) {
+    const id = threadId(uid, peer);
+    await assertAccess(uid, peer);
+    const ref = msgsOf(id).doc(String(messageId));
+    const run = typeof db.runTransaction === "function"
+      ? (fn) => db.runTransaction(fn)
+      : (fn) => fn({ get: (r) => r.get(), update: (r, p) => r.update(p) });
+    const now = Date.now();
+    const out = await run(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw fail(404, "Message not found.");
+      const m = snap.data();
+      if (!m.viewOnce || m.kind !== "image") throw fail(400, "This isn't a view once photo.");
+      if (m.from === uid) throw fail(403, "You can't open your own view once photo.");
+      if (m.deleted) throw fail(410, "This message was deleted.");
+      if (m.expiresAt && m.expiresAt <= now) throw fail(404, "Message not found.");
+      if (m.viewedAt || !m.attachmentDataUrl) throw fail(410, "This photo has already been opened.");
+      const dataUrl = m.attachmentDataUrl;
+      await tx.update(ref, { viewedAt: now, viewedBy: uid, attachmentDataUrl: null, hasImage: false });
+      return dataUrl;
+    });
+    cachePatch(id, messageId, { viewedAt: now, hasImage: false });
+    emit(peer, "chat", { t: "viewed", peer: uid, id: messageId, at: now });
+    emit(uid, "chat", { t: "viewed", peer, id: messageId, at: now });
+    return { dataUrl: out, viewedAt: now };
+  }
+
+  async function getMedia(uid, peer, messageId) {
+    await assertAccess(uid, peer);
+    const snap = await msgsOf(threadId(uid, peer)).doc(String(messageId)).get();
     if (!snap.exists) return null;
     const m = snap.data();
-    if (m.deleted || !m.attachmentDataUrl) return null;
+    if (m.deleted || m.viewOnce || !m.attachmentDataUrl) return null; // view once media is never served here
+    if (m.expiresAt && m.expiresAt <= Date.now()) return null;
+    const t = threads.get(threadId(uid, peer));
+    if ((Array.isArray(m.hiddenFor) && m.hiddenFor.includes(uid)) || m.createdAt <= clearedFor(t || {}, uid)) return null;
     const i = m.attachmentDataUrl.indexOf(",");
-    const mime = m.attachmentDataUrl.slice(5, m.attachmentDataUrl.indexOf(";"));
-    return { mime, buffer: Buffer.from(m.attachmentDataUrl.slice(i + 1), "base64") };
+    const mime = m.attachmentDataUrl.slice(5, m.attachmentDataUrl.search(/[;,]/));
+    return { mime, kind: m.kind, buffer: Buffer.from(m.attachmentDataUrl.slice(i + 1), "base64") };
+  }
+
+  /* ---------- receipts, typing ---------- */
+
+  async function ack(uid, peers) {
+    for (const peer of [...new Set(peers)].slice(0, 50)) {
+      const id = threadId(uid, peer);
+      const t = await getThread(id);
+      if (!t || !t.members.includes(uid) || t.lastSenderUid === uid) continue;
+      const mark = num(t.lastMessageAt);
+      if (mark <= num(t.deliveredAt && t.deliveredAt[uid])) continue; // already acknowledged: no write
+      await threadRef(id).update({ [`deliveredAt.${uid}`]: mark });
+      putThread(id, { deliveredAt: { [uid]: mark } });
+      emit(peer, "chat", { t: "delivered", peer: uid, at: mark });
+    }
+  }
+
+  async function markRead(uid, peer, readerProfile) {
+    const id = threadId(uid, peer);
+    const t = await getThread(id);
+    if (!t || !t.members.includes(uid)) return { ok: true, cleared: 0 };
+    const n = num(t.unread && t.unread[uid]);
+    if (n <= 0) return { ok: true, cleared: 0 }; // nothing unread: no write
+    const now = Date.now();
+    await threadRef(id).update({ [`unread.${uid}`]: 0, [`readAt.${uid}`]: now, [`deliveredAt.${uid}`]: now });
+    putThread(id, { unread: { [uid]: 0 }, readAt: { [uid]: now }, deliveredAt: { [uid]: now } });
+    if (!readerProfile || readerProfile.readReceipts !== false) emit(peer, "chat", { t: "read", peer: uid, at: now });
+    else emit(peer, "chat", { t: "delivered", peer: uid, at: now }); // receipts off: the sender only learns "delivered"
+    await pushUnread(uid);
+    return { ok: true, cleared: n, at: now };
   }
 
   async function typing(uid, peer) {
     const key = `${uid}>${peer}`;
-    const last = typingAt.get(key) || 0;
-    if (Date.now() - last < 2000) return;
+    if (Date.now() - (typingAt.get(key) || 0) < 2000) return;
     if (typingAt.size > 5000) typingAt.clear();
     typingAt.set(key, Date.now());
     if (!isOnline(peer)) return;
-    const t = threads.get(threadId(uid, peer));
-    if (!t && !(await areFriends(uid, peer))) return;
+    if (!threads.get(threadId(uid, peer)) && !(await areFriends(uid, peer))) return;
     emit(peer, "chat", { t: "typing", peer: uid });
   }
 
-  return { connect, disconnect, getInbox, getFriends, getMessages, send, markRead, remove, getImage, typing, unreadSummary, areFriends, isOnline };
+  /* ---------- inbox, friends ---------- */
+
+  async function getInbox(uid, viewerProfile, { archived = false } = {}) {
+    const ids = await loadInbox(uid);
+    const now = Date.now();
+    const rows = [];
+    let archivedCount = 0, archivedUnread = 0;
+    for (const id of ids) {
+      const t = threads.get(id);
+      if (!t || !t.lastMessageAt || isCleared(t, uid)) continue;
+      const isArch = !!(t.archived && t.archived[uid]);
+      if (isArch && !archived) { archivedCount++; archivedUnread += num(t.unread && t.unread[uid]) > 0 ? 1 : 0; continue; }
+      if (isArch !== archived) continue;
+      rows.push(t);
+    }
+    rows.sort((a, b) => ((num(b.unread && b.unread[uid]) > 0) - (num(a.unread && a.unread[uid]) > 0)) || num(b.lastMessageAt) - num(a.lastMessageAt));
+    const out = [];
+    for (const t of rows.slice(0, 100)) {
+      const info = await loadPeer(peerOf(t, uid), viewerProfile);
+      if (!info) continue;
+      const wm = watermarks(t, uid, info.profile);
+      let last = { text: t.lastMessageText || "", type: t.lastMessageType || "", at: t.lastMessageAt, mine: t.lastSenderUid === uid, id: t.lastMessageId || null, call: t.lastCall || null, dur: t.lastDur || 0, expiresAt: t.lastExpiresAt || null };
+      if (t.lastExpiresAt && t.lastExpiresAt <= now) last = { ...last, text: "", type: "expired", call: null };
+      else if (num(t.hiddenLast && t.hiddenLast[uid]) === num(t.lastMessageAt)) {
+        const c = cacheMessages(t.id);
+        const prev = c && [...c.messages].reverse().find((r) => r.createdAt < t.lastMessageAt && visibleTo(r, uid, t, now) && r.kind !== "system");
+        last = prev ? { ...last, ...previewOf(prev), at: prev.createdAt, mine: prev.from === uid, id: prev.id } : { ...last, text: "", type: "", call: null };
+      }
+      if (last.mine) last.status = statusOf(last.at, wm);
+      out.push({ peer: info.summary, last, unread: num(t.unread && t.unread[uid]), ...wm, ttl: num(t.ttl) });
+    }
+    return { threads: out, archived: { count: archivedCount, unread: archivedUnread } };
+  }
+
+  async function getFriends(uid, viewerProfile, offset, limit, q) {
+    const mutual = [...(await getMutualUids(uid))];
+    const ids = await loadInbox(uid);
+    const lastAt = (peer) => { const tid = threadId(uid, peer); const t = threads.get(tid); return ids.has(tid) && t ? num(t.lastMessageAt) : 0; };
+    mutual.sort((a, b) => lastAt(b) - lastAt(a));
+    const needle = String(q || "").trim().toLowerCase().replace(/^@/, "");
+    if (!needle) {
+      const friends = [];
+      for (const f of mutual.slice(offset, offset + limit)) { const s = await summary(f, viewerProfile); if (s) friends.push(s); }
+      return { friends, next: offset + limit < mutual.length ? offset + limit : null, total: mutual.length };
+    }
+    const matches = [];
+    for (const f of mutual.slice(0, FRIEND_SEARCH_SCAN_MAX)) {
+      const s = await summary(f, viewerProfile);
+      if (s && (s.username.toLowerCase().includes(needle) || s.name.toLowerCase().includes(needle))) matches.push(s);
+    }
+    matches.sort((a, b) => (a.username.toLowerCase().startsWith(needle) ? 0 : 1) - (b.username.toLowerCase().startsWith(needle) ? 0 : 1));
+    return { friends: matches.slice(offset, offset + limit), next: offset + limit < matches.length ? offset + limit : null, total: matches.length };
+  }
+
+  /* ---------- per-user conversation controls ---------- */
+
+  async function setArchived(uid, peer, on) {
+    const id = threadId(uid, peer);
+    const t = await getThread(id);
+    if (!t || !t.members.includes(uid)) throw fail(404, "Chat not found.");
+    if (!!(t.archived && t.archived[uid]) === !!on) return { ok: true };
+    await threadRef(id).update({ [`archived.${uid}`]: !!on });
+    putThread(id, { archived: { [uid]: !!on } });
+    emit(uid, "chat", { t: "archive", peer, on: !!on });
+    return { ok: true };
+  }
+
+  async function deleteChat(uid, peer) {
+    const id = threadId(uid, peer);
+    const t = await getThread(id);
+    if (!t || !t.members.includes(uid)) throw fail(404, "Chat not found.");
+    const prev = { clearedAt: clearedFor(t, uid), archived: !!(t.archived && t.archived[uid]), unread: num(t.unread && t.unread[uid]) };
+    const now = Date.now();
+    await threadRef(id).update({ [`clearedAt.${uid}`]: now, [`unread.${uid}`]: 0, [`archived.${uid}`]: false });
+    putThread(id, { clearedAt: { [uid]: now }, unread: { [uid]: 0 }, archived: { [uid]: false } });
+    emit(uid, "chat", { t: "chatdeleted", peer });
+    await pushUnread(uid);
+    return { ok: true, prev };
+  }
+
+  async function restoreChat(uid, peer, prev) {
+    const id = threadId(uid, peer);
+    const t = await getThread(id);
+    if (!t || !t.members.includes(uid)) throw fail(404, "Chat not found.");
+    const clearedAt = Math.max(0, num(prev && prev.clearedAt));
+    const unread = Math.max(num(t.unread && t.unread[uid]), num(prev && prev.unread));
+    const archived = !!(prev && prev.archived);
+    await threadRef(id).update({ [`clearedAt.${uid}`]: clearedAt, [`unread.${uid}`]: unread, [`archived.${uid}`]: archived });
+    putThread(id, { clearedAt: { [uid]: clearedAt }, unread: { [uid]: unread }, archived: { [uid]: archived } });
+    emit(uid, "chat", { t: "chatrestored", peer });
+    await pushUnread(uid);
+    return { ok: true };
+  }
+
+  async function setDisappearing(uid, peer, seconds) {
+    const secs = Number(seconds);
+    if (!TTL_OPTIONS.includes(secs)) throw fail(400, "That timer isn't available.");
+    const { t } = await assertAccess(uid, peer, { needFriends: true });
+    const id = threadId(uid, peer);
+    if (num(t && t.ttl) === secs) return { ttl: secs };
+    const now = Date.now();
+    const sys = { type: "ttl", seconds: secs, by: uid };
+    const msgRef = msgsOf(id).doc();
+    await msgRef.set({ from: uid, createdAt: now, kind: "system", text: "", sys, deleted: false, expiresAt: null });
+    await threadRef(id).set({ members: [uid, peer].sort(), ttl: secs, ttlBy: uid, ttlAt: now, updatedAt: now }, { merge: true });
+    putThread(id, { members: [uid, peer].sort(), ttl: secs, ttlBy: uid, ttlAt: now, updatedAt: now });
+    const raw = rawFrom(msgRef.id, { from: uid, createdAt: now, kind: "system", sys });
+    cachePush(id, raw);
+    const message = toClient(raw);
+    emit(peer, "chat", { t: "ttl", peer: uid, seconds: secs, by: uid, message });
+    emit(uid, "chat", { t: "ttl", peer, seconds: secs, by: uid, message, mine: true });
+    return { ttl: secs, message };
+  }
+
+  /* ---------- calls write their outcome into the conversation ---------- */
+
+  async function recordCall(callerUid, calleeUid, { kind, status, duration = 0 }) {
+    const t = await getThread(threadId(callerUid, calleeUid));
+    const res = await append(callerUid, calleeUid, t, { kind: "call", call: { kind, status, duration } }, { unreadForPeer: status === "missed" });
+    await announce(callerUid, calleeUid, res);
+    return toClient(res.raw);
+  }
+
+  /* ---------- disappearing-message sweeper (the real deletion) ---------- */
+
+  async function sweepExpired(limit = 200) {
+    if (typeof db.collectionGroup !== "function") return 0;
+    const snap = await db.collectionGroup("messages").where("expiresAt", "<=", Date.now()).limit(limit).get();
+    let n = 0;
+    for (const d of snap.docs) {
+      try { await d.ref.delete(); n++; } catch { /* retried next sweep */ }
+      const tid = d.ref.parent && d.ref.parent.parent && d.ref.parent.parent.id;
+      if (tid) msgCache.delete(tid);
+    }
+    return n;
+  }
+
+  return {
+    connect, disconnect, getInbox, getFriends, getMessages, send, forward, edit, remove, react, viewOnce, getMedia,
+    ack, markRead, typing, unreadSummary, areFriends, isOnline, summary, setArchived, deleteChat, restoreChat,
+    setDisappearing, recordCall, sweepExpired, emit, setOfflineHook: (fn) => { offlineHook = fn; },
+  };
 }
