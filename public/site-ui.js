@@ -852,7 +852,7 @@ function esStartChatStream() {
 }
 
 function esLoadChats() {
-  if (!esState.chatsLoad) esState.chatsLoad = import("/chats.js?v=2");
+  if (!esState.chatsLoad) esState.chatsLoad = import("/chats.js?v=3");
   return esState.chatsLoad;
 }
 
