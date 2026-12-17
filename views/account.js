@@ -5286,7 +5286,7 @@ async function openSupportInbox(){
     list.innerHTML = '';
     threads.forEach(t => list.appendChild(renderSupportThreadRow(t)));
   } catch (err) {
-    list.innerHTML = '<div class="flist-empty">Could not load chats.</div>';
+    list.innerHTML = '<div class="flist-empty">Could not load chats.<br><small>' + esc(err && err.message ? err.message : 'Please try again.') + '</small></div>';
   }
 }
 

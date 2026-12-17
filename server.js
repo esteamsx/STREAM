@@ -2248,8 +2248,9 @@ app.get("/api/admin/support/threads", requireAuth, requireAdmin, async (req, res
   try {
     res.json({ threads: await getSupportThreadsForAdmin() });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Could not load customer care chats." });
+    const code = String(err?.code || "internal").slice(0, 80);
+    console.error("[support] admin thread list failed", { code, message: err?.message || String(err) });
+    res.status(500).json({ error: `Could not load customer care chats (${code}).` });
   }
 });
 
@@ -2257,8 +2258,9 @@ app.get("/api/admin/support/threads/:uid/messages", requireAuth, requireAdmin, a
   try {
     res.json({ messages: await getSupportMessages(req.params.uid, true) });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Could not load that chat." });
+    const code = String(err?.code || "internal").slice(0, 80);
+    console.error("[support] admin message load failed", { uid: req.params.uid, code, message: err?.message || String(err) });
+    res.status(500).json({ error: `Could not load that chat (${code}).` });
   }
 });
 

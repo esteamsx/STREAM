@@ -5,9 +5,15 @@ import fs from "node:fs";
 const auth = fs.readFileSync(new URL("../services/auth.js", import.meta.url), "utf8");
 const account = fs.readFileSync(new URL("../views/account.js", import.meta.url), "utf8");
 const chats = fs.readFileSync(new URL("../public/chats.js", import.meta.url), "utf8");
+const server = fs.readFileSync(new URL("../server.js", import.meta.url), "utf8");
 
-test("admin support threads fall back to the Firestore document ID when legacy data has no uid", () => {
-  assert.match(auth, /const threads = snap\.docs\.map\(\(d\) => \{\s*const data = d\.data\(\);\s*return \{ \.\.\.data, uid: data\.uid \|\| d\.id \};\s*\}\);/);
+test("admin support threads always use the canonical Firestore document ID", () => {
+  assert.match(auth, /const threads = snap\.docs\.map\(\(d\) => \{\s*const data = d\.data\(\);\s*return \{ \.\.\.data, uid: d\.id \};\s*\}\);/);
+});
+
+test("admin customer-care loading surfaces a safe API error code instead of hiding it", () => {
+  assert.match(server, /Could not load customer care chats \(\$\{code\}\)/);
+  assert.match(account, /Could not load chats\.<br><small>' \+ esc\(err && err\.message/);
 });
 
 test("concurrent cold support-chat reads share an in-flight Firestore load", () => {
@@ -27,6 +33,6 @@ test("customer-care polling pauses when its overlay is hidden and uses a lighter
 });
 
 test("Chats overlay uses a lighter veil and a clearer saturated glass surface", () => {
-  assert.match(chats, /background:rgba\(10,10,15,\.58\);-webkit-backdrop-filter:blur\(5px\)/);
-  assert.match(chats, /backdrop-filter:blur\(14px\) saturate\(1\.5\)/);
+  assert.match(chats, /background:rgba\(10,10,15,\.34\);-webkit-backdrop-filter:blur\(3px\)/);
+  assert.match(chats, /backdrop-filter:blur\(8px\) saturate\(1\.35\)/);
 });
