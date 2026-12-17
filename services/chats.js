@@ -139,12 +139,14 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     const p = await getUserProfile(peerUid).catch(() => null);
     if (!p || p.pendingDeletion || p.banned || !p.username) return null;
     const shares = p.showActiveStatus !== false && (!viewerProfile || viewerProfile.showActiveStatus !== false);
+    const callsBlockedByMessagePrivacy = composeFor({ recipient: p, recipientPremium: isPremium(p), senderPremium: true }).reason === "no_one";
     return {
       profile: p,
       summary: {
         uid: peerUid,
         username: p.username,
         name: [p.firstName, p.lastName].filter(Boolean).join(" "),
+        callsBlockedByMessagePrivacy,
         photo: profilePhoto(peerUid, p),
         verified: !!((isVerificationActive && isVerificationActive(p)) || (isAdminEmail && isAdminEmail(p.email))),
         // Reciprocal like WhatsApp: if either person hides Active Status, neither sees it.

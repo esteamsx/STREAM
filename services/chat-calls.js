@@ -40,9 +40,18 @@ export function createCallService({ chats, isPremium, iceServers = [] }) {
     if (!isPremium(profile)) throw fail(402, "Calling is a Premium feature.", "premium_required");
     if (!to || to === uid) throw fail(400, "Invalid call.");
     if (!(await chats.areFriends(uid, to))) throw fail(403, "You can only call friends.");
-    if (chats.assertMayMessage) await chats.assertMayMessage(uid, to, profile);
     const callee = await chats.summary(to, profile);
     if (!callee) throw fail(404, "User not found.");
+    if (chats.assertMayMessage) {
+      try { await chats.assertMayMessage(uid, to, profile); }
+      catch (err) {
+        if (err && err.code === "chat/no_one") {
+          const name = callee.name || "@" + callee.username;
+          throw fail(403, `${name} isn't accepting ${kind} calls.`, "call/not_accepting");
+        }
+        throw err;
+      }
+    }
     if (busy.has(uid)) throw fail(409, "You're already in a call.", "busy_self");
     if (busy.has(to)) throw fail(409, `${callee.name || "@" + callee.username} is on another call.`, "busy");
     if (!chats.isOnline(to)) throw fail(409, `${callee.name || "@" + callee.username} isn't online right now.`, "offline");

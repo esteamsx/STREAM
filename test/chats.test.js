@@ -381,6 +381,19 @@ test("calls: Premium is enforced on the server; only friends; callee must be con
   calls.end("a", call.id);
 });
 
+test("calls: No One message privacy blocks voice and video calls with the callee's name", async () => {
+  for (const kind of ["voice", "video"]) {
+    const { svc, calls } = callSetup({ profiles: { b: { firstName: "ES TEAMS TV", verified: true, whoCanMessage: "no_one" } } });
+    const bob = sink();
+    await svc.connect("b", {}, bob);
+    const chat = await svc.getMessages("a", "b", { verified: true }, 0);
+    assert.equal(chat.peer.callsBlockedByMessagePrivacy, true, "the chat header can dim call controls before loading finishes");
+    await assert.rejects(() => calls.invite("a", { premium: true }, "b", kind), (e) =>
+      e.status === 403 && e.code === "call/not_accepting" && e.message === `ES TEAMS TV isn't accepting ${kind} calls.`);
+    assert.ok(!has(bob, (d) => d.t === "call" && d.ev === "incoming"), "a blocked invite never rings the recipient");
+  }
+});
+
 test("calls: ring, accept, relay signalling only between participants, end records duration", async () => {
   const { svc, calls } = callSetup();
   const alice = sink(), bob = sink(), carol = sink();

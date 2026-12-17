@@ -44,3 +44,14 @@ test("Chat profile and confirmation overlays use clearer translucent glass in bo
   assert.match(chats, /rgba\(8,14,22,\.04\);-webkit-backdrop-filter:blur\(8px\) saturate\(1\.35\)/);
   assert.match(chats, /:root\[data-theme='light'\] \.ch-sheet\{background:rgba\(255,255,255,\.72\)/);
 });
+
+test("No One privacy dims tappable voice/video call buttons and shows named call feedback", () => {
+  assert.match(chats, /\.ch-ic\.call-blocked\{[^}]*grayscale\(1\)/);
+  assert.match(chats, /\.ch-iact\.call-blocked\{[^}]*grayscale\(1\)/);
+  assert.match(chats, /function callBlocked\(c\).*reason === "no_one"/);
+  assert.match(chats, /function callUnavailableMessage\(kind, peer\)/);
+  assert.match(chats, /return name \+ " isn't accepting " \+ \(kind === "video" \? "video" : "voice"\) \+ " calls\."/);
+  assert.match(chats, /if \(callBlocked\(c\)\) return showToast\(callUnavailableMessage\(kind, c\.peer\)\)/);
+  assert.match(chats, /button\.setAttribute\("aria-disabled", blocked \? "true" : "false"\)/);
+  assert.match(chats, /c\.callsBlockedByMessagePrivacy = d\.compose\.reason === "no_one"/);
+});

@@ -227,6 +227,7 @@
       ".ch-view.on{transform:none}",
       ".ch-vh{display:flex;align-items:center;gap:8px;padding:12px 8px 10px 6px;border-bottom:1px solid rgba(255,255,255,.1)}",
       ".ch-ic{width:36px;height:36px;border-radius:50%;border:0;background:none;color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:transform .25s " + SPRING + "}",
+      ".ch-ic.call-blocked{background:rgba(0,0,0,.34);border:1px solid rgba(110,116,130,.2);color:rgba(125,132,148,.62);filter:grayscale(1);opacity:.62}",
       ".ch-vh .ch-avw,.ch-vh .ch-av{width:38px;height:38px}",
       ".ch-vinfo{display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer}",
       ".ch-stat{font-size:.74rem;color:var(--muted,#9aa0b4);margin-top:1px;height:1em;white-space:nowrap;display:flex;align-items:center;gap:4px}",
@@ -336,6 +337,7 @@
       ".ch-istats{display:flex;justify-content:center;gap:26px;margin:14px 0 6px}.ch-istats div{font-size:.72rem;color:var(--muted,#9aa0b4)}.ch-istats b{display:block;font-size:1.05rem;color:var(--text,#F3F3FA)}",
       ".ch-iacts{display:flex;justify-content:center;gap:12px;margin:16px 0 8px}",
       ".ch-iact{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:78px;padding:12px 10px;border-radius:16px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:var(--accent,#00E0FF);font-size:.74rem;font-weight:700;cursor:pointer}",
+      ".ch-iact.call-blocked{background:rgba(0,0,0,.3);border-color:rgba(110,116,130,.22);color:rgba(125,132,148,.66);filter:grayscale(1);opacity:.68}",
       ".ch-ilist{margin-top:12px;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);text-align:left}",
       ".ch-irow{display:flex;align-items:center;gap:12px;width:100%;padding:14px 14px;border:0;border-bottom:1px solid rgba(255,255,255,.08);background:none;color:inherit;font:inherit;font-size:.9rem;cursor:pointer;text-align:left}.ch-irow:last-child{border-bottom:0}.ch-irow:active{background:rgba(255,255,255,.08)}",
       ".ch-irow .v{margin-left:auto;color:var(--muted,#9aa0b4);font-size:.82rem}.ch-irow svg{flex:none}",
@@ -626,7 +628,7 @@
 
   /* ---------- conversation ---------- */
   function openChat(peer) {
-    var c = { peer: peer, messages: [], hasMore: false, peerReadAt: 0, peerDeliveredAt: 0, canSend: true, compose: null, ttl: 0, loading: true, reply: null, image: null, onceFlag: false, editing: null, newCount: 0, token: Date.now() };
+    var c = { peer: peer, messages: [], hasMore: false, peerReadAt: 0, peerDeliveredAt: 0, canSend: true, compose: null, callsBlockedByMessagePrivacy: !!peer.callsBlockedByMessagePrivacy, ttl: 0, loading: true, reply: null, image: null, onceFlag: false, editing: null, newCount: 0, token: Date.now() };
     S.chat = c;
     window.__esChatViewing = peer.uid;
     buildView();
@@ -640,6 +642,7 @@
       c.loading = false;
       if (d.peer) { c.peer = d.peer; paintHeader(); }
       c.peerReadAt = d.peerReadAt || 0; c.peerDeliveredAt = d.peerDeliveredAt || 0; c.canSend = !!d.canSend; c.compose = d.compose || null; c.ttl = d.ttl || 0; c.archived = !!d.archived;
+      c.callsBlockedByMessagePrivacy = !!(c.compose && c.compose.reason === "no_one"); paintCallAvailability();
       if (before) { c.messages = d.messages.concat(c.messages); c.hasMore = d.hasMore; renderMessages({ keepScroll: true }); }
       else { c.messages = d.messages; c.hasMore = d.hasMore; renderMessages({ bottom: true }); }
       paintComposer(); paintStatus(); scheduleExpiry();
@@ -671,7 +674,7 @@
       el.msgs, el.jump, el.bar, el.compWrap,
     ]);
     el.card.appendChild(el.view);
-    paintHeader(); paintComposer(); renderMessages({});
+    paintHeader(); paintCallAvailability(); paintComposer(); renderMessages({});
   }
 
   function paintHeader() {
@@ -1218,7 +1221,7 @@
     }
     if (e.code === "chat/payment_required") { c.compose = Object.assign({}, c.compose || {}, { allowed: true, charge: e.amount || 0, listed: e.amount || 0 }); }
     else if (e.code === "chat/no_one" || e.code === "chat/premium_only") { c.compose = Object.assign({}, c.compose || {}, { allowed: false, reason: e.code.slice(5) }); }
-    if (S.chat === c) { renderMessages({}); paintComposer(); }
+    if (S.chat === c) { c.callsBlockedByMessagePrivacy = !!(c.compose && c.compose.reason === "no_one"); paintCallAvailability(); renderMessages({}); paintComposer(); }
     if (e.code === "coins/insufficient") {
       openSheet(function (sheet, close) {
         sheet.appendChild(h("h4", { text: "Not enough coins" }));
@@ -1359,8 +1362,24 @@
 
   /* ---------- calls ---------- */
   function loadCalls() { return import("/chat-calls.js?v=2").then(function () { return window.EsCalls; }); }
+  function callBlocked(c) { return !!(c && (c.callsBlockedByMessagePrivacy || (c.compose && c.compose.reason === "no_one"))); }
+  function callUnavailableMessage(kind, peer) {
+    var name = peer && (peer.name || (peer.username ? "@" + peer.username : "")) || "This person";
+    return name + " isn't accepting " + (kind === "video" ? "video" : "voice") + " calls.";
+  }
+  function paintCallAvailability() {
+    var c = S.chat, blocked = callBlocked(c);
+    [[el.callV, "voice"], [el.callX, "video"], [el.infoCallV, "voice"], [el.infoCallX, "video"]].forEach(function (pair) {
+      var button = pair[0]; if (!button) return;
+      button.classList.toggle("call-blocked", blocked);
+      button.setAttribute("aria-disabled", blocked ? "true" : "false");
+      if (blocked) button.setAttribute("title", callUnavailableMessage(pair[1], c && c.peer));
+      else button.removeAttribute("title");
+    });
+  }
   function callPeer(kind) {
     var c = S.chat; if (!c) return;
+    if (callBlocked(c)) return showToast(callUnavailableMessage(kind, c.peer));
     var me = S.me || {};
     if (!(me.verified || me.isAdmin)) return premiumRedirect();
     loadCalls().then(function (calls) { calls.start(c.peer, kind); }).catch(function () { showToast("Calling isn't available right now."); });
@@ -1389,9 +1408,11 @@
     card.appendChild(bigav); card.appendChild(nameRow);
     card.appendChild(h("div", { class: "ch-iuser", text: "@" + peer.username })); card.appendChild(statusEl); card.appendChild(body);
     paintStatus2();
+    el.infoCallV = h("button", { class: "ch-iact", type: "button", "aria-label": "Voice call", onclick: function () { closeInfo(); callPeer("voice"); } }, [svg(ICON.phone, 22), "Voice"]);
+    el.infoCallX = h("button", { class: "ch-iact", type: "button", "aria-label": "Video call", onclick: function () { closeInfo(); callPeer("video"); } }, [svg(ICON.video, 22), "Video"]);
     var acts = h("div", { class: "ch-iacts" }, [
-      h("button", { class: "ch-iact", type: "button", onclick: function () { closeInfo(); callPeer("voice"); } }, [svg(ICON.phone, 22), "Voice"]),
-      h("button", { class: "ch-iact", type: "button", onclick: function () { closeInfo(); callPeer("video"); } }, [svg(ICON.video, 22), "Video"]),
+      el.infoCallV,
+      el.infoCallX,
       h("button", { class: "ch-iact", type: "button", onclick: function () { window.location.href = "/u/" + encodeURIComponent(peer.username); } }, [svg(ICON.user, 22), "Profile"]),
     ]);
     body.appendChild(acts);
@@ -1405,7 +1426,7 @@
     document.body.appendChild(ov);
     requestAnimationFrame(function () { ov.classList.add("in"); });
     ov.addEventListener("click", function (e) { if (e.target === ov) closeInfo(); });
-    el.info = ov; el.infoPaint = paintStatus2; el.infoTtl = ttlRow;
+    el.info = ov; el.infoPaint = paintStatus2; el.infoTtl = ttlRow; paintCallAvailability();
     document.documentElement.style.overflow = "hidden";
 
     // Public profile details come from the existing public profile endpoint (one request, nothing new on the server).
@@ -1432,7 +1453,7 @@
   }
   function closeInfo() {
     if (!el.info) return;
-    var n = el.info; el.info = null; el.infoPaint = null; el.infoTtl = null;
+    var n = el.info; el.info = null; el.infoPaint = null; el.infoTtl = null; el.infoCallV = null; el.infoCallX = null;
     n.classList.remove("in"); setTimeout(function () { n.remove(); }, 260);
     document.documentElement.style.overflow = S.open ? "hidden" : "";
   }
@@ -1499,7 +1520,7 @@
         if (el.infoPaint && c && c.peer.uid === d.uid) { c.peer.online = !!d.online; el.infoPaint(); }
         return;
       case "policy":
-        if (viewing && d.compose) { c.compose = d.compose; paintComposer(); }
+        if (viewing && d.compose) { c.compose = d.compose; c.callsBlockedByMessagePrivacy = d.compose.reason === "no_one"; paintCallAvailability(); paintComposer(); }
         return;
       case "typing":
         if (viewing) { c.typingUntil = Date.now() + TYPING_SHOW_MS; paintStatus(); clearTimeout(c.typingTimer); c.typingTimer = setTimeout(paintStatus, TYPING_SHOW_MS + 100); }
