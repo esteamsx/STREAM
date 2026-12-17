@@ -775,6 +775,7 @@ input{font-family:inherit}
 .tfa-body{max-height:0;overflow:hidden;transition:max-height .3s var(--ease)}
 .tfa-card.open .tfa-body{max-height:500px;overflow:visible}
 #devicesCard.open .tfa-body{max-height:1200px}
+#privacyCard.open .tfa-body{max-height:1600px}
 .tfa-card.open{overflow:visible}
 .tfa-body-inner{padding:0 18px 18px}
 .tfa-setup-btn{
@@ -5521,7 +5522,10 @@ async function openSupportChat(uid, title, isAdminView, verified, lastActiveAt, 
   document.getElementById('supportChatOverlay').classList.add('show');
   await loadSupportChatMessages(true);
   if (supportChatPollTimer) clearInterval(supportChatPollTimer);
-  supportChatPollTimer = setInterval(() => { if (!document.hidden && !isFaceScanActive()) loadSupportChatMessages(false); }, 4000);
+  supportChatPollTimer = setInterval(() => {
+    const overlay = document.getElementById('supportChatOverlay');
+    if (!document.hidden && overlay.classList.contains('show') && !isFaceScanActive()) loadSupportChatMessages(false);
+  }, 8000);
 }
 
 function closeSupportChat(){

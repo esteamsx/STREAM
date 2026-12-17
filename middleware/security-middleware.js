@@ -3,6 +3,9 @@ import crypto from "crypto";
 import ipaddr from "ipaddr.js";
 import helmet from "helmet";
 import { readSessionToken } from "../services/auth.js";
+import { DdosBurstGuard } from "./ddos-burst-guard.js";
+
+export { DdosBurstGuard };
 
 function extractSessionCookie(req) {
   const header = req.headers?.cookie;

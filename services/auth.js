@@ -6717,6 +6717,7 @@ async function deleteSupportMessage(threadUid, messageId, actorIsAdmin) {
 }
 
 const supportMsgCache = new Map();
+const supportMsgLoads = new Map();
 const SUPPORT_MSG_CACHE_TTL_MS = 10 * 60 * 1000;
 
 const supportUnreadCache = new Map();
@@ -6725,6 +6726,7 @@ const SUPPORT_UNREAD_TTL_MS = 2 * 60 * 1000;
 
 function invalidateSupportThread(uid) {
   supportMsgCache.delete(uid);
+  supportMsgLoads.delete(uid);
   supportUnreadCache.delete(uid);
   adminUnreadCache = null;
 }
@@ -6734,21 +6736,34 @@ async function getSupportMessages(uid, asAdmin) {
   const threadRef = db.collection("supportThreads").doc(uid);
   let entry = supportMsgCache.get(uid);
   if (!entry || now - entry.at > SUPPORT_MSG_CACHE_TTL_MS) {
-    await purgeExpiredSupportMessages(uid).catch(() => {});
-    const [msgSnap, threadSnap] = await Promise.all([
-      threadRef.collection("messages").orderBy("createdAt", "asc").limit(500).get(),
-      threadRef.get(),
-    ]);
-    entry = {
-      at: now,
-      messages: msgSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      threadExists: threadSnap.exists,
-      adminSeenAt: threadSnap.exists ? threadSnap.data().adminSeenAt || 0 : 0,
-      cleared: { admin: false, user: false },
-      lastAdminWrite: 0,
-    };
-    if (supportMsgCache.size >= 300) supportMsgCache.clear();
-    supportMsgCache.set(uid, entry);
+    let pending = supportMsgLoads.get(uid);
+    if (!pending) {
+      pending = (async () => {
+        await purgeExpiredSupportMessages(uid).catch(() => {});
+        const [msgSnap, threadSnap] = await Promise.all([
+          threadRef.collection("messages").orderBy("createdAt", "asc").limit(500).get(),
+          threadRef.get(),
+        ]);
+        return {
+          at: Date.now(),
+          messages: msgSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+          threadExists: threadSnap.exists,
+          adminSeenAt: threadSnap.exists ? threadSnap.data().adminSeenAt || 0 : 0,
+          cleared: { admin: false, user: false },
+          lastAdminWrite: 0,
+        };
+      })();
+      supportMsgLoads.set(uid, pending);
+    }
+    try {
+      entry = await pending;
+      if (supportMsgLoads.get(uid) === pending) {
+        if (supportMsgCache.size >= 300) supportMsgCache.clear();
+        supportMsgCache.set(uid, entry);
+      }
+    } finally {
+      if (supportMsgLoads.get(uid) === pending) supportMsgLoads.delete(uid);
+    }
   }
   if (entry.threadExists) {
     if (asAdmin) {
@@ -6795,7 +6810,10 @@ async function getSupportUnreadCountForAdmin() {
 
 async function getSupportThreadsForAdmin() {
   const snap = await db.collection("supportThreads").orderBy("updatedAt", "desc").limit(200).get();
-  const threads = snap.docs.map((d) => d.data());
+  const threads = snap.docs.map((d) => {
+    const data = d.data();
+    return { ...data, uid: data.uid || d.id };
+  });
   // A stale or deleted account profile must not make every support conversation fail to load.
   const profiles = await Promise.all(threads.map((t) => t.isVisitor ? null : getUserProfile(t.uid).catch(() => null)));
   return threads.map((t, i) => {

@@ -452,6 +452,7 @@ import {
   helmetMiddleware,
   isStaticAssetPath,
   cspNonce,
+  DdosBurstGuard,
   SimpleRateLimiter,
   DurableRateLimiter,
   suspiciousRequestDetector,
@@ -481,6 +482,7 @@ app.disable("x-powered-by");
 
 app.use(requestId);
 app.use(blockedApiOriginGuard);
+app.use(new DdosBurstGuard(200, 10 * 1000, 60 * 1000).middleware());
 app.use(createApiAnalyticsMiddleware(db, { increment: (value) => admin.firestore.FieldValue.increment(value) }));
 
 app.use(responseWatchdog({ timeoutMs: 30000, exemptPrefixes: ["/api/v1/hls/", "/api/channels/"] }));
