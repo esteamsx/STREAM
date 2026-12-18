@@ -861,7 +861,7 @@ function esStartChatStream() {
 }
 
 function esLoadChats() {
-  if (!esState.chatsLoad) esState.chatsLoad = import("/chats.js?v=5");
+  if (!esState.chatsLoad) esState.chatsLoad = import("/chats.js?v=6");
   return esState.chatsLoad;
 }
 
@@ -883,7 +883,7 @@ function esRouteCall(d) {
   esState.callBuf.push(d);
   if (esState.callLoading) return;
   esState.callLoading = true;
-  import("/chat-calls.js?v=4").then(() => {
+  import("/chat-calls.js?v=5").then(() => {
     const buf = esState.callBuf; esState.callBuf = null; esState.callLoading = false;
     buf.forEach((ev) => window.EsCalls.handle(ev));
   }).catch(() => { esState.callBuf = null; esState.callLoading = false; });

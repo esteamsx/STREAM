@@ -1434,7 +1434,7 @@
   }
 
   /* ---------- calls ---------- */
-  function loadCalls() { return import("/chat-calls.js?v=4").then(function () { return window.EsCalls; }); }
+  function loadCalls() { return import("/chat-calls.js?v=5").then(function () { return window.EsCalls; }); }
   function callBlocked(c) { return !!(c && (c.callsBlockedByMessagePrivacy || (c.compose && c.compose.reason === "no_one"))); }
   function callUnavailableMessage(kind, peer) {
     var name = peer && (peer.name || (peer.username ? "@" + peer.username : "")) || "This person";
