@@ -203,6 +203,14 @@ export function registerChatRoutes(router, deps) {
     catch (err) { fail(res, err, "Could not change this setting."); }
   });
 
+  // Pinning is stored per user on the thread. One chat for free accounts, several for Premium: decided here, never in the browser.
+  router.post("/api/chats/:peer/pin", requireAuth, requireSiteOrigin, sendLimiter, async (req, res) => {
+    const peer = peerParam(req, res);
+    if (!peer) return;
+    try { noStore(res).json(await chats.setPinned(req.uid, peer, !!(req.body && req.body.on), req.userProfile)); }
+    catch (err) { fail(res, err, "Could not update this chat."); }
+  });
+
   router.post("/api/chats/:peer/archive", requireAuth, requireSiteOrigin, sendLimiter, async (req, res) => {
     const peer = peerParam(req, res);
     if (!peer) return;
@@ -249,7 +257,13 @@ export function registerChatRoutes(router, deps) {
   };
   router.post("/api/chats/call/accept", requireAuth, requireSiteOrigin, callLimiter, callAction("accept"));
   router.post("/api/chats/call/decline", requireAuth, requireSiteOrigin, callLimiter, callAction("decline"));
-  router.post("/api/chats/call/end", requireAuth, requireSiteOrigin, callLimiter, callAction("end"));
+  router.post("/api/chats/call/presented", requireAuth, requireSiteOrigin, signalLimiter, callAction("presented"));
+  router.post("/api/chats/call/end", requireAuth, requireSiteOrigin, callLimiter, async (req, res) => {
+    const id = String((req.body && req.body.id) || "");
+    if (!CALL_ID.test(id)) return noStore(res).status(400).json({ error: "Invalid call." });
+    try { noStore(res).json(calls.end(req.uid, id, req.body && req.body.reason === "failed" ? "failed" : "hangup")); }
+    catch (err) { fail(res, err, "Could not update the call."); }
+  });
 
   router.post("/api/chats/call/signal", requireAuth, requireSiteOrigin, signalLimiter, async (req, res) => {
     const b = req.body || {};

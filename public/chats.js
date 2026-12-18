@@ -73,6 +73,8 @@
     info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/>',
     chevron: '<path d="M9 6l6 6-6 6"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 8"/>',
+    pin: '<path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3z"/><path d="M12 13.5V20"/>',
+    unpin: '<path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3z"/><path d="M12 13.5V20M4 4l16 16"/>',
   };
   var TICK1 = '<path d="M5 12.5l4.5 4.5L19 8"/>';
   var TICK2 = '<path d="M2.5 12.5l4.5 4.5L15.5 8M10 15.5l1.5 1.5L21 8"/>';
@@ -270,6 +272,7 @@
       ".ch-callm{display:flex;align-items:center;gap:10px;min-width:150px;padding:4px 2px}.ch-callm.missed{color:#ff6b81}.ch-b.me .ch-callm.missed{color:#8a0020}",
       ".ch-callm .ico{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;flex:none}",
       ".ch-callm small{display:block;opacity:.75;font-size:.72rem}",
+      ".ch-ret{display:block;margin:2px 0 0;padding:0;border:0;background:none;color:var(--accent,#00E0FF);font:inherit;font-size:.74rem;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.ch-b.me .ch-ret{color:inherit}",
       ".ch-vn{display:flex;align-items:center;gap:8px;min-width:210px;padding:2px 0}",
       ".ch-vn-play{width:36px;height:36px;border-radius:50%;border:0;flex:none;display:flex;align-items:center;justify-content:center;cursor:pointer;background:rgba(255,255,255,.18);color:inherit}",
       ".ch-b.me .ch-vn-play{background:rgba(4,20,26,.18)}",
@@ -309,6 +312,11 @@
       ".ch-paytxt{margin:2px 6px 12px;text-align:center;font-size:.95rem;line-height:1.45}.ch-paytxt b{color:#ffcf4a}",
       ".ch-fcount{flex:none;margin-right:30px;font-size:.78rem;font-weight:700;color:var(--muted,#9aa0b4);white-space:nowrap}",
       ".ch-zoom{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center}.ch-zoom img{max-width:96vw;max-height:92dvh;border-radius:10px}",
+      /* Inbox long-press menu (pin / unpin): the same liquid glass as the other overlays */
+      ".ch-pinbk{position:fixed;inset:0;z-index:9590;background:rgba(10,10,16,.16);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}",
+      ".ch-pinmenu{position:fixed;z-index:9591;min-width:190px;padding:6px;border-radius:18px;color:var(--text,#F3F3FA);background:linear-gradient(155deg,rgba(255,255,255,.2),rgba(255,255,255,.04) 45%,rgba(255,255,255,.08)),rgba(14,18,30,.16);-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);border:1px solid rgba(255,255,255,.26);box-shadow:0 16px 44px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.3);animation:chPop .3s " + SPRING + "}",
+      ".ch-pinic{display:inline-flex;vertical-align:-2px;margin-left:6px;color:var(--muted,#9aa0b4)}",
+      ":root[data-theme='light'] .ch-pinmenu{background:linear-gradient(155deg,rgba(255,255,255,.8),rgba(255,255,255,.45)),rgba(255,255,255,.6);border-color:rgba(255,255,255,.8);color:#14141C}",
       /* long-press menu + sheets */
       ".ch-ctx{position:absolute;inset:0;z-index:30;background:rgba(10,10,16,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .2s}.ch-ctx.in{opacity:1}",
       ".ch-ctx .clone{position:absolute;pointer-events:none;margin:0;max-width:none;animation:chPop .28s " + SPRING + "}",
@@ -419,6 +427,9 @@
     if (!call) return "Call";
     if (call.status === "missed") return mine ? "No answer" : "Missed " + kind + " call";
     if (call.status === "declined") return mine ? "Call declined" : "Declined " + kind + " call";
+    if (call.status === "cancelled") return mine ? "Cancelled " + kind + " call" : "Cancelled " + kind + " call";
+    if (call.status === "busy") return mine ? "Line busy" : "Busy " + kind + " call";
+    if (call.status === "failed") return "Call failed";
     return (kind === "video" ? "Video call" : "Voice call") + (call.duration ? " \u00b7 " + fmtDur(call.duration) : "");
   }
   // Returns the preview line for an Inbox row (icon + text).
@@ -518,13 +529,69 @@
     if (t.ttl) sub.appendChild(svg(ICON.timer, 12));
     var meta = h("div", { class: "ch-meta" + (un ? " un" : "") }, [h("span", { text: stamp(t.last.at) })]);
     if (un) meta.appendChild(h("span", { class: "ch-pill", text: t.unread > 99 ? "99+" : String(t.unread) }));
+    else if (t.pinned) meta.appendChild(h("span", { class: "ch-pinic", "aria-label": "Pinned" }, [svg(ICON.pin, 15)]));
     var row = h("div", { class: "ch-row", role: "button", tabindex: "0", "data-peer": t.peer.uid, onclick: function () { openChat(t.peer); } }, [avatar(t.peer), h("div", { class: "ch-mid" }, [nameLine(t.peer), sub]), meta]);
+    wirePin(row, t);
     var archivedView = S.view === "archived";
     var actions = [
       { cls: "arc", icon: archivedView ? ICON.unarchive : ICON.archive, label: archivedView ? "Unarchive" : "Archive", run: function (wrap) { archiveFromInbox(t, wrap, !archivedView); } },
       { cls: "del", icon: ICON.trash, label: "Delete chat", run: function (wrap) { deleteFromInbox(t, wrap); } },
     ];
     return swipeRow(row, actions);
+  }
+
+  /* ---------- pin / unpin (press and hold a chat) ---------- */
+  function wirePin(row, t) {
+    var lp = 0, sx = 0, sy = 0, fired = false;
+    function cancel() { clearTimeout(lp); lp = 0; }
+    row.addEventListener("pointerdown", function (e) {
+      if (e.button && e.button !== 0) return;
+      fired = false; sx = e.clientX; sy = e.clientY; cancel();
+      lp = setTimeout(function () { lp = 0; fired = true; haptic(); openPinMenu(row, t); }, LONG_PRESS_MS);
+    });
+    row.addEventListener("pointermove", function (e) { if (lp && (Math.abs(e.clientX - sx) > 9 || Math.abs(e.clientY - sy) > 9)) cancel(); });
+    row.addEventListener("pointerup", cancel); row.addEventListener("pointercancel", cancel); row.addEventListener("pointerleave", cancel);
+    row.addEventListener("contextmenu", function (e) { e.preventDefault(); if (!fired) { cancel(); haptic(); openPinMenu(row, t); } });
+    // The press that opened the menu must not also open the chat. Registered before the swipe handler's own click guard.
+    row.addEventListener("click", function (e) { if (fired) { fired = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  }
+  function closePinMenu() {
+    if (!S.pinUi) return;
+    var u = S.pinUi; S.pinUi = null;
+    document.removeEventListener("keydown", u.esc, true);
+    u.menu.style.opacity = "0"; u.menu.style.transition = "opacity .14s";
+    setTimeout(function () { u.menu.remove(); u.bk.remove(); }, 150);
+  }
+  function openPinMenu(row, t) {
+    closePinMenu();
+    var on = !!t.pinned;
+    var bk = h("div", { class: "ch-pinbk", onclick: closePinMenu });
+    bk.addEventListener("contextmenu", function (e) { e.preventDefault(); closePinMenu(); });
+    var menu = h("div", { class: "ch-pinmenu", role: "menu" }, [
+      h("button", { class: "ch-mi", type: "button", role: "menuitem", onclick: function () { closePinMenu(); setPinned(t, !on); } }, [svg(on ? ICON.unpin : ICON.pin, 18), on ? "Unpin Chat" : "Pin Chat"]),
+    ]);
+    document.body.appendChild(bk); document.body.appendChild(menu);
+    var r = row.getBoundingClientRect(), mw = 210;
+    var left = Math.min(Math.max(10, r.left + r.width / 2 - mw / 2), window.innerWidth - mw - 10);
+    var top = r.bottom + 6; if (top + 62 > window.innerHeight - 10) top = Math.max(10, r.top - 62);
+    menu.style.left = left + "px"; menu.style.top = top + "px";
+    var esc = function (e) { if (e.key === "Escape") closePinMenu(); };
+    document.addEventListener("keydown", esc, true);
+    S.pinUi = { menu: menu, bk: bk, esc: esc };
+  }
+  function setPinned(t, on) {
+    // The server decides who may pin (one chat for free accounts, several for Premium); this only reacts to its answer.
+    api("/api/chats/" + encodeURIComponent(t.peer.uid) + "/pin", { on: on }).then(function () {
+      showToast(on ? "Chat pinned" : "Chat unpinned", { ms: 1400 });
+      S.inboxDirty = true; loadInbox(true);
+    }).catch(function (e) {
+      if (e && e.code === "pin_premium_required") {
+        showToast("Premium users can pin more than one chat.", { ms: 1800 });
+        setTimeout(function () { window.location.href = "/account?premium=1"; }, 1300); // opens the existing GET VERIFIED overlay
+        return;
+      }
+      showToast(e && e.message ? e.message : "Couldn't update this chat.");
+    });
   }
 
   function archiveFromInbox(t, wrap, on) {
@@ -748,6 +815,12 @@
       if (m.kind === "call") {
         var missed = m.call && m.call.status === "missed" && !mine;
         b.appendChild(h("div", { class: "ch-callm" + (missed ? " missed" : "") }, [h("div", { class: "ico" }, [svg(m.call && m.call.kind === "video" ? ICON.video : ICON.phone, 18)]), h("div", null, [callText(m.call, mine), h("small", { text: m.call && m.call.status === "ended" ? "Ended" : "" })])]));
+        if (missed && c.canSend) {
+          // Tap to return call: starts the same kind of call (voice or video) to the person who called.
+          var back = b.lastChild, rk = m.call.kind === "video" ? "video" : "voice";
+          back.querySelector("small").remove();
+          back.lastChild.appendChild(h("button", { class: "ch-ret", type: "button", "aria-label": "Return " + rk + " call", onclick: function (e) { e.stopPropagation(); callPeer(rk); } }, ["Tap to return call"]));
+        }
       } else if (m.viewOnce) {
         b.appendChild(onceNode(m, c, mine));
       } else if (m.kind === "audio") {
@@ -1361,7 +1434,7 @@
   }
 
   /* ---------- calls ---------- */
-  function loadCalls() { return import("/chat-calls.js?v=3").then(function () { return window.EsCalls; }); }
+  function loadCalls() { return import("/chat-calls.js?v=4").then(function () { return window.EsCalls; }); }
   function callBlocked(c) { return !!(c && (c.callsBlockedByMessagePrivacy || (c.compose && c.compose.reason === "no_one"))); }
   function callUnavailableMessage(kind, peer) {
     var name = peer && (peer.name || (peer.username ? "@" + peer.username : "")) || "This person";
@@ -1505,7 +1578,7 @@
     if (!t) { S.inboxDirty = true; if (S.open) loadInbox(true); return; }
     t.last = { text: message.text || "", type: message.kind === "audio" ? "audio" : message.viewOnce ? "viewonce" : message.hasImage ? "image" : "", dur: message.audioDur, at: message.createdAt, mine: mine, expiresAt: message.expiresAt };
     if (mine) t.unread = 0;
-    S.inbox.sort(function (a, b) { return ((b.unread > 0) - (a.unread > 0)) || b.last.at - a.last.at; });
+    S.inbox.sort(function (a, b) { return ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)) || ((b.unread > 0) - (a.unread > 0)) || b.last.at - a.last.at; });
     renderInbox();
   }
   function findRow(uid) { return Array.isArray(S.inbox) ? S.inbox.find(function (x) { return x.peer.uid === uid; }) : null; }
@@ -1557,7 +1630,7 @@
         if (viewing) { c.ttl = d.seconds; if (!c.messages.some(function (x) { return x.id === d.message.id; })) { var stick = nearBottom(); c.messages.push(d.message); renderMessages({}); if (stick) scrollBottom(true); } paintStatus(); if (el.infoTtl) el.infoTtl.querySelector(".v").textContent = ttlLabel(d.seconds); }
         var t3 = findRow(d.peer); if (t3) { t3.ttl = d.seconds; renderInbox(); }
         return;
-      case "archive": case "chatdeleted": case "chatrestored":
+      case "archive": case "chatdeleted": case "chatrestored": case "pin":
         S.inboxDirty = true; loadInbox(true); return;
       case "msg": {
         if (viewing) {

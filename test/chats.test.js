@@ -368,10 +368,9 @@ function callSetup(opts = {}) {
   return { ...s, calls };
 }
 
-test("calls: Premium is enforced on the server; only friends; callee must be connected; no double calls", async () => {
+test("calls: Premium is enforced on the server; only friends; an offline callee is allowed (Calling...); no double calls", async () => {
   const { svc, calls } = callSetup();
   await assert.rejects(() => calls.invite("a", { premium: false }, "b", "voice"), (e) => e.status === 402 && e.code === "premium_required");
-  await assert.rejects(() => calls.invite("a", { premium: true }, "b", "voice"), (e) => e.status === 409 && e.code === "offline");
   await svc.connect("b", {}, sink()); await svc.connect("c", {}, sink());
   await assert.rejects(() => calls.invite("a", { premium: true }, "stranger1", "voice"), (e) => e.status === 403);
   await assert.rejects(() => calls.invite("a", { premium: true }, "b", "hologram"), (e) => e.status === 400);
@@ -419,19 +418,19 @@ test("calls: ring, accept, relay signalling only between participants, end recor
   await calls.invite("a", { premium: true }, "b", "voice"); // both are free again
 });
 
-test("calls: unanswered or declined calls become a missed/declined record; missed counts as unread for the callee", async () => {
+test("calls: a cancelled call is not a missed call; declined does not add unread", async () => {
   const { svc, calls } = callSetup();
   await svc.connect("b", {}, sink());
   let c = await calls.invite("a", { premium: true }, "b", "voice");
-  calls.end("a", c.id); // caller hangs up while ringing
+  calls.end("a", c.id); // caller hangs up before anyone answered
   await new Promise((r) => setTimeout(r, 5));
-  assert.equal((await svc.unreadSummary("b")).total, 1);
-  assert.equal((await svc.getInbox("b", {})).threads[0].last.call.status, "missed");
+  assert.equal((await svc.unreadSummary("b")).total, 0, "a cancelled call never counts as unread");
+  assert.equal((await svc.getInbox("b", {})).threads[0].last.call.status, "cancelled");
   c = await calls.invite("a", { premium: true }, "b", "video");
   calls.decline("b", c.id);
   await new Promise((r) => setTimeout(r, 5));
   assert.equal((await svc.getInbox("a", {})).threads[0].last.call.status, "declined");
-  assert.equal((await svc.unreadSummary("b")).total, 1, "declined does not add unread");
+  assert.equal((await svc.unreadSummary("b")).total, 0, "declined does not add unread");
 });
 
 test("calls: TURN credentials only go to call participants", async () => {

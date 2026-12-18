@@ -13,7 +13,7 @@
 // Firestore cost per action:
 //   send 2 writes | open chat 1 query then memory | read 1 write (only if unread) | delivered ack 1 write
 //   edit 1-2 | delete 1-2 | react 1 | archive 1 | disappearing timer 2 | view-once 1 transaction
-//   inbox, unread, typing, presence: memory only after one query per user.
+//   pin / unpin 1 | inbox, unread, typing, presence: memory only after one query per user.
 
 import { createHash } from "crypto";
 import { composeFor } from "./chat-policy.js";
@@ -30,6 +30,7 @@ const INBOX_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_STREAMS_PER_USER = 5;
 const PRESENCE_FANOUT_MAX = 500;
 const FRIEND_SEARCH_SCAN_MAX = 400;
+const PIN_MAX = 20;
 export const TTL_OPTIONS = [0, 24 * 60 * 60, 7 * 24 * 60 * 60, 90 * 24 * 60 * 60];
 export const REACTIONS = ["\u{1F44D}", "\u2764\uFE0F", "\u{1F602}", "\u{1F62E}", "\u{1F622}", "\u{1F64F}"];
 
@@ -90,6 +91,7 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
   }
   const isOnline = (uid) => streams.has(uid) && streams.get(uid).size > 0;
   let offlineHook = null;
+  let onlineHook = null;
 
   async function broadcastPresence(uid, profile, online) {
     if (profile && profile.showActiveStatus === false) return; // privacy: never announce
@@ -114,6 +116,8 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
       const pending = await pendingDelivery(uid);
       if (pending.length) sink.send("chat", { t: "pending", peers: pending });
     } catch { /* ignore */ }
+    // Lets the call service re-present an invitation that is still waiting for this person (they were offline when it started).
+    if (onlineHook) { try { onlineHook(uid, sink); } catch { /* never blocks the stream */ } }
     return true;
   }
 
@@ -682,7 +686,8 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
       if (isArch !== archived) continue;
       rows.push(t);
     }
-    rows.sort((a, b) => ((num(b.unread && b.unread[uid]) > 0) - (num(a.unread && a.unread[uid]) > 0)) || num(b.lastMessageAt) - num(a.lastMessageAt));
+    const pinOf = (t) => (num(t.pinned && t.pinned[uid]) > 0 ? 1 : 0); // pinned chats always lead, per user
+    rows.sort((a, b) => (pinOf(b) - pinOf(a)) || ((num(b.unread && b.unread[uid]) > 0) - (num(a.unread && a.unread[uid]) > 0)) || num(b.lastMessageAt) - num(a.lastMessageAt));
     const out = [];
     for (const t of rows.slice(0, 100)) {
       const info = await loadPeer(peerOf(t, uid), viewerProfile);
@@ -696,7 +701,7 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
         last = prev ? { ...last, ...previewOf(prev), at: prev.createdAt, mine: prev.from === uid, id: prev.id } : { ...last, text: "", type: "", call: null };
       }
       if (last.mine) last.status = statusOf(last.at, wm);
-      out.push({ peer: info.summary, last, unread: num(t.unread && t.unread[uid]), ...wm, ttl: num(t.ttl) });
+      out.push({ peer: info.summary, last, unread: num(t.unread && t.unread[uid]), ...wm, ttl: num(t.ttl), pinned: pinOf(t) === 1 });
     }
     return { threads: out, archived: { count: archivedCount, unread: archivedUnread } };
   }
@@ -728,10 +733,37 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     const t = await getThread(id);
     if (!t || !t.members.includes(uid)) throw fail(404, "Chat not found.");
     if (!!(t.archived && t.archived[uid]) === !!on) return { ok: true };
-    await threadRef(id).update({ [`archived.${uid}`]: !!on });
-    putThread(id, { archived: { [uid]: !!on } });
+    const unpin = !!on && num(t.pinned && t.pinned[uid]) > 0; // WhatsApp rule: archiving a chat unpins it
+    await threadRef(id).update({ [`archived.${uid}`]: !!on, ...(unpin ? { [`pinned.${uid}`]: 0 } : {}) });
+    putThread(id, { archived: { [uid]: !!on }, ...(unpin ? { pinned: { [uid]: 0 } } : {}) });
     emit(uid, "chat", { t: "archive", peer, on: !!on });
     return { ok: true };
+  }
+
+  /* ---------- pinned chats (per user; the Premium rule is enforced here, never only in the browser) ---------- */
+
+  async function setPinned(uid, peer, on, profile) {
+    const id = threadId(uid, peer);
+    const t = await getThread(id);
+    if (!t || !t.members.includes(uid) || !t.lastMessageAt || isCleared(t, uid)) throw fail(404, "Chat not found.");
+    const already = num(t.pinned && t.pinned[uid]) > 0;
+    if (!!on === already) return { ok: true, pinned: already };
+    if (on) {
+      if (t.archived && t.archived[uid]) throw fail(400, "Unarchive this chat to pin it.", "pin/archived");
+      const ids = await loadInbox(uid);
+      let count = 0;
+      for (const x of ids) {
+        const th = threads.get(x);
+        if (th && num(th.pinned && th.pinned[uid]) > 0 && !isCleared(th, uid)) count++;
+      }
+      if (count >= 1 && !isPremium(profile)) throw fail(402, "Premium users can pin more than one chat.", "pin_premium_required");
+      if (count >= PIN_MAX) throw fail(409, `You can pin up to ${PIN_MAX} chats.`, "pin_limit");
+    }
+    const at = on ? Date.now() : 0;
+    await threadRef(id).update({ [`pinned.${uid}`]: at });
+    putThread(id, { pinned: { [uid]: at } });
+    emit(uid, "chat", { t: "pin", peer, on: !!on }); // other devices of this user refresh their Inbox
+    return { ok: true, pinned: !!on };
   }
 
   async function deleteChat(uid, peer) {
@@ -740,8 +772,8 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
     if (!t || !t.members.includes(uid)) throw fail(404, "Chat not found.");
     const prev = { clearedAt: clearedFor(t, uid), archived: !!(t.archived && t.archived[uid]), unread: num(t.unread && t.unread[uid]) };
     const now = Date.now();
-    await threadRef(id).update({ [`clearedAt.${uid}`]: now, [`unread.${uid}`]: 0, [`archived.${uid}`]: false });
-    putThread(id, { clearedAt: { [uid]: now }, unread: { [uid]: 0 }, archived: { [uid]: false } });
+    await threadRef(id).update({ [`clearedAt.${uid}`]: now, [`unread.${uid}`]: 0, [`archived.${uid}`]: false, [`pinned.${uid}`]: 0 });
+    putThread(id, { clearedAt: { [uid]: now }, unread: { [uid]: 0 }, archived: { [uid]: false }, pinned: { [uid]: 0 } });
     emit(uid, "chat", { t: "chatdeleted", peer });
     await pushUnread(uid);
     return { ok: true, prev };
@@ -808,6 +840,7 @@ export function createChatsService({ db, admin, getUserProfile, getMutualUids, i
   return {
     connect, disconnect, getInbox, getFriends, getMessages, send, forward, edit, remove, react, viewOnce, getMedia,
     ack, markRead, typing, unreadSummary, areFriends, isOnline, summary, setArchived, deleteChat, restoreChat,
-    setDisappearing, recordCall, assertMayMessage, composeBetween, broadcastPolicy, sweepExpired, emit, setOfflineHook: (fn) => { offlineHook = fn; },
+    setDisappearing, recordCall, assertMayMessage, composeBetween, broadcastPolicy, sweepExpired, emit, setPinned,
+    setOfflineHook: (fn) => { offlineHook = fn; }, setOnlineHook: (fn) => { onlineHook = fn; },
   };
 }

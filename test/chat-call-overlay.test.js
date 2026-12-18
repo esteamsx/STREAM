@@ -16,5 +16,5 @@ test("call name shows the existing verification badge and clears profile-ring ov
   assert.match(calls, /window\.EsBadges\.html\(p, 18\)/);
   assert.match(calls, /\.cc-av:has\(\.esbr\)\{margin-bottom:92px!important\}/);
   assert.match(calls, /\.cc-name-text\{[^}]*overflow-wrap:anywhere/);
-  assert.match(chats, /chat-calls\.js\?v=3/);
+  assert.match(chats, /chat-calls\.js\?v=4/);
 });
