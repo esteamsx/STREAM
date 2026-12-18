@@ -1,0 +1,6 @@
+1. Copy every file in this ZIP into your repository at the same relative path (overwrite when asked).
+2. Delete services/omegatech-api.js from the repository.
+3. Set PAKIDEV_API_KEY in your host's environment variables (Heroku/Railway config vars). Do not commit it.
+4. Run: PAKIDEV_API_KEY=... node scripts/pakidev-live-check.mjs   and read the output.
+5. Run: npm test   (4+ unrelated tests already fail on the original repo; see notes).
+6. Deploy. No Firebase rules, indexes or collections change.

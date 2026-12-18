@@ -27,7 +27,7 @@ const SPECS = [
     tryit: { param: "url", label: "YouTube URL | format (mp3, mp4, 360, 720, 1080)", placeholder: "https://youtu.be/dQw4w9WgXcQ | mp3", parts: ["url", "format"], splitOn: " | " },
     docs: {
       path: "ytdl?url=&format=",
-      text: "Give it a YouTube link. <code>format</code> is <code>mp3</code>, <code>mp4</code> (default, 720p) or a quality such as <code>360</code>, <code>480</code>, <code>720</code>, <code>1080</code>. Returns a branded download link. Emmy Henz is tried first, then OmegaTech, then the direct resolver.",
+      text: "Give it a YouTube link. <code>format</code> is <code>mp3</code>, <code>mp4</code> (default, 720p) or a quality such as <code>360</code>, <code>480</code>, <code>720</code>, <code>1080</code>. Returns a branded download link.",
       curl: "ytdl?url=https://youtu.be/...&format=mp3",
       json: '{\n  "title": "Video Title",\n  "thumbnail": "https://...",\n  "duration": 212,\n  "format": "mp3",\n  "download_url": "https://esteamstv.devs.surf/api/v1/dev/dl/eyJ1cmwi...",\n  "expires_at": "2026-08-05T20:00:00.000Z"\n}',
     },

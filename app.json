@@ -35,6 +35,10 @@
     },
     "SESSION_SECRET": {
       "description": "A long random secret used to sign application sessions."
+    },
+    "PAKIDEV_API_KEY": {
+      "description": "PakiDev (api.pakidev.com) API key used by the MP3/MP4 downloaders. Backend only; never expose it to the browser.",
+      "required": false
     }
   }
 }

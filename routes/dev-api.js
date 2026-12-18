@@ -93,6 +93,8 @@ function getRpsLimiter(requestsPerSecond) {
   return rpsLimitersByRate.get(requestsPerSecond);
 }
 
+const PROVIDER_KEY_PATTERN = /sk_(?:live|test)_[A-Za-z0-9]{8,}/g;
+
 async function requireDevApiKey(req, res, next) {
   const key = req.headers["x-api-key"] || req.query.key;
   if (!key) return res.status(401).json({ error: "Missing API key. Pass it in the x-api-key header." });
@@ -113,6 +115,10 @@ async function requireDevApiKey(req, res, next) {
 
     const originalJson = res.json.bind(res);
     res.json = (body) => {
+      // Safety net: a provider credential must never reach a response, even by accident.
+      if (body && typeof body === "object" && typeof body.error === "string") {
+        body = { ...body, error: body.error.replace(PROVIDER_KEY_PATTERN, "[redacted]") };
+      }
       if (body && typeof body === "object" && !Array.isArray(body)) {
         if (!plan.noAds) {
           body = { ...body, promo: buildChannelPromo(WHATSAPP_CHANNEL_URL, "Join our WhatsApp Channel") };

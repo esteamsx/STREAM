@@ -14,8 +14,7 @@ No key or secret is stored in the code.
 ## Existing integrations (same routes, same response shapes)
 | Feature | Emmy providers, in order | Last-resort fallback (your existing code) |
 |---|---|---|
-| MP3 (`/api/v1/dev/mp3`, `/api/free/song/*`) | savetube, ytshortdown, clipto | direct ytdl-core |
-| MP4 (`/api/v1/dev/mp4`, `/api/free/youtube/video`) | savetube, ytshortdown, clipto, ssvid, ytdl-rapidapi | direct ytdl-core |
+| MP3 / MP4 (YouTube) | **Moved to PakiDev, see PAKIDEV-INTEGRATION.md** | direct ytdl-core |
 | TikTok download | savetik, vibetik-tiktokdl, tiktokdl-rapidapi, aio-rapidapi | tikwm |
 | TikTok profile | tiktok-inspector | tikwm |
 | Instagram download | snapsave, igexport, aio-rapidapi | page scrape |

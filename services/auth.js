@@ -1092,6 +1092,7 @@ async function revokeApiKey(uid, keyId) {
   const snap = await ref.get();
   if (!snap.exists || snap.data().uid !== uid) throw new Error("Key not found.");
   await ref.update({ revoked: true });
+  devApiKeyCache.delete(keyId);
 }
 
 async function findApiKeyByRawKey(rawKey) {
@@ -1308,6 +1309,7 @@ async function revokeMovieApiKey(uid, keyId) {
   const ref = db.collection("movieApiKeys").doc(keyId); const snap = await ref.get();
   if (!snap.exists || snap.data().uid !== uid) throw new Error("Key not found.");
   await ref.update({ revoked: true });
+  devApiKeyCache.delete(keyId);
 }
 async function findMovieApiKeyByRawKey(rawKey) {
   if (!rawKey || typeof rawKey !== "string") return null;
@@ -1381,16 +1383,41 @@ async function revokeDevApiKey(uid, keyId) {
   const snap = await ref.get();
   if (!snap.exists || snap.data().uid !== uid) throw new Error("Key not found.");
   await ref.update({ revoked: true });
+  devApiKeyCache.delete(keyId);
+}
+
+/* Key lookups are cached briefly so a busy developer does not cost a Firestore read per request.
+   Revoking a key clears its entry immediately; invalid keys are remembered for a short time so
+   guessing attempts do not turn into Firestore reads. */
+const DEV_API_KEY_CACHE_TTL_MS = 60 * 1000;
+const DEV_API_KEY_MISS_TTL_MS = 30 * 1000;
+const DEV_API_KEY_CACHE_MAX = 2000;
+const DEV_API_KEY_TOUCH_INTERVAL_MS = 10 * 60 * 1000;
+const devApiKeyCache = new Map();
+
+function devApiKeyCacheSet(keyHash, value, ttlMs) {
+  if (devApiKeyCache.size >= DEV_API_KEY_CACHE_MAX) devApiKeyCache.delete(devApiKeyCache.keys().next().value);
+  devApiKeyCache.set(keyHash, { value, expires: Date.now() + ttlMs });
 }
 
 async function findDevApiKeyByRawKey(rawKey) {
   if (!rawKey || typeof rawKey !== "string") return null;
   const keyHash = hashApiKey(rawKey);
+  const cached = devApiKeyCache.get(keyHash);
+  if (cached && cached.expires > Date.now()) return cached.value;
   const ref = db.collection("devApiKeys").doc(keyHash);
   const snap = await ref.get();
-  if (!snap.exists || snap.data().revoked) return null;
-  ref.update({ lastUsedAt: Date.now() }).catch(() => {});
-  return { id: snap.id, uid: snap.data().uid };
+  if (!snap.exists || snap.data().revoked) {
+    devApiKeyCacheSet(keyHash, null, DEV_API_KEY_MISS_TTL_MS);
+    return null;
+  }
+  const data = snap.data();
+  if (!data.lastUsedAt || Date.now() - data.lastUsedAt > DEV_API_KEY_TOUCH_INTERVAL_MS) {
+    ref.update({ lastUsedAt: Date.now() }).catch(() => {});
+  }
+  const value = { id: snap.id, uid: data.uid };
+  devApiKeyCacheSet(keyHash, value, DEV_API_KEY_CACHE_TTL_MS);
+  return value;
 }
 
 async function getAccountDevApiUsage(uid, monthlyLimit) {

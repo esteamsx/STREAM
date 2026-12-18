@@ -9,10 +9,9 @@ const route = readFileSync(new URL("../routes/dev-api.js", import.meta.url), "ut
 const proxy = readFileSync(new URL("../services/download-proxy.js", import.meta.url), "utf8");
 const avMux = readFileSync(new URL("../services/av-mux.js", import.meta.url), "utf8");
 
-test("MP3 and MP4 downloads use the Emmy API providers without changing their adapter contract", () => {
-  assert.match(downloader, /emmyGet\(endpoint/);
-  assert.match(downloader, /endpoint: "savetube"/);
-  assert.match(downloader, /endpoint: "ytshortdown"/);
+test("MP3 and MP4 downloads use the PakiDev provider without changing their adapter contract", () => {
+  assert.match(downloader, /pakidevRequest\(path/);
+  assert.doesNotMatch(downloader, /emmy|omega/i);
   assert.match(downloader, /async function runDirectYoutubeFallback/);
   assert.match(downloader, /audioUrl: result\.download/);
   assert.match(downloader, /videoUrl: result\.download/);
