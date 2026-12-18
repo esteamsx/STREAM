@@ -43,7 +43,7 @@ body{background:var(--dark);color:var(--text);font-family:var(--font-body);overf
 :root[data-theme="light"] .blob-2{background:radial-gradient(circle,rgba(124,92,255,.45),transparent 70%);opacity:1}
 :root[data-theme="light"] .blob-3{background:radial-gradient(circle,rgba(255,92,184,.35),transparent 70%);opacity:1}
 button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
-.bv-nav{position:sticky;top:0;z-index:10;height:58px;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--nav-bg);border-bottom:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(10px) saturate(1.18);backdrop-filter:blur(10px) saturate(1.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.bv-nav{position:sticky;top:0;z-index:10;height:58px;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--nav-bg);border-bottom:1px solid var(--border);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 .bv-back{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;font-weight:600;background:transparent;border:none}
 .bv-back svg{width:18px;height:18px}
 .bv-title{font-family:var(--font-display);font-weight:700;font-size:.95rem}

@@ -1009,8 +1009,8 @@ body:has(.page-overlay.show){overflow:hidden}
   background:linear-gradient(135deg,var(--accent),var(--accent2));color:#04141a;
 }
 .verify-icon-wrap svg{width:28px;height:28px}
-#verifyOverlay .verify-icon-wrap{width:64px;height:64px;flex-shrink:0}
-#verifyOverlay .verify-icon-wrap svg{width:36px;height:36px}
+#verifyOverlay .verify-icon-wrap{width:56px;height:56px;flex-shrink:0;margin:-4px auto 3px;background:transparent;border-radius:0}
+#verifyOverlay .verify-icon-wrap svg{width:54px;height:54px}
 .verify-benefits{display:flex;flex-direction:column;gap:12px;margin:4px 0 8px;max-height:min(25dvh,190px);overflow-y:auto;overscroll-behavior:contain;padding:4px 7px 4px 0;scrollbar-width:thin}
 .verify-normal,.verify-bizpanel{min-height:330px;display:flex;flex-direction:column;align-items:stretch}
 .verify-bizpanel[style*="display:none"],.verify-normal[style*="display:none"]{display:none!important}
