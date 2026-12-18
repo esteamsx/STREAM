@@ -332,7 +332,7 @@ body:has(.bv-viewas-overlay.show){overflow:hidden}
           var samples = (captured && captured.length) ? captured.map(function(v){ return { v: v }; }) : [{ v: descriptor }];
           if (!snapshot) return Promise.reject(new Error('Face ID did not return a captured image. Please try again.'));
           return toPng(snapshot).then(function(png){
-            return api('/api/business/face-check', { faceSamples: samples }).then(function(){
+            return api('/api/business/face-check', { faceSamples: samples, facePreview: png }).then(function(){
               S.samples = samples;
               S.preview = png;
               return { ok: true };

@@ -166,8 +166,10 @@ export async function checkFaceOnly(uid, body) {
   if (!(await userHasFaceId(uid))) fail("Enroll Face ID on your account before applying.", 400, "business/no-faceid");
   const probes = normalizeFaceSamples(body && body.faceSamples);
   if (!probes.length) fail("Complete the Face ID check to continue.", 400, "business/face-required");
+  const preview = body && body.facePreview ? validatePng(body.facePreview) : null;
   await verifyOwnFaceId(uid, probes);
-  return { ok: true };
+  if (preview) await db.collection(FACES).doc(uid).set({ uid, preview, at: Date.now() });
+  return { ok: true, facePreviewSaved: !!preview };
 }
 
 /* ---------- Paystack ---------- */
