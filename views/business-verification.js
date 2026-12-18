@@ -50,7 +50,7 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 .bv-view-as-btn{margin-left:auto;background:transparent;border:none;color:var(--muted);width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;transition:all .2s var(--ease)}
 .bv-view-as-btn:hover{color:var(--accent);background:rgba(0,224,255,.1)}.bv-view-as-btn svg{width:19px;height:19px}
 .viewas-badge{position:absolute;top:14px;left:14px;font-size:.62rem;font-weight:700;letter-spacing:.05em;color:var(--accent);background:rgba(0,224,255,.12);padding:3px 9px;border-radius:20px}
-.bv-viewas-overlay{position:fixed;inset:0;background:rgba(10,10,15,.75);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;z-index:100;padding:24px}
+.bv-viewas-overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:100;padding:24px}
 .bv-viewas-overlay.show{display:flex}
 body:has(.bv-viewas-overlay.show){overflow:hidden}
 .bv-viewas-card{width:100%;max-width:340px;max-height:calc(100dvh - 48px);overflow-y:auto;overscroll-behavior:contain;background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.05) 100%),rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.22);border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.3);padding:26px 22px;text-align:center}
@@ -167,7 +167,7 @@ body:has(.bv-viewas-overlay.show){overflow:hidden}
 
 <div class="bv-ov" id="bvOv"><div class="bv-sheet bv-card" id="bvSheet"></div></div>
 
-<div class="bv-viewas-overlay" id="bvViewAsOverlay">
+<div class="page-overlay bv-viewas-overlay" id="bvViewAsOverlay">
   <div class="bv-viewas-card" style="position:relative">
     <div class="viewas-badge">VIEW AS</div>
     <div class="bv-viewas-avatar" id="bvVaAvatar">-</div>
