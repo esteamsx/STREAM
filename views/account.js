@@ -6825,7 +6825,7 @@ claimContinueBtn.addEventListener('click', async () => {
       // Keep the compact iOS-style Face ID presentation used by Login Face ID.
       showCamera: false,
       voice: false,
-      samples: 1,
+      samples: 3,
       timeoutMs: 45000,
       sampleIntervalMs: 0,
       verify: async (descriptor, samples) => {

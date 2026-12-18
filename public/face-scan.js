@@ -644,7 +644,7 @@ export function captureFaceDescriptor({ requireLiveness = true, showCamera = tru
           stopCaptureWatchdog();
           setStatus('Verifying…');
           try {
-            const outcome = await verify(descriptor, collected);
+            const outcome = await verify(descriptor, collected, snapshot);
             overlay.classList.add('fs-success');
             if (scanTimer) clearTimeout(scanTimer);
             setStatus('Verified');

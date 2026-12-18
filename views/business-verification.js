@@ -302,22 +302,28 @@ body:has(.bv-viewas-overlay.show){overflow:hidden}
     $('bvFaceBtn').addEventListener('click', captureFace);
   }
 
-  function toPng(dataUrl){
-    return new Promise(function(resolve, reject){
-      var img = new Image();
-      img.onload = function(){ var c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); resolve(c.toDataURL('image/png')); };
-      img.onerror = function(){ reject(new Error('Could not read the captured image.')); };
-      img.src = dataUrl;
-    });
-  }
-
   function captureFace(){
     var btn = $('bvFaceBtn'); btn.disabled = true; btn.textContent = 'Opening camera...'; msg('');
-    import('/claim-face.js').catch(function(){ return import('/claim-face.js?r=' + Date.now()); })
-      .then(function(m){ return m.captureClaimFace(); })
-      .then(function(cap){
-        var samples = (cap.samples && cap.samples.length) ? cap.samples.map(function(v){ return { v: v }; }) : cap.descriptor;
-        return api('/api/business/face-check', { faceSamples: samples }).then(function(){ return toPng(cap.snapshot); }).then(function(png){ S.samples = samples; S.preview = png; renderFace(); updateCheckoutState(); });
+    import('/face-scan.js').catch(function(){ return import('/face-scan.js?r=' + Date.now()); })
+      .then(function(m){ return m.captureFaceDescriptor({
+        requireLiveness: false,
+        showCamera: false,
+        voice: false,
+        samples: 3,
+        returnSamples: true,
+        timeoutMs: 45000,
+        verify: function(descriptor, captured, snapshot){
+          var samples = (captured && captured.length) ? captured.map(function(v){ return { v: v }; }) : [{ v: descriptor }];
+          return api('/api/business/face-check', { faceSamples: samples }).then(function(){
+            S.samples = samples;
+            S.preview = snapshot || '';
+            return { ok: true };
+          });
+        }
+      }); })
+      .then(function(){
+        if (!S.samples || !S.preview) throw new Error('Face ID did not return a captured image. Please try again.');
+        renderFace(); updateCheckoutState();
       })
       .catch(function(err){ msg(err && err.message ? err.message : 'Face ID check failed.'); renderFace(); updateCheckoutState(); });
   }
