@@ -255,64 +255,13 @@
       bulbs + hollySvg("xm-hl", false) + hollySvg("xm-hr", true);
   }
 
-  /* ---------- natural snowfall (canvas, soft depth-of-field) ---------- */
-  function startSnow(canvas) {
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const sprite = document.createElement("canvas");
-    sprite.width = sprite.height = 48;
-    const sc = sprite.getContext("2d"), g = sc.createRadialGradient(24, 24, 0, 24, 24, 24);
-    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.35, "rgba(255,255,255,.7)"); g.addColorStop(1, "rgba(255,255,255,0)");
-    sc.fillStyle = g; sc.fillRect(0, 0, 48, 48);
-    let W = 0, H = 0, flakes = [], raf = 0, last = 0, clock = 0;
-    function seed() {
-      const n = Math.round(Math.min(95, Math.max(34, W * H / 21000)) * (W < 700 ? 0.7 : 1));
-      flakes = Array.from({ length: n }, () => {
-        const z = Math.random();
-        return { x: Math.random() * W, y: Math.random() * H, s: 3 + z * z * 11, vy: 16 + z * 40, amp: 6 + z * 18, sp: 0.35 + Math.random() * 0.7, ph: Math.random() * 6.28, a: 0.3 + z * 0.55 };
-      });
-    }
-    function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      W = window.innerWidth; H = window.innerHeight;
-      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      seed(); draw(0);
-    }
-    function draw(dt) {
-      clock += dt;
-      ctx.clearRect(0, 0, W, H);
-      for (let i = 0; i < flakes.length; i++) {
-        const p = flakes[i];
-        p.y += p.vy * dt;
-        if (p.y > H + 12) { p.y = -12; p.x = Math.random() * W; }
-        const x = p.x + Math.sin(clock * p.sp + p.ph) * p.amp + clock * 4;
-        ctx.globalAlpha = p.a;
-        ctx.drawImage(sprite, ((x % (W + 40)) + (W + 40)) % (W + 40) - 20 - p.s / 2, p.y - p.s / 2, p.s, p.s);
-      }
-      ctx.globalAlpha = 1;
-    }
-    function frame(ts) {
-      raf = window.requestAnimationFrame(frame);
-      const dt = Math.min(0.05, (ts - last) / 1000);
-      if (dt < 0.02) return;
-      last = ts; draw(dt);
-    }
-    function play() { if (!raf && !reduce && !document.hidden) { last = performance.now(); raf = window.requestAnimationFrame(frame); } }
-    function stop() { if (raf) { window.cancelAnimationFrame(raf); raf = 0; } }
-    document.addEventListener("visibilitychange", () => (document.hidden ? stop() : play()));
-    resize(); play();
-    return resize;
-  }
-
   /* ---------- layer ---------- */
   function buildLayer() {
     const layer = document.createElement("div");
     layer.id = "esChristmasLayer";
     layer.className = "esxmas-layer";
     layer.setAttribute("aria-hidden", "true");
-    layer.innerHTML = DEFS + '<div class="esxmas-glow"></div><canvas class="esxmas-snowcv"></canvas>' +
+    layer.innerHTML = DEFS + '<div class="esxmas-glow"></div>' +
       '<div class="esxmas-garland"></div><div class="esxmas-lantern">' + lanternSvg() + '</div><div class="esxmas-tree">' + treeSvg() + '</div>';
     document.body.appendChild(layer);
 
@@ -325,11 +274,10 @@
       garland.innerHTML = garlandSvg(w, w < 700 ? 0.72 : 1);
     };
     renderGarland();
-    const snowResize = startSnow(layer.querySelector(".esxmas-snowcv"));
     let timer = 0;
     window.addEventListener("resize", () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => { renderGarland(); if (snowResize) snowResize(); }, 200);
+      timer = window.setTimeout(renderGarland, 200);
     }, { passive: true });
   }
 
@@ -363,7 +311,6 @@
     .esxmas-layer{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;isolation:isolate}
     .xm-defs{position:absolute;width:0;height:0;overflow:hidden}
     .esxmas-glow{position:absolute;inset:0;background:radial-gradient(520px 230px at 0% 0%,rgba(255,190,90,.11),transparent 72%),radial-gradient(520px 230px at 100% 0%,rgba(255,96,110,.09),transparent 72%),radial-gradient(420px 260px at 100% 100%,rgba(255,200,110,.10),transparent 72%)}
-    .esxmas-snowcv{position:absolute;inset:0;width:100%;height:100%;display:block}
     .esxmas-garland{position:absolute;top:calc(var(--nav-h,0px) + env(safe-area-inset-top,0px));left:0;width:100%;pointer-events:none}
     .esxmas-garland svg{display:block;width:100%;overflow:visible}
     .xm-tw0{animation:xm-twinkle 3.1s ease-in-out infinite}

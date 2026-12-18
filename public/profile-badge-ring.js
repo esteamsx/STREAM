@@ -223,7 +223,8 @@ function buildRing(state) {
     ring.appendChild(layer);
     if (auraSeen) auraSeen.observe(layer);
   }
-  if (state.tier) ring.insertAdjacentHTML("beforeend", frameSvg(state.tier, !state.passive && !window.matchMedia("(prefers-reduced-motion: reduce)").matches));
+  // Frames stay visually rich but static; this avoids continuous SVG/SMIL work on every avatar.
+  if (state.tier) ring.insertAdjacentHTML("beforeend", frameSvg(state.tier, false));
   if (state.level) {
     const emblem = document.createElement("span");
     emblem.className = "esbr-level";
