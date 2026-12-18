@@ -325,7 +325,9 @@ body:has(.bv-viewas-overlay.show){overflow:hidden}
         voice: false,
         samples: 1,
         returnSamples: true,
-        timeoutMs: 60000,
+        // Slow phones can spend over a minute finishing the descriptor while showing Hold still.
+        // Keep the scanner alive instead of reporting a false stall during that in-progress capture.
+        timeoutMs: 180000,
         verify: function(descriptor, captured, snapshot){
           var samples = (captured && captured.length) ? captured.map(function(v){ return { v: v }; }) : [{ v: descriptor }];
           if (!snapshot) return Promise.reject(new Error('Face ID did not return a captured image. Please try again.'));
