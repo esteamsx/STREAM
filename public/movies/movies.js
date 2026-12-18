@@ -213,7 +213,7 @@
     var slides = [], dots = [], at = 0;
     items.forEach(function (item, i) {
       var bg = el("div", { class: "mv-slide-bg" });
-      if (item.poster) bg.style.backgroundImage = 'url("' + item.poster.replace(/"/g, "%22") + '")';
+      if (item.poster) bg.dataset.bg = item.poster;
       var meta = el("div", { class: "mv-slide-meta" });
       if (item.rating) meta.appendChild(el("span", { class: "mv-star", text: "\u2605 " + item.rating.toFixed(1) }));
       if (item.year) meta.appendChild(el("span", { text: item.year }));
@@ -226,11 +226,19 @@
       var s = el("div", { class: "mv-slide" + (i === 0 ? " on" : ""), "aria-hidden": i === 0 ? "false" : "true" }, [bg, el("div", { class: "mv-slide-body" }, [info])]);
       slides.push(s); box.appendChild(s);
     });
+    function activateBackground(slide) {
+      var bg = slide && slide.querySelector(".mv-slide-bg");
+      if (!bg || bg.style.backgroundImage || !bg.dataset.bg) return;
+      bg.style.backgroundImage = 'url("' + bg.dataset.bg.replace(/"/g, "%22") + '")';
+      bg.removeAttribute("data-bg");
+    }
     function goTo(n) {
       at = (n + slides.length) % slides.length;
+      activateBackground(slides[at]);
       slides.forEach(function (s, i) { s.classList.toggle("on", i === at); s.setAttribute("aria-hidden", i === at ? "false" : "true"); });
       dots.forEach(function (d, i) { d.classList.toggle("on", i === at); });
     }
+    activateBackground(slides[0]);
     if (slides.length > 1) {
       var dotBox = el("div", { class: "mv-dots" });
       slides.forEach(function (_, i) { var d = el("button", { type: "button", class: "mv-dot" + (i === 0 ? " on" : ""), "aria-label": "Show featured title " + (i + 1), onclick: function () { goTo(i); restart(); } }); dots.push(d); dotBox.appendChild(d); });
@@ -251,7 +259,7 @@
 
   /* ---------------------------------------------------------------- rows */
   function row(r) {
-    var scroller = el("div", { class: "mv-scroll" }, r.items.map(function (item) { return card(item); }));
+    var scroller = el("div", { class: "mv-scroll" }, r.items.slice(0, 10).map(function (item) { return card(item); }));
     var head = el("div", { class: "mv-row-head" }, [el("h2", { class: "mv-row-title", text: r.title })]);
     if (r.kind) head.appendChild(el("button", { type: "button", class: "mv-all", "data-kind": r.kind, onclick: function () { go("/movies?cat=" + encodeURIComponent(r.kind)); } }, ["See all"]));
     function scrollBy(dir) { scroller.scrollBy({ left: dir * Math.max(240, scroller.clientWidth * 0.8), behavior: "smooth" }); }

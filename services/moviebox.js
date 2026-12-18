@@ -15,6 +15,7 @@ const FETCH_TIMEOUT_MS = 20000;
 const UPSTREAM_MAX_ATTEMPTS = 3;
 const PROXY_MAX_ATTEMPTS = 3;
 const MAX_BODY_CHARS = 2_500_000;
+const BROWSE_PAGE_SIZE = 24;
 const MAX_CACHE_ENTRIES = 300;
 const STALE_OK_MS = 60 * 60 * 1000;      // if the API is down, a result up to an hour old is better than an empty page
 const RANGE_RE = /^bytes=(?:\d+-\d*|-\d+)$/i;
@@ -296,9 +297,9 @@ export function getHome() {
     const rows = [];
     for (const sec of Array.isArray(sections) ? sections : []) {
       const title = str(sec && (sec.section || sec.title || sec.name), 60);
-      const items = normalizeList(sec && sec.items, 30);
+      const items = normalizeList(sec && sec.items, 14);
       if (!title || !items.length) continue;
-      if (/banner/i.test(title)) { banner = banner.concat(items.filter((i) => i.poster)).slice(0, 8); continue; }
+      if (/banner/i.test(title)) { banner = banner.concat(items.filter((i) => i.poster)).slice(0, 4); continue; }
       if (items.length >= 3) rows.push({ title, kind: null, items });
     }
     rows.sort((a, b) => rowPriority(a.title) - rowPriority(b.title));
@@ -317,7 +318,7 @@ export function getHome() {
       const firstError = [homeRes, ...catalogRes].find((r) => r.status === "rejected");
       throw firstError ? firstError.reason : new MovieError(502, "upstream", "The movie service returned nothing.");
     }
-    if (!banner.length && rows.length) banner = rows[0].items.filter((i) => i.poster).slice(0, 5);
+    if (!banner.length && rows.length) banner = rows[0].items.filter((i) => i.poster).slice(0, 3);
     return { banner, rows };
   });
 }
@@ -329,12 +330,11 @@ export function getCatalog(kind, page = 1, sort = "RECOMMEND") {
   if (!SORTS.includes(sort)) sort = "RECOMMEND";
   return cached(`catalog:${kind}:${page}:${sort}`, TTL.catalog, async () => {
     const r = await upstream(c.path, { page, sort });
-    const items = normalizeList(payloadItems(r), 60);
+    const items = normalizeList(payloadItems(r), BROWSE_PAGE_SIZE);
     const pager = payloadPager(r);
     const data = payloadData(r) || {};
     const total = Number(r && r.total) || Number(data.total) || Number(pager.totalCount) || 0;
-    const perPage = Number(r && r.per_page) || Number(data.per_page) || Number(pager.pageSize) || items.length;
-    return { kind, title: c.title, page, items, total, hasMore: items.length > 0 && (total ? page * (perPage || 24) < total : items.length >= 20) };
+    return { kind, title: c.title, page, items, total, hasMore: items.length > 0 && (total ? page * BROWSE_PAGE_SIZE < total : items.length >= BROWSE_PAGE_SIZE) };
   });
 }
 
@@ -344,10 +344,10 @@ export function getSearch(q, page = 1) {
   page = Math.min(50, Math.max(1, Math.floor(Number(page)) || 1));
   return cached(`search:${q.toLowerCase()}:${page}`, TTL.search, async () => {
     const r = await upstream("/search", { q, page });
-    const items = normalizeList(payloadItems(r), 60);
+    const items = normalizeList(payloadItems(r), BROWSE_PAGE_SIZE);
     const data = payloadData(r) || {};
     const total = Number(r && r.total) || Number(data.total) || Number(payloadPager(r).totalCount) || 0;
-    return { query: q, page, items, total, hasMore: items.length > 0 && (total ? page * 24 < total : items.length >= 20) };
+    return { query: q, page, items, total, hasMore: items.length > 0 && (total ? page * BROWSE_PAGE_SIZE < total : items.length >= BROWSE_PAGE_SIZE) };
   });
 }
 
