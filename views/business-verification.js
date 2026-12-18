@@ -302,6 +302,20 @@ body:has(.bv-viewas-overlay.show){overflow:hidden}
     $('bvFaceBtn').addEventListener('click', captureFace);
   }
 
+  function toPng(dataUrl){
+    return new Promise(function(resolve, reject){
+      var img = new Image();
+      img.onload = function(){
+        var c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        c.getContext('2d').drawImage(img, 0, 0);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.onerror = function(){ reject(new Error('Could not read the captured image.')); };
+      img.src = dataUrl;
+    });
+  }
+
   function captureFace(){
     var btn = $('bvFaceBtn'); btn.disabled = true; btn.textContent = 'Opening camera...'; msg('');
     import('/face-scan.js').catch(function(){ return import('/face-scan.js?r=' + Date.now()); })
@@ -309,15 +323,18 @@ body:has(.bv-viewas-overlay.show){overflow:hidden}
         requireLiveness: false,
         showCamera: false,
         voice: false,
-        samples: 3,
+        samples: 1,
         returnSamples: true,
-        timeoutMs: 45000,
+        timeoutMs: 60000,
         verify: function(descriptor, captured, snapshot){
           var samples = (captured && captured.length) ? captured.map(function(v){ return { v: v }; }) : [{ v: descriptor }];
-          return api('/api/business/face-check', { faceSamples: samples }).then(function(){
-            S.samples = samples;
-            S.preview = snapshot || '';
-            return { ok: true };
+          if (!snapshot) return Promise.reject(new Error('Face ID did not return a captured image. Please try again.'));
+          return toPng(snapshot).then(function(png){
+            return api('/api/business/face-check', { faceSamples: samples }).then(function(){
+              S.samples = samples;
+              S.preview = png;
+              return { ok: true };
+            });
           });
         }
       }); })
