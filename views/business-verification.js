@@ -47,6 +47,16 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 .bv-back{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;font-weight:600;background:transparent;border:none}
 .bv-back svg{width:18px;height:18px}
 .bv-title{font-family:var(--font-display);font-weight:700;font-size:.95rem}
+.bv-view-as-btn{margin-left:auto;background:transparent;border:none;color:var(--muted);width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;transition:all .2s var(--ease)}
+.bv-view-as-btn:hover{color:var(--accent);background:rgba(0,224,255,.1)}.bv-view-as-btn svg{width:19px;height:19px}
+.viewas-badge{position:absolute;top:14px;left:14px;font-size:.62rem;font-weight:700;letter-spacing:.05em;color:var(--accent);background:rgba(0,224,255,.12);padding:3px 9px;border-radius:20px}
+.bv-viewas-overlay{position:fixed;inset:0;background:rgba(10,10,15,.75);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;z-index:100;padding:24px}
+.bv-viewas-overlay.show{display:flex}
+body:has(.bv-viewas-overlay.show){overflow:hidden}
+.bv-viewas-card{width:100%;max-width:340px;background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.05) 100%),rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.22);border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.3);padding:26px 22px;text-align:center}
+:root[data-theme="light"] .bv-viewas-card{background:linear-gradient(155deg,rgba(255,255,255,.6),rgba(255,255,255,.2) 40%,rgba(255,255,255,.3) 100%);border:1px solid rgba(255,255,255,.65);box-shadow:0 20px 60px rgba(20,20,28,.16),inset 0 1px 0 rgba(255,255,255,.7)}
+.bv-viewas-avatar{width:76px;height:76px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:700;font-size:1.7rem;color:#04141a;margin:0 auto 12px;background-size:cover;background-position:center}
+.bv-viewas-name{font-family:var(--font-display);font-weight:700;font-size:1.05rem}.bv-viewas-username{font-size:.82rem;color:var(--muted);margin-top:2px;margin-bottom:16px}.bv-viewas-close{background:transparent;border:none;color:var(--muted);font-size:.8rem;text-decoration:underline}
 .bv-wrap{position:relative;z-index:1;width:100%;max-width:560px;margin:0 auto;padding:18px 16px 60px;display:flex;flex-direction:column;gap:14px}
 .bv-card{width:100%;background:linear-gradient(145deg,rgba(255,255,255,.09),transparent 30%,rgba(255,255,255,.025)),rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:18px;-webkit-backdrop-filter:blur(6px) saturate(1.08);backdrop-filter:blur(6px) saturate(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
 :root[data-theme="light"] .bv-card{background:linear-gradient(145deg,rgba(255,255,255,.42),transparent 30%,rgba(255,255,255,.12)),rgba(255,255,255,.3);border-color:rgba(65,78,105,.2)}
@@ -95,6 +105,7 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 <div class="bv-nav">
   <button class="bv-back" id="bvBack" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/></svg>Back</button>
   <div class="bv-title">Business Verification</div>
+  <button type="button" class="bv-view-as-btn" id="bvViewAsBtn" aria-label="View as others see your profile" title="View as others see your profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
 </div>
 
 <div class="bv-wrap" id="bvWrap">
@@ -146,9 +157,21 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 
 <div class="bv-ov" id="bvOv"><div class="bv-sheet bv-card" id="bvSheet"></div></div>
 
+<div class="bv-viewas-overlay" id="bvViewAsOverlay">
+  <div class="bv-viewas-card" style="position:relative">
+    <div class="viewas-badge">VIEW AS</div>
+    <div class="bv-viewas-avatar" id="bvVaAvatar">-</div>
+    <div class="bv-viewas-name" id="bvVaName">-</div>
+    <div class="bv-viewas-username" id="bvVaUsername">-</div>
+    <button type="button" class="bv-btn" disabled style="opacity:.6;cursor:default;margin-bottom:8px">Follow</button>
+    <button type="button" class="bv-viewas-close" id="bvVaClose">Close</button>
+  </div>
+</div>
+
 <script nonce="__CSP_NONCE__">
 (function(){
   var S = { name: '', loc: null, samples: null, preview: '', platform: '', status: null, busy: false };
+  var previewProfile = null;
   var $ = function(id){ return document.getElementById(id); };
   function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function api(url, body, method){
@@ -163,6 +186,19 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
   }
   function back(){ if (history.length > 1) history.back(); else location.href = '/account'; }
   $('bvBack').addEventListener('click', back);
+  $('bvViewAsBtn').addEventListener('click', function(){
+    if (!previewProfile) return;
+    var avatar = $('bvVaAvatar');
+    if (previewProfile.photoURL) { avatar.style.backgroundImage = 'url(' + previewProfile.photoURL + ')'; avatar.textContent = ''; }
+    else { avatar.style.backgroundImage = ''; avatar.textContent = (((previewProfile.firstName || '')[0] || '') + ((previewProfile.lastName || '')[0] || '')) || 'U'; }
+    var platinum = '<svg viewBox="0 0 24 24" width="16" height="16" aria-label="Business verified badge" style="vertical-align:-2px;margin-left:5px"><defs><linearGradient id="bvPreviewPlatinum" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1F2937"/><stop offset=".18" stop-color="#CBD5E1"/><stop offset=".42" stop-color="#6B7280"/><stop offset=".58" stop-color="#E5E7EB"/><stop offset=".82" stop-color="#64748B"/><stop offset="1" stop-color="#111827"/></linearGradient></defs><path fill="url(#bvPreviewPlatinum)" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>';
+    var crown = previewProfile.uid && !String(previewProfile.uid).startsWith('guest_') ? '<button type="button" class="ac-trigger" data-activity-crown="' + esc(previewProfile.uid) + '" data-activity-crown-owner-view="true" aria-label="Open activity crown rating" title="Activity crown rating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18.5 1.8 7.7l5.3 3.3L12 3l4.9 8 5.3-3.3L21 18.5H3Zm1.1 2h15.8v1.7H4.1v-1.7Z"/></svg></button>' : '';
+    $('bvVaName').innerHTML = esc([previewProfile.firstName, previewProfile.lastName].filter(Boolean).join(' ') || ('@' + (previewProfile.username || 'user'))) + platinum + crown;
+    $('bvVaUsername').textContent = previewProfile.username ? '@' + previewProfile.username : '';
+    $('bvViewAsOverlay').classList.add('show');
+  });
+  $('bvVaClose').addEventListener('click', function(){ $('bvViewAsOverlay').classList.remove('show'); });
+  $('bvViewAsOverlay').addEventListener('click', function(e){ if (e.target.id === 'bvViewAsOverlay') $('bvViewAsOverlay').classList.remove('show'); });
 
   $('bvInfoBtn').addEventListener('click', function(e){ e.stopPropagation(); $('bvInfoPop').classList.toggle('show'); });
   document.addEventListener('click', function(){ $('bvInfoPop').classList.remove('show'); });
@@ -336,7 +372,7 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
   }
 
   Promise.all([api('/api/profile'), api('/api/business/status')]).then(function(r){
-    var p = r[0]; S.status = r[1];
+    var p = r[0]; previewProfile = p; S.status = r[1];
     S.name = [p.firstName, p.lastName].filter(Boolean).join(' ');
     $('bvName').value = S.name;
     if (renderBlocked()) return;
