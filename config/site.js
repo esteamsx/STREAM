@@ -558,14 +558,14 @@ const GLASS_OVERLAY_CSS = `<style>
   border-color:var(--es-glass-edge)!important;
 }
 /* Existing fixed/sticky top bars retain a lightly frosted transparent surface. */
-.nav,.hm-nav,.mv-nav,.acc-nav,.pf-nav,.ad-nav,.cr-nav,.db-nav,.gv-nav,.pm-nav,.tr-nav,.cx-nav{
+.nav,.hm-nav,.mv-nav,.acc-nav,.pf-nav,.bv-nav,.ad-nav,.cr-nav,.db-nav,.gv-nav,.pm-nav,.tr-nav,.cx-nav{
   background-color:color-mix(in srgb,var(--nav-bg,#10131d) 58%,transparent)!important;
   background-image:var(--es-glass-sheen)!important;
   border-bottom-color:var(--es-glass-edge)!important;
   -webkit-backdrop-filter:blur(10px) saturate(1.18)!important;backdrop-filter:blur(10px) saturate(1.18)!important;
 }
 :root[data-theme="light"] .nav,:root[data-theme="light"] .hm-nav,:root[data-theme="light"] .mv-nav,
-:root[data-theme="light"] .acc-nav,:root[data-theme="light"] .pf-nav,:root[data-theme="light"] .ad-nav,
+:root[data-theme="light"] .acc-nav,:root[data-theme="light"] .pf-nav,:root[data-theme="light"] .bv-nav,:root[data-theme="light"] .ad-nav,
 :root[data-theme="light"] .cr-nav,:root[data-theme="light"] .db-nav,:root[data-theme="light"] .gv-nav,
 :root[data-theme="light"] .pm-nav,:root[data-theme="light"] .tr-nav,:root[data-theme="light"] .cx-nav{
   background-color:color-mix(in srgb,var(--nav-bg,#f5f6fa) 58%,transparent)!important;
