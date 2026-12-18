@@ -1434,7 +1434,7 @@
   }
 
   /* ---------- calls ---------- */
-  function loadCalls() { return import("/chat-calls.js?v=5").then(function () { return window.EsCalls; }); }
+  function loadCalls() { return import("/chat-calls.js?v=6").then(function () { return window.EsCalls; }); }
   function callBlocked(c) { return !!(c && (c.callsBlockedByMessagePrivacy || (c.compose && c.compose.reason === "no_one"))); }
   function callUnavailableMessage(kind, peer) {
     var name = peer && (peer.name || (peer.username ? "@" + peer.username : "")) || "This person";
@@ -1456,6 +1456,26 @@
     var me = S.me || {};
     if (!(me.verified || me.isAdmin)) return premiumRedirect();
     loadCalls().then(function (calls) { calls.start(c.peer, kind); }).catch(function () { showToast("Calling isn't available right now."); });
+  }
+  function showCallPage(peer, node) {
+    if (!peer || !peer.uid || !node) return Promise.reject(new Error("Invalid call page."));
+    var needsOpen = !S.open || !S.chat || S.chat.peer.uid !== peer.uid;
+    var ready = needsOpen ? open({ uid: peer.uid, username: peer.username || "", name: peer.name || "", photo: peer.photo || null }) : Promise.resolve();
+    return Promise.resolve(ready).then(function () {
+      if (!S.open || !el.card) return false;
+      if (el.info) closeInfo();
+      closeMenu(); closeSheet();
+      if (el.callPage && el.callPage !== node) clearCallPage(el.callPage);
+      node.classList.add("in-chat");
+      node.setAttribute("role", "region"); node.removeAttribute("aria-modal");
+      node.setAttribute("aria-label", "Call with " + (peer.name || peer.username || "contact"));
+      el.card.appendChild(node); el.callPage = node;
+      return true;
+    });
+  }
+  function clearCallPage(node) {
+    if (el.callPage === node) el.callPage = null;
+    if (node && node.parentNode) node.remove();
   }
   function premiumRedirect() {
     showToast("Calling is a Premium feature", { ms: 1600 });
@@ -1563,6 +1583,7 @@
     }, 350);
   }
   function closeChat() {
+    if (el.callPage) return;
     closeMenu(); closeSheet(); closeInfo(); if (el.micCancel) el.micCancel();
     if (el.view) el.view.classList.remove("on");
     el.card.classList.remove("chatting");
@@ -1716,11 +1737,13 @@
     if (el.info) return closeInfo();
     if (el.ctx) return closeMenu();
     if (el.sheet) return closeSheet();
+    if (el.callPage) return;
     if (S.chat) closeChat(); else close();
   }
 
   function close() {
     if (!S.open) return;
+    if (el.callPage) return showToast("End the call before closing chats.");
     S.open = false; S.chat = null; window.__esChatViewing = null; clearTimeout(S.readTimer); clearTimeout(S.expiryTimer); clearTimeout(S.inboxTimer);
     if (S.toast) S.toast.close();
     closeInfo();
@@ -1740,5 +1763,5 @@
 
   document.addEventListener("visibilitychange", function () { if (S.open && S.chat && document.visibilityState === "visible") markReadSoon(); });
 
-  window.EsChats = { open: open, close: close, __ready: true };
+  window.EsChats = { open: open, close: close, showCallPage: showCallPage, clearCallPage: clearCallPage, __ready: true };
 })();

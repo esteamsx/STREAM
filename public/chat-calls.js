@@ -72,7 +72,8 @@
       ".cc-ov{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px));overflow-y:auto;color:#F3F3FA;font-family:var(--font-body,'Inter',-apple-system,sans-serif);",
       "background:radial-gradient(120% 70% at 50% 0%,rgba(124,92,255,.1),transparent 60%),radial-gradient(90% 60% at 50% 100%,rgba(0,224,255,.05),transparent 60%),rgba(10,10,15,.34);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:ccIn .5s cubic-bezier(.34,1.3,.64,1)}",
       ".cc-ov *{box-sizing:border-box}",
-      ".cc-panel{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(18px,3.5vh,28px);width:min(100%,430px);max-height:calc(100dvh - 36px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;padding:clamp(22px,4vh,34px) 22px 22px;border-radius:30px;background:linear-gradient(155deg,rgba(255,255,255,.2),rgba(255,255,255,.05) 45%,rgba(255,255,255,.08)),rgba(30,30,44,.54);border:1px solid rgba(255,255,255,.22);-webkit-backdrop-filter:blur(24px) saturate(1.35);backdrop-filter:blur(24px) saturate(1.35);box-shadow:0 18px 52px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.24)}",
+      ".cc-ov.in-chat{position:absolute;inset:0;width:100%;height:100%;z-index:30;align-items:center;justify-content:center;padding:0;overflow:hidden;background:linear-gradient(155deg,rgba(255,255,255,.045),rgba(8,14,22,.18) 48%,rgba(8,14,22,.5)),rgba(8,14,22,.88);-webkit-backdrop-filter:none;backdrop-filter:none;animation:none}",
+      ".cc-panel{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(18px,3.5vh,28px);width:100%;height:100%;max-height:none;overflow-y:auto;padding:24px 20px;border-radius:0;background:transparent;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}",
       ".cc-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:none}",
       ".cc-ov.video.live .cc-remote{display:block}",
       ".cc-local{position:absolute;right:16px;top:max(16px,env(safe-area-inset-top,0px));width:104px;height:148px;border-radius:16px;object-fit:cover;background:#111;border:1px solid rgba(255,255,255,.3);box-shadow:0 8px 24px rgba(0,0,0,.45);transform:scaleX(-1);display:none;z-index:3}",
@@ -80,7 +81,7 @@
       ".cc-top{position:relative;z-index:2;width:100%;text-align:center;margin-top:0;text-shadow:0 1px 8px rgba(0,0,0,.5)}",
       ".cc-ov.video.live .cc-top{margin-top:0;align-self:flex-start;text-align:left}",
       ".cc-ov.video.live{align-items:stretch;justify-content:flex-start;padding:0;overflow:hidden}",
-      ".cc-ov.video.live .cc-panel{width:100%;height:100%;max-height:none;gap:0;padding:max(46px,env(safe-area-inset-top,0px)) 20px calc(34px + env(safe-area-inset-bottom,0px));border:0;border-radius:0;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;justify-content:space-between;overflow:visible}",
+      ".cc-ov.video.live .cc-panel{gap:0;padding:24px 20px calc(22px + env(safe-area-inset-bottom,0px));justify-content:space-between;overflow:visible}",
       ".cc-av{width:132px;height:132px;margin:0 auto 18px;border-radius:50%;background:rgba(255,255,255,.12) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:3rem;font-weight:800;color:var(--accent,#00E0FF);animation:ccPulse 1.8s infinite}",
       ".cc-av:has(.esbr){margin-bottom:clamp(54px,6vh,66px)!important}",
       ".cc-ov.live .cc-av{animation:none}.cc-ov.video.live .cc-av{display:none}",
@@ -204,10 +205,26 @@
     if (st && st.classList && st.classList.contains("cc-stack") && !st.children.length) st.remove();
   }
 
+  function mountCallPage(root, peer) {
+    var ready = window.EsChats && window.EsChats.__ready ? Promise.resolve() : import("/chats.js?v=7");
+    ready.then(function () {
+      if (!S.ui || S.ui.root !== root || S.ui.card) return;
+      if (!window.EsChats || typeof window.EsChats.showCallPage !== "function") throw new Error("Chat call page unavailable");
+      return window.EsChats.showCallPage(peer, root);
+    }).catch(function () {
+      if (S.ui && S.ui.root === root) { notify("Couldn't open the call screen."); endCall(true, "failed"); }
+    });
+  }
+  function removeCallPage(root) {
+    if (!root) return;
+    if (window.EsChats && typeof window.EsChats.clearCallPage === "function") window.EsChats.clearCallPage(root);
+    else root.remove();
+  }
+
   function showUI(mode) { // mode: "incoming" | "calling" | "active"
     injectCss();
     var c = S.call, p = c.peer;
-    if (S.ui) { if (S.ui.card) dropCard(S.ui.root); else S.ui.root.remove(); S.ui = null; }
+    if (S.ui) { if (S.ui.card) dropCard(S.ui.root); else removeCallPage(S.ui.root); S.ui = null; }
     if (mode === "incoming") {
       /* The incoming call is the same glass popup the game challenges use; it sits below the browser's permission prompt. */
       var acts = [
@@ -239,9 +256,9 @@
     var top = h("div", { class: "cc-top" }, [av, name, status, kindEl, banners]);
     var bottom = h("div");
     var panel = h("div", { class: "cc-panel" }, [top, bottom]);
-    var root = h("div", { class: "cc-ov " + (c.kind === "video" ? "video" : "voice"), role: "dialog", "aria-modal": "true", "aria-label": "Call with " + (p.name || p.username) }, [remote, local, audio, panel]);
-    document.body.appendChild(root);
+    var root = h("div", { class: "cc-ov in-chat " + (c.kind === "video" ? "video" : "voice"), role: "region", "aria-label": "Call with " + (p.name || p.username) }, [remote, local, audio, panel]);
     S.ui = { root: root, status: status, kindEl: kindEl, remote: remote, local: local, audio: audio, bottom: bottom, banners: banners, buttons: {}, pills: {} };
+    mountCallPage(root, p);
     if (S.remote) remote.srcObject = S.remote;
     if (S.local) { local.srcObject = S.local; if (c.kind === "video") local.classList.add("on"); }
     paintControls(mode);
@@ -699,8 +716,8 @@
     if (c && sound) endTone();
     if (ui) {
       if (ui.card) dropCard(ui.root);
-      else if (msg) { ui.status.textContent = msg; ui.bottom.textContent = ""; ui.banners.textContent = ""; ui.root.classList.remove("live"); setTimeout(function () { ui.root.remove(); }, 1400); }
-      else ui.root.remove();
+      else if (msg) { ui.status.textContent = msg; ui.bottom.textContent = ""; ui.banners.textContent = ""; ui.root.classList.remove("live"); setTimeout(function () { removeCallPage(ui.root); }, 1400); }
+      else removeCallPage(ui.root);
     }
   }
 
