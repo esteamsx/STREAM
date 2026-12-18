@@ -1260,7 +1260,7 @@ video::cue{display:none!important;visibility:hidden!important;opacity:0!importan
   </div>
 </nav>
 
-<div class="overlay" id="overlay"></div>
+<div class="overlay tv-sidebar-overlay" id="overlay"></div>
 
 <div class="layout">
   <aside class="sidebar" id="sidebar">

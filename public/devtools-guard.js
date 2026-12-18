@@ -51,6 +51,7 @@
   function showOverlay() {
     if (overlay) return;
     overlay = document.createElement("div");
+    overlay.className = "es-devtools-ov";
     overlay.setAttribute("role", "alertdialog");
     overlay.style.cssText = [
       "position:fixed", "inset:0", "z-index:2147483000", "display:flex", "align-items:center", "justify-content:center",

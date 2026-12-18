@@ -438,7 +438,12 @@ const GLASS_OVERLAY_CSS = `<style>
 .tr-lock-overlay,.tr-admin-lock-overlay,.tr-comm-menu-overlay,.signup-lock-overlay,.sc-msg-menu-overlay,
 .comments-overlay,.img-lightbox-overlay,.sp-ov,.cx-ov,.es-pay-overlay,
 .es-weekly-overlay,.st-full,.ch-down-overlay,.connecting-overlay,
-.countdown-overlay,.idle-overlay,.err-overlay{
+.countdown-overlay,.idle-overlay,.err-overlay,
+.bv-ov,.hm-app-download-overlay,.ac-ov,.tv-sidebar-overlay,.cn-ov,.history-overlay,.tr-comm-lightbox,
+.es-ag-ov,.es-devtools-ov,.ac-overlay,.ch-ov,.ch-info,.ch-zoom,
+.es-verify-backdrop,.esvb-ov,.es-streak-gift-backdrop,#estvGuestGateModal,
+.es-pv-ov,.es-perm-backdrop,.pc-ov,.es-trust-ov,.st-ov,#esVsOverlay,
+.mv-download-popup,.mv-download-progress,.mv-player-overlay{
   background:rgba(7,10,18,.18)!important;
   -webkit-backdrop-filter:blur(2px)!important;
   backdrop-filter:blur(2px)!important;
