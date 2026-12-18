@@ -21,6 +21,7 @@ ${siteHeadFor("account")}
 <script nonce="__CSP_NONCE__" async defer src="https://cdn.jsdelivr.net/npm/altcha/dist/altcha.min.js" type="module"></script>
 <script nonce="__CSP_NONCE__" src="https://js.paystack.co/v2/inline.js"></script>
 <script nonce="__CSP_NONCE__" src="/pay-method.js?v=${ASSET_VERSION}"></script>
+<script nonce="__CSP_NONCE__" src="/email-verification.js?v=${ASSET_VERSION}" defer></script>
 <style>
 ${cfg.protectionCSS || ""}
 :root{
@@ -2297,6 +2298,8 @@ body:has(.page-overlay.show){overflow:hidden}
   </div>
 </div>
 
+<div class="page-overlay" id="businessAirtimeOverlay"><div class="overlay-card" style="max-width:390px"><div class="overlay-title">Free Airtime Registration</div><div class="overlay-sub">Enter your number and network. Your +234 prefix is fixed.</div><div class="field"><label for="airtimePhone">Phone Number</label><div style="display:flex;gap:0"><span style="padding:11px 10px;background:var(--dark3);border:1px solid var(--border-strong);border-right:0;border-radius:10px 0 0 10px;color:var(--muted)">+234</span><input id="airtimePhone" inputmode="numeric" maxlength="10" style="border-radius:0 10px 10px 0" placeholder="8012345678"></div></div><div class="field"><label for="airtimeNetwork">Network</label><select id="airtimeNetwork"><option value="">Choose network</option><option value="airtel">🔴 Airtel</option><option value="mtn">🟡 MTN</option><option value="glo">🟢 Glo</option><option value="9mobile">🟢 9mobile</option></select></div><div id="airtimeAltcha" style="margin:12px 0"><altcha-widget id="businessAirtimeAltcha" challengeurl="/api/captcha/challenge" workers="4"></altcha-widget></div><div class="bv-msg" id="airtimeMsg"></div><button class="acc-btn" id="airtimeProceed" type="button" style="width:100%">Proceed</button><button class="overlay-cancel" id="airtimeClose" type="button">Close</button></div></div>
+
 <div class="page-overlay" id="bizStatusOverlay">
   <div class="overlay-card" style="max-width:400px">
     <div class="overlay-title" style="text-align:center">Your Business Verification</div>
@@ -2330,6 +2333,7 @@ body:has(.page-overlay.show){overflow:hidden}
           <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Unlimited voice and video calls within Chats</div>
           <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Chat coin gifting</div>
           <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Free Live TV API and Movie API services</div>
+          <div class="verify-benefit" style="color:#ffd34d"><svg viewBox="0 0 24 24" fill="none" stroke="#ffd34d" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Free Daily Airtime for 7 Days</div>
           <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Earn ₦1,500+ daily from successful Premium referrals</div>
           </div>
           <div class="verify-price-row"><span class="verify-price" id="bizPriceLabel">₦10,900</span><span class="verify-price-period">/ 31 days</span></div>
@@ -3356,6 +3360,7 @@ function notifRender(list){
       achBtn.addEventListener('click', () => { window.location.href = '/achievements'; });
       top.appendChild(achBtn);
     }
+    if ((n.type === 'business_airtime_eligible' || n.type === 'business_airtime_registered') && n.meta && n.meta.action === 'business_airtime') { const airtimeBtn=document.createElement('button'); airtimeBtn.type='button'; airtimeBtn.className='notif-view-post-btn'; airtimeBtn.textContent='View'; airtimeBtn.dataset.airtimeView='1'; top.appendChild(airtimeBtn); }
     if (n.type === 'follow' && n.meta && n.meta.followerUid) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -7867,6 +7872,11 @@ document.getElementById('certDownloadBtn').addEventListener('click', async () =>
     if (el) flashMsg(el, err.message || 'Could not complete the action.', false);
     showToast(err.message || 'Email verified, but the action could not be completed. Please try again.');
   }
+  async function loadBusinessAirtime(){ try { const d = await getJSON('/api/business/airtime'); if (!d.eligible && !d.registered) return; document.querySelectorAll('[data-airtime-view]').forEach(function(n){ n.style.display='inline-flex'; }); } catch(e){} }
+  function openBusinessAirtime(){ const o=document.getElementById('businessAirtimeOverlay'); if(o)o.classList.add('show'); }
+  document.addEventListener('click', function(e){ if(e.target.closest('[data-airtime-view]')) openBusinessAirtime(); if(e.target.id==='airtimeClose') document.getElementById('businessAirtimeOverlay')?.classList.remove('show'); });
+  const airtimeProceed=document.getElementById('airtimeProceed'); if(airtimeProceed) airtimeProceed.addEventListener('click', async function(){ const msg=document.getElementById('airtimeMsg'); const cap=document.getElementById('businessAirtimeAltcha'); try { this.disabled=true; const d=await postJSON('/api/business/airtime/register',{phone:document.getElementById('airtimePhone').value,network:document.getElementById('airtimeNetwork').value,altcha:cap?.value||cap?.getPayload?.()}); await ESTEmailVerification.require({email:d.email,onVerified:()=>postJSON('/api/business/airtime/confirm',{})}); msg.textContent="Congratulations! You're now on the list!"; msg.className='bv-msg ok'; } catch(e){ msg.textContent=e.message||'Could not register.'; msg.className='bv-msg err'; } finally { this.disabled=false; } });
+  loadBusinessAirtime();
 })();
 </script>
 </body>

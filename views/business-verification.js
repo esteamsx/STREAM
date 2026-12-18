@@ -121,7 +121,7 @@ body:has(.bv-viewas-overlay.show){overflow:hidden}
 <div class="bv-wrap" id="bvWrap">
   <div class="bv-card" id="bvIntro">
     <div class="bv-h">Apply for Business Verification</div>
-    <div class="bv-sub">Business Premium is <b>&#8358;10,900</b> per month (renews at &#8358;8,700) and lasts 31 days. An administrator reviews every application by hand.</div>
+    <div class="bv-sub">Business Premium is <b>&#8358;10,900</b> per month (renews at &#8358;8,700) and lasts 31 days. An administrator reviews every application by hand.</div><div class="bv-note" style="margin-top:10px">⚠ Ensure your account has an active, valid email address linked.</div>
   </div>
 
   <div class="bv-card" id="bvBlocked" style="display:none"></div>

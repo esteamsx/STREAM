@@ -16,6 +16,7 @@ import {
 } from "./auth.js";
 import { initializeTransaction, normalizePaymentMethod, verifyTransaction, refundTransaction, NGN_PER_USD } from "./paystack.js";
 import { sendBusinessEmail } from "./mailer.js";
+import { createAltchaVerifier } from "./altcha-security.js";
 import { checkWebsiteActive } from "./business-site-check.js";
 import {
   BUSINESS_CHECKOUT_NGN,
@@ -52,6 +53,9 @@ const FACES = "businessFaces";
 const PAYMENTS = "businessPayments";
 const REVIEWS = "businessReviews";
 const SNAPSHOTS = "businessSnapshots";
+const AIRTIME = "businessAirtimeRewards";
+const verifyCaptcha = createAltchaVerifier({ database: db, key: process.env.ALTCHA_SECRET });
+const NETWORKS = new Set(["airtel", "mtn", "glo", "9mobile"]);
 const BADGE_DOC = db.collection("businessBadges").doc("index");
 const BADGE_CACHE_MS = 5 * 60 * 1000;
 
@@ -189,6 +193,19 @@ export async function startRenewalPayment(uid, { method, publicKey }) {
   return { reference: data.reference, accessCode: data.access_code, publicKey, method: normalizePaymentMethod(method), email: profile.email, amountKobo, priceNgn: BUSINESS_RENEWAL_NGN };
 }
 
+async function createAirtimeEligibility(uid, reference) {
+  const ref = db.collection(AIRTIME).doc(uid);
+  let created = false;
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.exists && snap.data().paymentReference) return;
+    tx.set(ref, { uid, paymentReference: reference, status: "eligible", createdAt: Date.now(), registration: null, checkins: [] }, { merge: true });
+    created = true;
+  });
+  if (created) await addNotificationOnce(uid, `airtime-eligible:${reference}`, "business_airtime_eligible", "You are eligible for Free Airtime!", { link: "/account?business=1", action: "business_airtime" });
+  return created;
+}
+
 export async function finalizeBusinessPayment(reference, paystackData) {
   const ref = db.collection(PAYMENTS).doc(reference);
   const claim = await claimPendingPayment(ref, paystackData);
@@ -202,6 +219,7 @@ export async function finalizeBusinessPayment(reference, paystackData) {
     return { alreadyProcessed: false, uid: record.uid, kind: "renewal" };
   }
   const result = await submitApplication(record.uid, { method: "paystack", reference, amountNgn: record.amountKobo / 100 });
+  if (!result.missingDraft) await createAirtimeEligibility(record.uid, reference);
   await ref.update({ status: result.missingDraft ? "needs_refund" : "success", confirmedAt: Date.now() });
   return { alreadyProcessed: false, uid: record.uid, kind: "new", missingDraft: !!result.missingDraft };
 }
@@ -239,7 +257,7 @@ export async function verifyCryptoPayment(uid, id) {
   if (payment.status === "successful" && !payment.applicationSubmitted) {
     const stored = await getBusinessCryptoPayment(uid, id);
     const result = await submitApplication(uid, { method: "crypto", reference: id, amountNgn: null, amountUsd: BUSINESS_CRYPTO_USD, txHash: stored.txHash || null });
-    if (!result.missingDraft) await markBusinessCryptoApplicationSubmitted(id);
+    if (!result.missingDraft) { await markBusinessCryptoApplicationSubmitted(id); await createAirtimeEligibility(uid, id); }
     return { payment: { ...payment, applicationSubmitted: !result.missingDraft }, settled, missingDraft: !!result.missingDraft };
   }
   return { payment, settled };
@@ -317,6 +335,77 @@ async function applyRenewal(uid, reference) {
 }
 
 /* ---------- status shown to the applicant ---------- */
+
+export async function getAirtimeStatus(uid) {
+  const snap = await db.collection(AIRTIME).doc(uid).get();
+  if (!snap.exists) return { eligible: false, registered: false };
+  const d = snap.data();
+  return { eligible: d.status === "eligible", registered: d.status === "registered", phone: d.phone || null, network: d.network || null, completed: Array.isArray(d.checkins) ? d.checkins.length : 0 };
+}
+
+function normalizePhone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "").replace(/^0+/, "");
+  if (!/^[789]\d{9}$/.test(digits)) fail("Enter a valid Nigerian mobile number after +234.");
+  return `+234${digits}`;
+}
+
+export async function registerAirtime(uid, { phone, network, altcha }) {
+  if (!NETWORKS.has(String(network))) fail("Choose a valid Nigerian network.");
+  if (!(await verifyCaptcha.verifyOnly(altcha))) fail("Complete the human verification first.");
+  if (!(await verifyCaptcha.consumeVerified(altcha))) fail("This human verification has expired. Try again.");
+  const ref = db.collection(AIRTIME).doc(uid);
+  const profile = await getUserProfile(uid, 0);
+  if (!profile?.email) fail("Add a valid email address before registering.");
+  const normalized = normalizePhone(phone);
+  let completed = false;
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.data().status !== "eligible") fail("This reward is not available for your account.", 403);
+    tx.update(ref, { status: "pending_email", phone: normalized, network: String(network), updatedAt: Date.now() });
+    completed = true;
+  });
+  return { ok: completed, email: profile.email };
+}
+
+export async function confirmAirtimeRegistration(uid) {
+  const ref = db.collection(AIRTIME).doc(uid);
+  const profile = await getUserProfile(uid, 0);
+  let registered = false;
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !["eligible", "pending_email"].includes(snap.data().status)) fail("This reward is no longer available.", 409);
+    const d = snap.data();
+    if (!d.phone || !d.network) fail("Complete the airtime registration first.");
+    tx.update(ref, { status: "registered", registeredAt: Date.now(), checkins: [] });
+    registered = true;
+  });
+  if (registered) {
+    await addNotificationOnce(uid, `airtime-registered:${uid}`, "business_airtime_registered", "Congratulations! You're now on the list!", { link: "/account?business=1" });
+    await notifyAdmin(`airtime-qualified:${uid}`, "business_airtime_qualified", "New Business Premium airtime user", `@${profile?.username || "user"} qualified for the seven-day airtime reward.`, { uid, link: "/admin#business-premium-users" });
+    await email(profile, { subject: "You are on the Free Airtime list", heading: "Congratulations! You're now on the list!", paragraphs: ["Your Business Premium free airtime registration is complete. Our team will manually process your seven daily rewards."], ctaLabel: "Open your account", ctaUrl: siteOrigin() + "/account?business=1" });
+  }
+  return { ok: true };
+}
+
+export async function adminAirtimeList() {
+  const snap = await db.collection(AIRTIME).where("status", "==", "registered").limit(200).get();
+  const rows = await Promise.all(snap.docs.map(async (doc) => { const d = doc.data(); const p = await getUserProfile(doc.id, 0); return { uid: doc.id, username: p?.username || "", fullName: fullNameOf(p || {}), photoURL: p?.photoURL || "", phone: d.phone, network: d.network, checkins: d.checkins || [], registeredAt: d.registeredAt || null }; }));
+  return { users: rows };
+}
+
+export async function adminAirtimeDetail(uid) {
+  const snap = await db.collection(AIRTIME).doc(uid).get();
+  if (!snap.exists || snap.data().status !== "registered") fail("Airtime user not found.", 404);
+  const p = await getUserProfile(uid, 0); const d = snap.data();
+  return { uid, username: p?.username || "", fullName: fullNameOf(p || {}), photoURL: p?.photoURL || "", email: p?.email || "", phone: d.phone, network: d.network, checkins: d.checkins || [], registeredAt: d.registeredAt || null };
+}
+
+export async function adminCompleteAirtimeCheckin(uid, day) {
+  const n = Number(day); if (!Number.isInteger(n) || n < 1 || n > 7) fail("Choose a check-in day from 1 to 7.");
+  const ref = db.collection(AIRTIME).doc(uid); let done = false;
+  await db.runTransaction(async (tx) => { const snap = await tx.get(ref); if (!snap.exists || snap.data().status !== "registered") fail("Airtime user not found.", 404); const d = snap.data(); const days = Array.isArray(d.checkins) ? d.checkins.map(Number) : []; if (days.includes(n)) return; days.push(n); days.sort((a,b) => a-b); tx.update(ref, { checkins: days, updatedAt: Date.now(), ...(days.length >= 7 ? { status: "completed", completedAt: Date.now() } : {}) }); done = true; });
+  return { ok: true, completed: done };
+}
 
 export async function getBusinessStatus(uid) {
   const [profile, appSnap, reviewSnap, draftSnap] = await Promise.all([

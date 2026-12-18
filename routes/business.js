@@ -17,6 +17,7 @@ import {
   confirmPaystackPayment,
   getBusinessBadges,
   getBusinessStatus,
+  getAirtimeStatus, registerAirtime, confirmAirtimeRegistration, adminAirtimeList, adminAirtimeDetail, adminCompleteAirtimeCheckin,
   getCryptoPayment,
   renderCertificate,
   saveDraft,
@@ -52,6 +53,12 @@ export function registerBusinessRoutes(app, { requireAuth, requireSiteOrigin, re
       res.set("Cache-Control", "public, max-age=300").json({ badges });
     } catch (err) { sendError(res, err, "Could not load badges."); }
   });
+
+  router.get("/api/business/airtime", requireAuth, light, async (req, res) => { try { res.set("Cache-Control", "no-store").json(await getAirtimeStatus(req.uid)); } catch (err) { sendError(res, err, "Could not load the airtime reward."); } });
+
+  router.post("/api/business/airtime/register", requireAuth, requireSiteOrigin, heavy, async (req, res) => { try { res.set("Cache-Control", "no-store").json(await registerAirtime(req.uid, req.body || {})); } catch (err) { sendError(res, err, "Could not register for airtime."); } });
+
+  router.post("/api/business/airtime/confirm", requireAuth, requireSiteOrigin, heavy, async (req, res) => { try { res.set("Cache-Control", "no-store").json(await confirmAirtimeRegistration(req.uid)); } catch (err) { sendError(res, err, "Could not complete airtime registration."); } });
 
   router.get("/api/business/status", requireAuth, light, async (req, res) => {
     try { res.set("Cache-Control", "no-store").json(await getBusinessStatus(req.uid)); } catch (err) { sendError(res, err, "Could not load your Business Verification."); }
@@ -118,6 +125,12 @@ export function registerBusinessRoutes(app, { requireAuth, requireSiteOrigin, re
       res.set({ "Content-Type": "text/html; charset=utf-8", "Content-Disposition": 'attachment; filename="ES-TEAMS-Business-Verification-Certificate.html"', "Cache-Control": "no-store" }).send(html);
     } catch (err) { sendError(res, err, "Could not create your certificate."); }
   });
+
+  router.get("/api/admin/business-premium-users", requireAuth, requireAdmin, adminLimiter, async (req, res) => { try { res.set("Cache-Control", "no-store").json(await adminAirtimeList()); } catch (err) { sendError(res, err, "Could not load Business Premium Users."); } });
+
+  router.get("/api/admin/business-premium-users/:uid", requireAuth, requireAdmin, adminLimiter, async (req, res) => { try { if (!UID.test(req.params.uid)) return res.status(400).json({ error: "Invalid user." }); res.set("Cache-Control", "no-store").json(await adminAirtimeDetail(req.params.uid)); } catch (err) { sendError(res, err, "Could not load this airtime user."); } });
+
+  router.post("/api/admin/business-premium-users/:uid/checkin", requireAuth, requireSiteOrigin, requireAdmin, adminLimiter, async (req, res) => { try { if (!UID.test(req.params.uid)) return res.status(400).json({ error: "Invalid user." }); res.set("Cache-Control", "no-store").json(await adminCompleteAirtimeCheckin(req.params.uid, req.body?.day)); } catch (err) { sendError(res, err, "Could not save the check-in."); } });
 
   router.get("/api/admin/business", requireAuth, requireAdmin, adminLimiter, async (req, res) => {
     try { res.set("Cache-Control", "no-store").json(await adminList()); } catch (err) { sendError(res, err, "Could not load Business Verification."); }

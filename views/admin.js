@@ -778,6 +778,7 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
     <a class="ad-sidebar-link" href="#adminFinance">Finance &amp; Rewards</a>
     <a class="ad-sidebar-link" href="#adminModeration">Users &amp; Moderation</a>
     <a class="ad-sidebar-link" href="#adminBots">Bot Deployments</a>
+    <a class="ad-sidebar-link" href="#businessPremiumUsers">Business Premium Users</a>
   </nav>
   <main class="ad-dashboard-main">
 <div class="ad-wrap">
@@ -1080,6 +1081,8 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
       <div class="bonus-list" id="businessList"><div class="ad-empty">Loading...</div></div>
     </div></div>
   </div>
+
+  <div class="ad-card accent-gold open" id="businessPremiumUsers"><div class="ad-card-header" id="businessPremiumUsersHeader"><svg class="ad-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9.9-2.8 2.9.6z"/></svg><div class="ad-card-header-title">Business Premium Users</div><div class="ad-card-count" id="businessPremiumUsersCount">0</div></div><div class="ad-card-body" style="max-height:none"><div class="ad-card-body-inner"><div class="bonus-list" id="businessPremiumUsersList"><div class="ad-empty">Loading...</div></div></div></div></div>
 
   <div class="ad-card accent-gold" id="faceIdsCard">
     <div class="ad-card-header" id="faceIdsHeader">
@@ -1895,6 +1898,8 @@ function bizItemHtml(a, review){
     '<span class="biz-tag ' + tag + '">' + (review ? 'RE-VERIFY \u00b7 ' : '') + tag.toUpperCase() + '</span></div>';
 }
 let bizLoaded = false;
+function loadBusinessPremiumUsers(){ return getJSON('/api/admin/business-premium-users').then(function(data){ var rows=data.users||[]; document.getElementById('businessPremiumUsersCount').textContent=rows.length; document.getElementById('businessPremiumUsersList').innerHTML=rows.length?rows.map(function(u){ var initials=(u.fullName||u.username||'U').slice(0,2).toUpperCase(); var avatar=u.photoURL?'<img class="biz-av" src="'+esc(u.photoURL)+'" alt="">':'<div class="biz-av" style="display:grid;place-items:center">'+esc(initials)+'</div>'; return '<div class="biz-item" data-airtime-user="'+esc(u.uid)+'">'+avatar+'<div class="biz-item-body"><div class="biz-item-name">@'+esc(u.username)+'</div><div class="biz-item-meta">'+esc(u.fullName)+' · '+esc(u.network)+' · '+(u.checkins||[]).length+'/7 paid</div></div></div>'; }).join(''):'<div class="ad-empty">No active Business Premium Users.</div>'; document.querySelectorAll('[data-airtime-user]').forEach(function(el){el.addEventListener('click',function(){openAirtimeUser(el.dataset.airtimeUser);});}); }).catch(function(){document.getElementById('businessPremiumUsersList').innerHTML='<div class="ad-empty">Could not load Business Premium Users.</div>';}); }
+async function openAirtimeUser(uid){ try { var d=await getJSON('/api/admin/business-premium-users/'+encodeURIComponent(uid)); var days=''; for(var i=1;i<=7;i++){var done=(d.checkins||[]).includes(i); days+='<button class="cn-amt" '+(done?'disabled':'')+' data-airtime-day="'+i+'">Day '+i+(done?' ✓':'')+'</button>';} bizOverlay.classList.add('show'); bizOverlay.querySelector('.cn-card').innerHTML='<div class="cn-title">Business Premium User</div><div class="cn-sub">@'+esc(d.username)+' · '+esc(d.fullName)+'</div><div class="biz-kv"><span>Phone</span><b>'+esc(d.phone)+'</b></div><div class="biz-kv"><span>Network</span><b>'+esc(d.network)+'</b></div><div class="cn-h">Seven-day check-in tracker</div><div class="cn-amts">'+days+'</div><button class="cn-close" type="button">Close</button>'; bizOverlay.querySelectorAll('[data-airtime-day]').forEach(function(btn){btn.addEventListener('click',async function(){await postJSON('/api/admin/business-premium-users/'+encodeURIComponent(uid)+'/checkin',{day:Number(btn.dataset.airtimeDay)}); openAirtimeUser(uid); loadBusinessPremiumUsers();});}); bizOverlay.querySelector('.cn-close').addEventListener('click',function(){bizOverlay.classList.remove('show');}); } catch(e){showToast(e.message||'Could not load user.');} }
 function loadBusiness(){
   return getJSON('/api/admin/business').then((data) => {
     bizLoaded = true;
@@ -4849,6 +4854,8 @@ loadMovieApiCodes();
 loadWithdrawals();
 loadCryptoDeposits();
 if (/business=/.test(window.location.hash || '')) bizDeepLink(); else loadBusiness();
+loadBusinessPremiumUsers();
+if ((window.location.hash||'').includes('business-premium-users')) { document.getElementById('businessPremiumUsers').scrollIntoView({behavior:'smooth'}); }
 loadDeviceBans();
 loadFaceIds();
 gvLoad();
