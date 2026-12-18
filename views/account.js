@@ -2314,7 +2314,7 @@ body:has(.page-overlay.show){overflow:hidden}
       <div class="verify-intro-scroll">
         <div class="verify-bizpanel" id="verifyBizPanel" style="display:none">
           <div class="verify-icon-wrap">
-            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>
+            <svg class="verify-plan-badge verify-plan-badge-business" viewBox="0 0 24 24" width="36" height="36" aria-label="Business verified badge"><defs><linearGradient id="verifyPlatinumGradient" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1F2937"/><stop offset=".18" stop-color="#CBD5E1"/><stop offset=".42" stop-color="#6B7280"/><stop offset=".58" stop-color="#E5E7EB"/><stop offset=".82" stop-color="#64748B"/><stop offset="1" stop-color="#111827"/></linearGradient></defs><path fill="url(#verifyPlatinumGradient)" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#000000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>
           </div>
           <div class="overlay-title" style="text-align:center;font-size:1.2rem;line-height:1.35">Get Business Premium</div>
           <div class="overlay-sub" style="text-align:center;font-size:.88rem;line-height:1.7">What You Get?</div>
@@ -2340,7 +2340,7 @@ body:has(.page-overlay.show){overflow:hidden}
         </div>
         <div class="verify-normal" id="verifyNormalPanel">
         <div class="verify-icon-wrap">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>
+          <svg class="verify-plan-badge verify-plan-badge-normal" viewBox="0 0 24 24" width="36" height="36" aria-label="Verified badge"><path fill="#00E0FF" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path fill="none" stroke="#04141a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>
         </div>
         <div class="overlay-title" id="verifyOverlayTitle" style="text-align:center;font-size:1.2rem;line-height:1.35">Get Account Premium</div>
         <div class="overlay-sub" style="text-align:center;font-size:.88rem;line-height:1.7">What You Get?</div>
