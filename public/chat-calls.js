@@ -69,27 +69,23 @@
     document.head.appendChild(h("style", { id: "ccStyle", text: [
       "@keyframes ccPulse{0%{box-shadow:0 0 0 0 rgba(0,224,255,.45)}100%{box-shadow:0 0 0 34px rgba(0,224,255,0)}}",
       "@keyframes ccIn{0%{opacity:0;transform:scale(.96) translateY(24px)}100%{opacity:1;transform:none}}",
-      ".cc-ov{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px));overflow-y:auto;color:#F3F3FA;font-family:var(--font-body,'Inter',-apple-system,sans-serif);",
+      ".cc-ov{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(46px,env(safe-area-inset-top,0px)) 20px calc(34px + env(safe-area-inset-bottom,0px));color:#F3F3FA;font-family:var(--font-body,'Inter',-apple-system,sans-serif);",
       "background:radial-gradient(120% 70% at 50% 0%,rgba(124,92,255,.1),transparent 60%),radial-gradient(90% 60% at 50% 100%,rgba(0,224,255,.05),transparent 60%),rgba(10,10,15,.34);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:ccIn .5s cubic-bezier(.34,1.3,.64,1)}",
       ".cc-ov *{box-sizing:border-box}",
-      ".cc-ov.in-chat{position:absolute;inset:0;width:100%;height:100%;z-index:30;align-items:center;justify-content:center;padding:0;overflow:hidden;background:linear-gradient(155deg,rgba(255,255,255,.045),rgba(8,14,22,.18) 48%,rgba(8,14,22,.5)),rgba(8,14,22,.88);-webkit-backdrop-filter:none;backdrop-filter:none;animation:none}",
-      ".cc-panel{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(18px,3.5vh,28px);width:100%;height:100%;max-height:none;overflow-y:auto;padding:24px 20px;border-radius:0;background:transparent;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}",
       ".cc-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:none}",
       ".cc-ov.video.live .cc-remote{display:block}",
       ".cc-local{position:absolute;right:16px;top:max(16px,env(safe-area-inset-top,0px));width:104px;height:148px;border-radius:16px;object-fit:cover;background:#111;border:1px solid rgba(255,255,255,.3);box-shadow:0 8px 24px rgba(0,0,0,.45);transform:scaleX(-1);display:none;z-index:3}",
       ".cc-ov.video .cc-local.on{display:block}",
-      ".cc-top{position:relative;z-index:2;width:100%;text-align:center;margin-top:0;text-shadow:0 1px 8px rgba(0,0,0,.5)}",
+      ".cc-top{position:relative;z-index:2;text-align:center;margin-top:34px;text-shadow:0 1px 8px rgba(0,0,0,.5)}",
       ".cc-ov.video.live .cc-top{margin-top:0;align-self:flex-start;text-align:left}",
-      ".cc-ov.video.live{align-items:stretch;justify-content:flex-start;padding:0;overflow:hidden}",
-      ".cc-ov.video.live .cc-panel{gap:0;padding:24px 20px calc(22px + env(safe-area-inset-bottom,0px));justify-content:space-between;overflow:visible}",
       ".cc-av{width:132px;height:132px;margin:0 auto 18px;border-radius:50%;background:rgba(255,255,255,.12) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:3rem;font-weight:800;color:var(--accent,#00E0FF);animation:ccPulse 1.8s infinite}",
-      ".cc-av:has(.esbr){margin-bottom:clamp(54px,6vh,66px)!important}",
+      ".cc-av:has(.esbr){margin-bottom:92px!important}",
       ".cc-ov.live .cc-av{animation:none}.cc-ov.video.live .cc-av{display:none}",
       ".cc-name{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 40px);margin:0 auto;font-size:1.5rem;line-height:1.2;font-weight:800;font-family:var(--font-head,inherit);text-align:center;position:relative;z-index:4}",
       ".cc-name-text{min-width:0;max-width:100%;overflow-wrap:anywhere}",
       ".cc-name .es-vb{display:block;width:18px;height:18px;margin-left:0!important;flex:none}",
       ".cc-ov.video.live .cc-name{justify-content:flex-start;margin-left:0;margin-right:0;text-align:left}",
-      ".cc-status{margin-top:9px;font-size:.95rem;color:#c9d0e2;font-variant-numeric:tabular-nums}",
+      ".cc-status{margin-top:8px;font-size:.95rem;color:#c9d0e2;font-variant-numeric:tabular-nums}",
       ".cc-kind{margin-top:8px;font-size:.78rem;color:#9aa6c4;letter-spacing:.04em;text-transform:uppercase}",
       ".cc-bar{position:relative;z-index:2;display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap;padding:14px 18px;border-radius:30px;background:linear-gradient(155deg,rgba(255,255,255,.16),rgba(255,255,255,.04)),rgba(30,30,44,.55);border:1px solid rgba(255,255,255,.2);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 10px 34px rgba(0,0,0,.4)}",
       ".cc-b{width:58px;height:58px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.12);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .25s cubic-bezier(.34,1.45,.64,1),background .2s}",
@@ -105,7 +101,7 @@
       ".cc-pill:not(:has(button)){padding-right:14px}.cc-pill i{width:8px;height:8px;border-radius:50%;background:#22c55e;flex:none;box-shadow:0 0 0 4px rgba(34,197,94,.22)}",
       ".cc-pill button{border:0;border-radius:999px;padding:6px 12px;font:inherit;font-size:.76rem;font-weight:700;cursor:pointer;color:#fff;background:#FF3B5C}",
       ".cc-ov.rshare .cc-remote,.cc-ov.sharing .cc-local{object-fit:contain;background:#000}",
-      ".cc-ov.rcamoff .cc-remote{display:none!important}.cc-ov.video.live.rcamoff:not(.rshare) .cc-av{display:flex}.cc-ov.video.live.rcamoff:not(.rshare) .cc-top{align-self:center;text-align:center;margin-top:0}",
+      ".cc-ov.rcamoff .cc-remote{display:none!important}.cc-ov.video.live.rcamoff:not(.rshare) .cc-av{display:flex}.cc-ov.video.live.rcamoff:not(.rshare) .cc-top{align-self:center;text-align:center;margin-top:34px}",
       /* three-dot menu: the same liquid glass as the rest of the call screen */
       ".cc-more{position:relative;display:flex}",
       ".cc-menu{position:absolute;right:-6px;bottom:calc(100% + 18px);min-width:230px;padding:6px;border-radius:20px;z-index:6;background:linear-gradient(155deg,rgba(255,255,255,.2),rgba(255,255,255,.04) 45%,rgba(255,255,255,.08)),rgba(24,24,38,.34);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);border:1px solid rgba(255,255,255,.26);box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.3);transform-origin:bottom right;animation:ccIn .28s cubic-bezier(.34,1.3,.64,1)}",
@@ -205,26 +201,10 @@
     if (st && st.classList && st.classList.contains("cc-stack") && !st.children.length) st.remove();
   }
 
-  function mountCallPage(root, peer) {
-    var ready = window.EsChats && window.EsChats.__ready ? Promise.resolve() : import("/chats.js?v=7");
-    ready.then(function () {
-      if (!S.ui || S.ui.root !== root || S.ui.card) return;
-      if (!window.EsChats || typeof window.EsChats.showCallPage !== "function") throw new Error("Chat call page unavailable");
-      return window.EsChats.showCallPage(peer, root);
-    }).catch(function () {
-      if (S.ui && S.ui.root === root) { notify("Couldn't open the call screen."); endCall(true, "failed"); }
-    });
-  }
-  function removeCallPage(root) {
-    if (!root) return;
-    if (window.EsChats && typeof window.EsChats.clearCallPage === "function") window.EsChats.clearCallPage(root);
-    else root.remove();
-  }
-
   function showUI(mode) { // mode: "incoming" | "calling" | "active"
     injectCss();
     var c = S.call, p = c.peer;
-    if (S.ui) { if (S.ui.card) dropCard(S.ui.root); else removeCallPage(S.ui.root); S.ui = null; }
+    if (S.ui) { if (S.ui.card) dropCard(S.ui.root); else S.ui.root.remove(); S.ui = null; }
     if (mode === "incoming") {
       /* The incoming call is the same glass popup the game challenges use; it sits below the browser's permission prompt. */
       var acts = [
@@ -255,10 +235,9 @@
     var banners = h("div", { class: "cc-banners" });
     var top = h("div", { class: "cc-top" }, [av, name, status, kindEl, banners]);
     var bottom = h("div");
-    var panel = h("div", { class: "cc-panel" }, [top, bottom]);
-    var root = h("div", { class: "cc-ov in-chat " + (c.kind === "video" ? "video" : "voice"), role: "region", "aria-label": "Call with " + (p.name || p.username) }, [remote, local, audio, panel]);
+    var root = h("div", { class: "cc-ov " + (c.kind === "video" ? "video" : "voice"), role: "dialog", "aria-modal": "true", "aria-label": "Call with " + (p.name || p.username) }, [remote, local, audio, top, bottom]);
+    document.body.appendChild(root);
     S.ui = { root: root, status: status, kindEl: kindEl, remote: remote, local: local, audio: audio, bottom: bottom, banners: banners, buttons: {}, pills: {} };
-    mountCallPage(root, p);
     if (S.remote) remote.srcObject = S.remote;
     if (S.local) { local.srcObject = S.local; if (c.kind === "video") local.classList.add("on"); }
     paintControls(mode);
@@ -716,8 +695,8 @@
     if (c && sound) endTone();
     if (ui) {
       if (ui.card) dropCard(ui.root);
-      else if (msg) { ui.status.textContent = msg; ui.bottom.textContent = ""; ui.banners.textContent = ""; ui.root.classList.remove("live"); setTimeout(function () { removeCallPage(ui.root); }, 1400); }
-      else removeCallPage(ui.root);
+      else if (msg) { ui.status.textContent = msg; ui.bottom.textContent = ""; ui.banners.textContent = ""; ui.root.classList.remove("live"); setTimeout(function () { ui.root.remove(); }, 1400); }
+      else ui.root.remove();
     }
   }
 
