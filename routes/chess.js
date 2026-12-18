@@ -9,6 +9,7 @@ import { analyzeAndSaveChessGame, listChessFairPlayGames, listChessSuspiciousAcc
 import { createChessAppeals } from "../services/chess-appeals.js";
 import { readChessLeaderboard } from "../services/chess-leaderboard.js";
 import { Chess } from "../public/chess/chess-engine.js";
+import { isBusinessActive } from "../services/business-rules.js";
 
 const MAX_TABS = 10;
 
@@ -127,7 +128,7 @@ export function registerChessRoutes(router, { requireAuth, requireSiteOrigin, Si
         name: profile.name || p.name,
         username: profile.username || p.username || "",
         photo: profile.photo || null,
-        verified: !!profile.verified,
+        verified: !!profile.verified || isBusinessActive(profile),
       } : p;
     }));
   }

@@ -1,4 +1,5 @@
 import { RATING_START, displayRating } from "./player-rating.js";
+import { isBusinessActive } from "./business-rules.js";
 
 const WAT_OFFSET_MS = 60 * 60 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -27,7 +28,7 @@ function safeProfile(profile = {}) {
   return {
     username: String(profile.username || "").trim().slice(0, 40),
     name: String(profile.name || "").trim().slice(0, 80),
-    verified: profile.verified === true,
+    verified: profile.verified === true || isBusinessActive(profile),
     photo: /^https:\/\//i.test(photo) || /^\/api\/chess\/avatar\/[A-Za-z0-9_-]+(?:\?v=[a-f0-9]+)?$/i.test(photo) ? photo.slice(0, 700) : null,
   };
 }

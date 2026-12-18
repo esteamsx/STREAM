@@ -277,4 +277,35 @@ function getEmailTransportConfig() {
   return { host: SMTP_HOST, port: SMTP_PORT, secure: SMTP_SECURE, minTls: SMTP_MIN_TLS };
 }
 
-export { sendVerificationCode, sendSignupVerificationCode, sendPremiumExpiryReminderEmail, sendRatingMilestoneEmail, sendBanNotificationEmail, sendDmcaReportEmail, sendWithdrawalRequestEmail, sendNewDeviceLoginAlertEmail, getEmailTransportConfig };
+async function sendBusinessEmail({ to, subject, tag = "BUSINESS PREMIUM", heading, paragraphs = [], ctaLabel = "", ctaUrl = "" }) {
+  if (!to) return;
+  const origin = escapeHtml(siteOrigin());
+  const body = paragraphs.map((line) => `<p style="margin:0 0 12px;color:#c1c6d4;font-size:15px;line-height:1.65">${escapeHtml(line)}</p>`).join("");
+  const cta = ctaLabel && ctaUrl
+    ? `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:22px 0 18px"><tr><td align="center" style="border-radius:11px;background:#00d9ff"><a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:13px 24px;color:#04141a;font-weight:700;font-size:15px;text-decoration:none">${escapeHtml(ctaLabel)}</a></td></tr></table>`
+    : "";
+  const text = [heading, ...paragraphs, ctaLabel && ctaUrl ? `${ctaLabel}: ${ctaUrl}` : "", "", "ES TEAMS TV"].filter((line) => line !== undefined).join("\n\n");
+  return sendMailWithFallback({
+    from: `"ES TEAMS TV" <${process.env.GMAIL_USER}>`,
+    to,
+    subject,
+    text,
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+      <body style="margin:0;padding:0;background:#090b12;color:#f3f4fa;font-family:Arial,Helvetica,sans-serif">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#090b12;padding:26px 12px"><tr><td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#111521;border:1px solid #32394b;border-radius:20px;overflow:hidden">
+            <tr><td style="height:4px;background:#cbd5e1"></td></tr>
+            <tr><td style="padding:28px 28px 22px">
+              <p style="margin:0 0 8px;color:#cbd5e1;font-size:11px;font-weight:700;letter-spacing:1.7px">${escapeHtml(tag)}</p>
+              <h1 style="margin:0 0 14px;color:#f3f4fa;font-size:25px;line-height:1.25">${escapeHtml(heading)}</h1>
+              ${body}${cta}
+            </td></tr>
+            <tr><td style="padding:18px 28px 24px;border-top:1px solid #262d3c;color:#7f899e;font-size:12px;line-height:1.6">ES TEAMS TV &middot; <a href="${origin}" style="color:#7f899e">${origin}</a></td></tr>
+          </table>
+        </td></tr></table>
+      </body></html>`,
+  });
+}
+
+
+export { sendBusinessEmail, sendVerificationCode, sendSignupVerificationCode, sendPremiumExpiryReminderEmail, sendRatingMilestoneEmail, sendBanNotificationEmail, sendDmcaReportEmail, sendWithdrawalRequestEmail, sendNewDeviceLoginAlertEmail, getEmailTransportConfig };

@@ -21,7 +21,7 @@ test("daily coin claims award one free, three Premium, and eight coins to admin"
   assert.equal(dailyCoinClaimAmount({ isAdmin: true, isPremium: true }), 8);
 
   const auth = source("../services/auth.js");
-  assert.match(auth, /amount = dailyCoinClaimAmount\(\{ isAdmin, isPremium: isVerificationActive\(data\) \}\)/);
+  assert.match(auth, /amount = dailyCoinClaimAmount\(\{ isAdmin, isPremium: isVerificationActive\(data\), isBusiness: isBusinessActive\(data\) \}\)/);
   assert.match(auth, /appendCoinLedger\(tx, ref, data, amount, "daily_claim"/);
   assert.match(auth, /coinBalance: admin\.firestore\.FieldValue\.increment\(amount\)/);
 });

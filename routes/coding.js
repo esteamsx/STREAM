@@ -1,6 +1,6 @@
 import express from "express";
 import path from "node:path";
-import { isAdminEmail, isVerificationActive, getEffectiveCodingPlan, PREMIUM_DISCOUNT_RATE } from "../services/auth.js";
+import { isAdminEmail, isVerificationActive, getEffectiveCodingPlan, PREMIUM_DISCOUNT_RATE, discountRateFor } from "../services/auth.js";
 import { buildCodingPayload, createCoarenaRequest, readCoarenaStream, safeCodingError, verifyCodingModelAvailability, isCodingModelUnavailableError } from "../services/coarena-coding.js";
 import { getCodingModel, DEFAULT_CODING_MODEL_ID } from "../services/coding-models.js";
 import {
@@ -93,7 +93,7 @@ export function registerCodingRoutes({ requireAuth, requireSiteOrigin, SimpleRat
       const planKey = codingPlanFor(profile);
       const usage = await getCodingUsage(db, req.uid, planKey, { unlimited: codingUnlimited(profile) });
       const current = planCatalog().find((plan) => plan.key === planKey);
-      return res.json({ usage, plan: current, plans: planCatalog(), codingPlanExpiresAt: profile.codingPlanExpiresAt || null, premium: isCodingPremium(profile), premiumDiscountRate: isVerificationActive(profile) ? PREMIUM_DISCOUNT_RATE : 0, premiumModelIds: CODING_PREMIUM_MODEL_IDS, freeDefaultModelId: CODING_FREE_DEFAULT_MODEL_ID, modelMultipliers: CODING_MODEL_CREDIT_MULTIPLIER, commandCredits: CODING_COMMAND_CREDITS });
+      return res.json({ usage, plan: current, plans: planCatalog(), codingPlanExpiresAt: profile.codingPlanExpiresAt || null, premium: isCodingPremium(profile), premiumDiscountRate: discountRateFor(profile), premiumModelIds: CODING_PREMIUM_MODEL_IDS, freeDefaultModelId: CODING_FREE_DEFAULT_MODEL_ID, modelMultipliers: CODING_MODEL_CREDIT_MULTIPLIER, commandCredits: CODING_COMMAND_CREDITS });
     } catch (error) {
       console.error("[COD\\NG] usage lookup failed", error?.code || error?.message);
       return res.status(503).json({ error: "Usage is temporarily unavailable.", code: "coding_usage_unavailable", retryable: true });

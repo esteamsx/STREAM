@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { mpRuntime } from "./mp-runtime.js";
+import { isBusinessActive } from "./business-rules.js";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -49,7 +50,7 @@ export function attachMultiplayerExtras({
       let cached = profileCache.get(player.uid);
       if (!cached || Date.now() - cached.at > 10 * 60 * 1000) {
         const profile = await getUserProfile(player.uid).catch(() => null);
-        cached = { at: Date.now(), profile: profile ? { name: [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.username || "", username: profile.username || "", photo: photoFor(player.uid, profile), verified: !!(profile.verified || profile.isAdmin) } : null };
+        cached = { at: Date.now(), profile: profile ? { name: [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.username || "", username: profile.username || "", photo: photoFor(player.uid, profile), verified: !!(profile.verified || isBusinessActive(profile) || profile.isAdmin) } : null };
         profileCache.set(player.uid, cached);
       }
       return cached.profile ? { ...player, ...cached.profile } : player;

@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { createLudoHub } from "../services/ludo-mp.js";
 import { mpRuntime } from "../services/mp-runtime.js";
 import { outcomesFromLudo } from "../services/player-stats.js";
+import { isBusinessActive } from "../services/business-rules.js";
 
 /* Ludo API. Presence and the event stream are shared with chess (/api/chess/stream), so a
    signed-in player is online for Ludo on every page. Guests get their own stream below. */
@@ -25,7 +26,7 @@ export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, Sim
       let hit = historyProfiles.get(player.uid);
       if (!hit || Date.now() - hit.at > 10 * 60 * 1000) {
         const profile = await getUserProfile(player.uid).catch(() => null);
-        hit = { at: Date.now(), profile: profile ? { name: [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.username || "", username: profile.username || "", photo: photoFor(player.uid, profile), verified: !!(profile.verified || profile.isAdmin) } : null };
+        hit = { at: Date.now(), profile: profile ? { name: [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.username || "", username: profile.username || "", photo: photoFor(player.uid, profile), verified: !!(profile.verified || isBusinessActive(profile) || profile.isAdmin) } : null };
         historyProfiles.set(player.uid, hit);
       }
       return hit.profile ? { ...player, ...hit.profile } : player;
@@ -146,7 +147,7 @@ export function registerLudoRoutes(router, { requireAuth, requireSiteOrigin, Sim
       const profile = hub.viewProfile(requester, target);
       const stats = playerStats ? await playerStats.getOverallStats(target) : { played: 0, wins: 0, losses: 0, draws: 0, rating: 5, rated: false, byGame: {} };
       res.set("Cache-Control", "no-store").json({
-        profile: { uid: profile.uid || target, username: profile.username || "", name: profile.name || "", photo: profile.photo || null, verified: !!profile.verified, guest: !!profile.guest || target.startsWith("guest_") },
+        profile: { uid: profile.uid || target, username: profile.username || "", name: profile.name || "", photo: profile.photo || null, verified: !!profile.verified || isBusinessActive(profile), guest: !!profile.guest || target.startsWith("guest_") },
         stats, self: target === requester, viewerIsGuest: !!req.guest, game: "ludo",
       });
     } catch (e) {

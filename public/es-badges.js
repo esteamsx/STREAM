@@ -39,6 +39,51 @@
   function isOfficial(u) {
     return has(u) && OFFICIAL[uname(u)] === 1;
   }
+
+  /* Business Verified accounts reuse the official platinum/silver badge. The list is one small cached request. */
+  var BIZ = {};
+  function bizEntry(u) {
+    var e = BIZ[uname(u)];
+    return e && Number(e.e) > Date.now() ? e : null;
+  }
+  function isBusiness(u) {
+    return has(u) && !isOfficial(u) && !!bizEntry(u);
+  }
+  function upgradeBusinessBadges() {
+    var list = document.querySelectorAll('svg[data-es-vb="blue"][data-es-un]');
+    for (var i = 0; i < list.length; i += 1) {
+      var el = list[i];
+      var entry = BIZ[el.getAttribute("data-es-un")];
+      if (!entry || Number(entry.e) <= Date.now()) continue;
+      el.setAttribute("data-es-vb", "business");
+      el.setAttribute("aria-label", "Business verified account");
+      var cls = (el.getAttribute("class") || "").replace("es-vb-blue", "es-vb-official");
+      el.setAttribute("class", cls);
+    }
+  }
+  function loadBusinessBadges() {
+    try {
+      var raw = sessionStorage.getItem("esvb_biz");
+      if (raw) {
+        var saved = JSON.parse(raw);
+        if (saved && saved.map) {
+          BIZ = saved.map;
+          if (Date.now() - Number(saved.t) < 10 * 60 * 1000) return;
+        }
+      }
+    } catch (e) {}
+    if (typeof fetch !== "function") return;
+    fetch("/api/business/badges", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.badges) return;
+        BIZ = d.badges;
+        try { sessionStorage.setItem("esvb_biz", JSON.stringify({ t: Date.now(), map: BIZ })); } catch (e) {}
+        upgradeBusinessBadges();
+      })
+      .catch(function () {});
+  }
+  loadBusinessBadges();
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -52,10 +97,12 @@
   function mark(svg, u) {
     if (!svg || !has(u)) return svg || "";
     var official = isOfficial(u);
+    var business = !official && isBusiness(u);
+    var kind = official ? "official" : "blue";
     var cls = "es-vb " + (official ? "es-vb-official" : "es-vb-blue");
-    var attrs =
-      ' data-es-vb="' + (official ? "official" : "blue") + '" data-es-un="' + esc(uname(u)) +
-      '" role="button" aria-label="' + (official ? "Official ES TEAMS TV account" : "Verified account") + '"';
+    var label = official ? "Official ES TEAMS TV account" : "Verified account";
+    if (business) { kind = "business"; cls = "es-vb es-vb-official"; label = "Business verified account"; }
+    var attrs = ' data-es-vb="' + kind + '" data-es-un="' + esc(uname(u)) + '" role="button" aria-label="' + label + '"';
     var out = String(svg);
     if (/<svg[^>]*\sclass="/.test(out)) out = out.replace(/(<svg[^>]*\s)class="/, '$1class="' + cls + " ");
     else out = out.replace("<svg", '<svg class="' + cls + '"');
@@ -82,6 +129,9 @@
       "svg.es-vb-base{display:inline-flex;vertical-align:middle;margin-left:4px;flex-shrink:0}",
       "svg.es-vb-official{filter:drop-shadow(0 1px 2px rgba(15,23,42,.28)) drop-shadow(0 0 2px rgba(226,232,240,.28))}",
       "svg.es-vb-official>path:first-child{fill:url(#esvbPlatinumGrad)}",
+      ".esvb-back{position:absolute;left:10px;top:10px;width:34px;height:34px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer}",
+      ".esvb-back svg{width:20px;height:20px}",
+      "button.esvb-more{font:inherit;border:0;cursor:pointer}",
       "svg.es-vb-official>path:nth-child(2){stroke:#000000;filter:drop-shadow(0 1px 1px rgba(255,255,255,.32))}",
       "#esvbDefs{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}",
 
@@ -165,12 +215,79 @@
     return s;
   }
 
-  function build(official) {
+  function safeSite(raw) {
+    try {
+      var url = new URL(String(raw || ""));
+      return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+    } catch (e) { return null; }
+  }
+
+  function businessSheet(ov, website, second) {
+    var sheet = document.createElement("div");
+    sheet.className = "esvb-sheet esvb-off";
+    var grab = document.createElement("span");
+    grab.className = "esvb-grab";
+    var x = document.createElement("button");
+    x.type = "button";
+    x.className = "esvb-x";
+    x.setAttribute("aria-label", "Close");
+    x.textContent = "\u00d7";
+    x.addEventListener("click", close);
+    var icon = document.createElement("div");
+    icon.className = "esvb-icon";
+    icon.innerHTML = '<svg viewBox="0 0 24 24" class="es-vb-official" aria-hidden="true">' + BLUE_SVG_PATHS + "</svg>";
+    var msg = document.createElement("p");
+    msg.className = "esvb-msg";
+    sheet.appendChild(grab);
+    sheet.appendChild(x);
+    sheet.appendChild(icon);
+    if (second) {
+      var backBtn = document.createElement("button");
+      backBtn.type = "button";
+      backBtn.className = "esvb-back";
+      backBtn.setAttribute("aria-label", "Back");
+      backBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+      backBtn.addEventListener("click", function () { swapSheet(ov, businessSheet(ov, website, false)); });
+      sheet.appendChild(backBtn);
+      msg.appendChild(document.createTextNode("This account is officially verified by"));
+      msg.appendChild(line2(externalLink(SITE_URL, "ES TEAMS TV")));
+      sheet.appendChild(msg);
+    } else {
+      var site = safeSite(website);
+      msg.appendChild(document.createTextNode("This account is an official account of"));
+      msg.appendChild(line2(site ? externalLink(site.toString(), site.hostname.replace(/^www\./, "")) : document.createTextNode("its verified website")));
+      sheet.appendChild(msg);
+      var more = document.createElement("button");
+      more.type = "button";
+      more.className = "esvb-more";
+      more.textContent = "Learn More";
+      more.addEventListener("click", function () { swapSheet(ov, businessSheet(ov, website, true)); });
+      sheet.appendChild(more);
+    }
+    wireDrag(ov, sheet);
+    return sheet;
+  }
+
+  function swapSheet(ov, next) {
+    var old = ov.querySelector(".esvb-sheet");
+    if (old) ov.replaceChild(next, old); else ov.appendChild(next);
+    next.classList.add("esvb-on", "esvb-in");
+    var btn = next.querySelector(".esvb-x");
+    if (btn) try { btn.focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  function build(kind, ctx) {
+    var official = kind === "official" || kind === true;
     var ov = document.createElement("div");
     ov.className = "esvb-ov";
     ov.setAttribute("role", "dialog");
     ov.setAttribute("aria-modal", "true");
-    ov.setAttribute("aria-label", official ? "Official ES TEAMS TV account" : "Verified account");
+    ov.setAttribute("aria-label", official ? "Official ES TEAMS TV account" : kind === "business" ? "Business verified account" : "Verified account");
+    if (kind === "business") {
+      ov.appendChild(businessSheet(ov, ctx && ctx.website, false));
+      ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+      return ov;
+    }
 
     var sheet = document.createElement("div");
     sheet.className = "esvb-sheet" + (official ? " esvb-off" : "");
@@ -244,16 +361,19 @@
   }
 
   function open(u) {
-    if (has(u)) openKind(isOfficial(u));
+    if (!has(u)) return;
+    if (isOfficial(u)) return openKind("official");
+    if (isBusiness(u)) return openKind("business", { website: bizEntry(u).w });
+    openKind("blue");
   }
 
-  function openKind(official) {
+  function openKind(official, ctx) {
     injectStyle();
     injectDefs();
     if (sheetEl) finish();
     closing = false;
     lastFocus = document.activeElement;
-    sheetEl = build(!!official);
+    sheetEl = build(official, ctx);
     document.body.appendChild(sheetEl);
     prevOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
@@ -303,7 +423,12 @@
   }
 
   function openFromBadge(el) {
-    openKind(el.getAttribute("data-es-vb") === "official");
+    var kind = el.getAttribute("data-es-vb");
+    if (kind === "business") {
+      var entry = BIZ[el.getAttribute("data-es-un")];
+      return openKind("business", { website: entry && entry.w });
+    }
+    openKind(kind === "official" ? "official" : "blue");
   }
 
   document.addEventListener("click", function (e) {
@@ -328,5 +453,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 
-  window.EsBadges = { has: has, isOfficial: isOfficial, mark: mark, html: html, open: open, close: close, OFFICIAL_USERNAMES: ["admin", "es0"] };
+  window.EsBadges = { has: has, isOfficial: isOfficial, isBusiness: isBusiness, mark: mark, html: html, open: open, close: close, OFFICIAL_USERNAMES: ["admin", "es0"] };
 })();

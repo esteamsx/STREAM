@@ -1,4 +1,5 @@
 import express from "express";
+import { finalizeBusinessPayment, markRefundProcessedByReference } from "../services/business-verification.js";
 import {
   requireAuth,
   getUserProfile,
@@ -48,6 +49,7 @@ import {
   isAdminEmail,
   discountedCashPrice,
   PREMIUM_DISCOUNT_RATE,
+  discountRateFor,
   DAILY_CLAIM_FEE_NGN,
   hasClaimedDailyToday,
   createClaimPayment,
@@ -290,7 +292,7 @@ router.get("/api/trading-plan/status", requireAuth, confirmLimiter, async (req, 
       tradesUsed: profile.tradingWeekCount || 0,
       tradesWindowStart: profile.tradingWeekStart || null,
       username: profile.username || "",
-      premiumDiscountRate: isVerificationActive(profile) ? PREMIUM_DISCOUNT_RATE : 0,
+      premiumDiscountRate: discountRateFor(profile),
     });
   } catch (err) {
     console.error(err);
@@ -573,6 +575,10 @@ router.post("/api/paystack/webhook", webhookLimiter, async (req, res) => {
       await finalizeTradingPlanPayment(event.data.reference, paystackData);
       await finalizeClaimPayment(event.data.reference, paystackData);
       await finalizeAdPayment(event.data.reference, paystackData);
+      await finalizeBusinessPayment(event.data.reference, paystackData);
+    }
+    if (event?.event === "refund.processed" && (event.data?.transaction_reference || event.data?.transaction?.reference)) {
+      await markRefundProcessedByReference(event.data.transaction_reference || event.data.transaction.reference);
     }
     res.status(200).json({ received: true });
   } catch (err) {

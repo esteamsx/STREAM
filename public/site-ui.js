@@ -328,6 +328,15 @@ function notifRender(list){
       viewBtn.addEventListener('click', () => { window.location.href = n.meta.postUrl; });
       top.appendChild(viewBtn);
     }
+    if (typeof n.type === 'string' && n.type.indexOf('business_') === 0 && n.meta && typeof n.meta.link === 'string' && n.meta.link.charAt(0) === '/' && n.meta.link.charAt(1) !== '/') {
+      const bizBtn = document.createElement('button');
+      bizBtn.type = 'button';
+      bizBtn.className = 'notif-view-post-btn';
+      bizBtn.textContent = (n.type === 'business_application' || n.type === 'business_reverify') ? 'Review' : 'View';
+      bizBtn.addEventListener('click', () => { window.location.href = n.meta.link; });
+      top.appendChild(bizBtn);
+    }
+
     if (n.type === 'verified') {
       const viewBtn = document.createElement('button');
       viewBtn.type = 'button';

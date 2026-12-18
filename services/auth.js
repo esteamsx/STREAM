@@ -15,6 +15,7 @@ import { isFirstPremiumPayment, planPremiumReferralAwards } from "./premium-refe
 import { sendVerificationCode, sendBanNotificationEmail, sendWithdrawalRequestEmail, sendNewDeviceLoginAlertEmail } from "./mailer.js";
 import { appendCoinLedger, coinLedgerMismatch, verifyCoinLedgerChain } from "./coin-ledger.js";
 import { messagingPatch, publicSettings } from "./chat-policy.js";
+import { isBusinessActive, BUSINESS_DISCOUNT_RATE, BUSINESS_IDENTITY_KEYS } from "./business-rules.js";
 import { finalizeCoinCreditPayment } from "./coin-payment-finalization.js";
 import { openDeviceSession, checkDeviceSession, touchDeviceSession, revokeDeviceSession, revokeAllDeviceSessions, TRUSTED_SESSION_TTL_MS } from "./device-sessions.js";
 import { createWeeklyActivityService } from "./weekly-activity.js";
@@ -51,6 +52,7 @@ async function getAdminUid() {
 }
 
 function isVerificationActive(data) {
+  if (isBusinessActive(data)) return true;
   if (!data || !data.verified) return false;
   if (!data.verifiedExpiresAt) return true;
   return Date.now() < data.verifiedExpiresAt;
@@ -64,13 +66,17 @@ async function analyzePostPromotion(author, payload) {
 }
 
 const PREMIUM_DISCOUNT_RATE = 0.15;
+function discountRateFor(profile) {
+  if (isBusinessActive(profile)) return BUSINESS_DISCOUNT_RATE;
+  return isVerificationActive(profile) ? PREMIUM_DISCOUNT_RATE : 0;
+}
 function discountedCashPrice(priceNgn, profile) {
   const price = Math.max(0, Math.round(Number(priceNgn) || 0));
-  return isVerificationActive(profile) ? Math.round(price * (1 - PREMIUM_DISCOUNT_RATE)) : price;
+  return Math.round(price * (1 - discountRateFor(profile)));
 }
 function discountedCoinCost(cost, profile) {
   const coins = Math.max(0, Math.round(Number(cost) || 0));
-  return isVerificationActive(profile) ? Math.round(coins * (1 - PREMIUM_DISCOUNT_RATE)) : coins;
+  return Math.round(coins * (1 - discountRateFor(profile)));
 }
 
 async function autoFollowAdmin(newUid, newUserEmail) {
@@ -461,9 +467,19 @@ async function loadUserDocsCached(uids, maxAgeMs = 60 * 1000) {
   return out;
 }
 
+let identityChangeHook = null;
+function setIdentityChangeHook(fn) { identityChangeHook = typeof fn === "function" ? fn : null; }
+
 async function updateUserProfile(uid, data) {
+  let before = null;
+  if (identityChangeHook && BUSINESS_IDENTITY_KEYS.some((key) => Object.prototype.hasOwnProperty.call(data || {}, key))) {
+    before = await getUserProfile(uid).catch(() => null);
+  }
   await db.collection("users").doc(uid).update(data);
   invalidateUserProfileCache(uid);
+  if (before && (before.businessBadge === "active" || before.businessBadge === "suspended") && identityChangeHook) {
+    try { await identityChangeHook(uid, before, data); } catch (err) { console.error("[business] identity change review failed", err && err.message); }
+  }
 }
 
 const userActivityTouchInflight = new Map();
@@ -1208,6 +1224,7 @@ const PURCHASABLE_MOVIE_API_PLANS = ["standard", "pro", "max"];
 function getEffectiveMovieApiPlan(data) {
   if (isAdminEmail(data && data.email)) return "max";
   if (!data) return "free";
+  if (isBusinessActive(data)) return "max";
   if (data.movieApiPlanGranted && MOVIE_API_PLANS[data.movieApiPlanGranted] && data.movieApiPlanGrantExpiresAt && Date.now() < data.movieApiPlanGrantExpiresAt) return data.movieApiPlanGranted;
   if (data.movieApiPlanPaid && MOVIE_API_PLANS[data.movieApiPlanPaid] && data.movieApiPlanExpiresAt && Date.now() < data.movieApiPlanExpiresAt) return data.movieApiPlanPaid;
   if (isVerificationActive(data)) return "starter";
@@ -2391,6 +2408,17 @@ async function addNotification(uid, type, message, meta = null) {
     await db.collection("notifications").add({ uid, type, message, meta, createdAt: Date.now(), read: false });
     invalidateNotifState(uid);
   } catch {
+  }
+}
+
+async function addNotificationOnce(uid, key, type, message, meta = null) {
+  try {
+    const id = crypto.createHash("sha256").update(String(key)).digest("hex");
+    await db.collection("notifications").doc(id).create({ uid, type, message, meta, createdAt: Date.now(), read: false });
+    invalidateNotifState(uid);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -4158,7 +4186,7 @@ async function settlePremiumReferralPayment({ uid, eventKey, gatewayReference = 
       const ancestorSnap = await tx.get(ancestorRef);
       if (!ancestorSnap.exists) break;
       const data = ancestorSnap.data();
-      ancestors.push({ uid: nextUid, ref: ancestorRef, data, eligible: isVerificationActive(data) });
+      ancestors.push({ uid: nextUid, ref: ancestorRef, data, eligible: isVerificationActive(data), business: isBusinessActive(data) });
       ancestorUid = data.referredBy;
     }
 
@@ -4757,6 +4785,7 @@ async function runSubscriptionRenewals(chargeFn) {
 
 function getEffectiveApiPlan(data) {
   if (!data) return "free";
+  if (isBusinessActive(data)) return "max";
   if (data.apiPlanPaid && API_PLANS[data.apiPlanPaid] && data.apiPlanExpiresAt && Date.now() < data.apiPlanExpiresAt) {
     return data.apiPlanPaid;
   }
@@ -5183,7 +5212,7 @@ async function claimDailyCoins(uid, faceDescriptor, paymentReference) {
         throw Object.assign(new Error("That payment was already used for a claim."), { status: 400 });
       }
     }
-    amount = dailyCoinClaimAmount({ isAdmin, isPremium: isVerificationActive(data) });
+    amount = dailyCoinClaimAmount({ isAdmin, isPremium: isVerificationActive(data), isBusiness: isBusinessActive(data) });
     assertCoinsAllowed(data);
     const ledger = appendCoinLedger(tx, ref, data, amount, "daily_claim", { day: today, ...(free ? {} : { reference }) });
     tx.set(ref, { coinBalance: admin.firestore.FieldValue.increment(amount), lastDailyCoinClaimDay: today, ...ledger }, { merge: true });
@@ -6932,6 +6961,11 @@ export {
   updatePrivacySettings,
   updateMessagingSettings,
   chargeForChatMessage,
+  discountRateFor,
+  setIdentityChangeHook,
+  addNotificationOnce,
+  invalidateNotifState,
+  saveBillingAuthorization,
   getWatchSeconds,
   addWatchSeconds,
   seedWatchSecondsIfEmpty,

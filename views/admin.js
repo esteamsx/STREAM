@@ -290,6 +290,19 @@ body:has(.ad-overlay.show){overflow:hidden}
 .cn-card{width:100%;max-width:380px;max-height:88vh;overflow-y:auto;border-radius:16px;padding:22px 20px;background:linear-gradient(155deg,rgba(255,255,255,.16),rgba(255,255,255,.03) 40%,rgba(255,255,255,.06) 100%),rgba(255,255,255,.06);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid rgba(255,255,255,.22);box-shadow:0 20px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.3)}
 :root[data-theme="light"] .cn-card{background:linear-gradient(155deg,rgba(255,255,255,.7),rgba(255,255,255,.3)),rgba(255,255,255,.55);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid rgba(255,255,255,.65)}
 .cn-title{font-family:var(--font-display);font-size:1.05rem;font-weight:700;text-align:center}
+.biz-av{width:42px;height:42px;border-radius:50%;object-fit:cover;background:rgba(255,255,255,.08);flex:none}
+.biz-item{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;border:1px solid var(--border);background:rgba(255,255,255,.04);margin-bottom:8px;cursor:pointer}
+.biz-item-body{flex:1;min-width:0}.biz-item-name{font-weight:700;font-size:.9rem}.biz-item-meta{font-size:.74rem;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.biz-tag{font-size:.66rem;font-weight:800;letter-spacing:.4px;padding:3px 8px;border-radius:999px;border:1px solid var(--border-strong)}
+.biz-tag.pending{color:#f5c842;border-color:rgba(245,200,66,.5)}.biz-tag.approved,.biz-tag.restored{color:#3DDC84;border-color:rgba(61,220,132,.5)}.biz-tag.rejected,.biz-tag.kept_suspended{color:#FF3B5C;border-color:rgba(255,59,92,.5)}
+.biz-sec{margin-top:14px;font-size:.7rem;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.biz-kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);font-size:.82rem}.biz-kv b{text-align:right;word-break:break-all}
+.biz-kv.changed b{color:#f5c842}
+.biz-cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}.biz-cmp div{padding:10px;border-radius:12px;border:1px solid var(--border);font-size:.78rem;word-break:break-all}
+.biz-cmp img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;margin-top:6px;background:rgba(255,255,255,.06)}
+.biz-face{width:120px;height:120px;border-radius:14px;object-fit:cover;margin-top:8px;border:1px solid var(--border-strong)}
+.biz-acts{display:flex;gap:8px;margin-top:16px}.biz-acts button{flex:1;height:44px;border-radius:12px;border:none;font-weight:800;cursor:pointer}
+
 .cn-sub{font-size:.76rem;color:var(--muted);text-align:center;margin:4px 0 14px;line-height:1.5}
 .cn-h{font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
 .cn-amts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -870,6 +883,7 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
   </div>
 
   <div class="cn-ov" id="cnOverlay"><div class="cn-card" id="cnCard"></div></div>
+  <div class="cn-ov" id="bizOverlay" style="z-index:620"><div class="cn-card" id="bizCard" style="max-width:460px"></div></div>
   <div class="cn-ov" id="fcBanOverlay" style="z-index:640"><div class="cn-card" style="text-align:center">
     <div class="cn-title" id="fcBanTitle">Ban from coins</div>
     <div class="cn-sub" id="fcBanSub" style="margin-bottom:0">This account and its devices cannot earn, spend or send coins for the time you pick.</div>
@@ -1051,6 +1065,19 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
     </div>
     <div class="ad-card-body"><div class="ad-card-body-inner">
       <div class="bonus-list" id="cryptoDepositsList"><div class="ad-empty">Loading...</div></div>
+    </div></div>
+  </div>
+
+  <div class="ad-card accent-blue" id="businessCard">
+    <div class="ad-card-header" id="businessHeader">
+      <svg class="ad-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/></svg>
+      <div class="ad-card-header-title">Business Verification</div>
+      <div class="ad-card-count" id="businessCount" style="display:none">0</div>
+      <svg class="ad-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
+    </div>
+    <div class="ad-card-body"><div class="ad-card-body-inner">
+      <div class="bonus-list" id="businessReviews"></div>
+      <div class="bonus-list" id="businessList"><div class="ad-empty">Loading...</div></div>
     </div></div>
   </div>
 
@@ -1851,6 +1878,89 @@ function cryptoDepositAdminHtml(d){
     '<div class="withdrawal-item-meta">' + esc(d.asset || '') + ' · ' + esc(d.network || '') + ' · ' + Number(d.cryptoAmount || 0).toLocaleString(undefined, { maximumFractionDigits: 10 }) + ' · created ' + esc(new Date(d.createdAt || Date.now()).toLocaleString()) + '<br>Hash: <b style="word-break:break-all">' + esc(d.txHash || 'not submitted') + '</b><br>Returned: ' + esc(snapshot.address || snapshot.toAddress || 'not verified') + '</div>' +
     '<div class="withdrawal-actions"><button type="button" class="withdrawal-confirm-btn" data-crypto-accept="' + esc(d.id) + '" style="background:#3DDC84;color:#04141a">Accept</button><button type="button" class="withdrawal-confirm-btn" data-crypto-decline="' + esc(d.id) + '" style="background:var(--red);color:#fff">Decline</button></div></div>';
 }
+
+document.getElementById('businessHeader').addEventListener('click', () => document.getElementById('businessCard').classList.toggle('open'));
+const bizOverlay = document.getElementById('bizOverlay');
+const bizCard = document.getElementById('bizCard');
+bizOverlay.addEventListener('click', (e) => { if (e.target === bizOverlay) bizOverlay.classList.remove('show'); });
+function bizWhen(ms){ return ms ? new Date(ms).toLocaleString() : '-'; }
+function bizItemHtml(a, review){
+  const uid = esc(a.uid);
+  const tag = esc(review ? a.status : a.status);
+  const sub = review
+    ? 'Re-verification: ' + esc((a.changed || []).join(', ') || 'details') + ' changed \u00b7 ' + esc(bizWhen(a.changedAt))
+    : esc(a.fullName || '') + ' \u00b7 ' + esc(a.website || '') + ' \u00b7 ' + esc(a.paymentMethod || '') + ' \u00b7 ' + esc(bizWhen(a.submittedAt));
+  return '<div class="biz-item" data-biz="' + uid + '"><img class="biz-av" alt="" loading="lazy" src="/api/admin/business/avatar/' + uid + '/current">' +
+    '<div class="biz-item-body"><div class="biz-item-name">@' + esc(a.username || '') + '</div><div class="biz-item-meta">' + sub + '</div></div>' +
+    '<span class="biz-tag ' + tag + '">' + (review ? 'RE-VERIFY \u00b7 ' : '') + tag.toUpperCase() + '</span></div>';
+}
+let bizLoaded = false;
+function loadBusiness(){
+  return getJSON('/api/admin/business').then((data) => {
+    bizLoaded = true;
+    const apps = data.applications || [], reviews = (data.reviews || []).filter((r) => r.status !== 'restored');
+    const open = apps.filter((a) => a.status === 'pending').length + reviews.filter((r) => r.status === 'pending').length;
+    const cnt = document.getElementById('businessCount');
+    cnt.style.display = open ? '' : 'none'; cnt.textContent = String(open);
+    document.getElementById('businessReviews').innerHTML = reviews.length ? '<div class="biz-sec">Re-verification requests</div>' + reviews.map((r) => bizItemHtml(r, true)).join('') : '';
+    document.getElementById('businessList').innerHTML = apps.length ? '<div class="biz-sec">Applications</div>' + apps.map((a) => bizItemHtml(a, false)).join('') : '<div class="ad-empty">No paid applications yet.</div>';
+    document.querySelectorAll('#businessCard [data-biz]').forEach((el) => el.addEventListener('click', () => openBusinessDetail(el.getAttribute('data-biz'))));
+  }).catch(() => { document.getElementById('businessList').innerHTML = '<div class="ad-empty">Could not load Business Verification.</div>'; });
+}
+function bizKv(k, v, changed){ return '<div class="biz-kv' + (changed ? ' changed' : '') + '"><span>' + esc(k) + '</span><b>' + v + '</b></div>'; }
+function bizLink(url){ try { const u = new URL(url); if (u.protocol !== 'https:' && u.protocol !== 'http:') throw 0; return '<a href="' + esc(u.toString()) + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">' + esc(u.toString()) + '</a>'; } catch (e) { return esc(url || '-'); } }
+async function openBusinessDetail(uid){
+  bizCard.innerHTML = '<div class="ad-empty">Loading...</div>'; bizOverlay.classList.add('show');
+  let d;
+  try { d = await getJSON('/api/admin/business/' + encodeURIComponent(uid)); }
+  catch (err) { bizCard.innerHTML = '<div class="ad-empty">' + esc(err.message || 'Could not load.') + '</div><div class="biz-acts"><button id="bizX" style="background:rgba(255,255,255,.1);color:var(--text)">Close</button></div>'; document.getElementById('bizX').onclick = () => bizOverlay.classList.remove('show'); return; }
+  const a = d.application, r = d.review, cur = d.current || {};
+  let h = '<div class="cn-title">' + (r && !a ? 'Re-verification' : 'Business Verification') + '</div>';
+  if (a) {
+    const loc = a.location || {};
+    h += '<div style="display:flex;align-items:center;gap:12px;margin-top:12px"><img class="biz-av" style="width:54px;height:54px" src="/api/admin/business/avatar/' + esc(uid) + '/current" alt=""><div><b>@' + esc(a.username) + '</b><div style="font-size:.78rem;color:var(--muted)">' + esc(a.fullName) + '</div></div><span class="biz-tag ' + esc(a.status) + '" style="margin-left:auto">' + esc(String(a.status).toUpperCase()) + '</span></div>';
+    h += '<div class="biz-sec">Applicant</div>' + bizKv('Full name', esc(a.fullName)) + bizKv('Submitted', esc(bizWhen(a.submittedAt)));
+    h += '<div class="biz-sec">Location</div>' + bizKv('Coordinates', esc(loc.lat) + ', ' + esc(loc.lng)) + bizKv('Accuracy', esc(loc.accuracy == null ? '-' : loc.accuracy + ' m')) + '<div class="biz-kv"><span>Map</span><b><a style="color:var(--accent)" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps?q=' + encodeURIComponent(loc.lat + ',' + loc.lng) + '">Open in Maps</a></b></div>';
+    h += '<div class="biz-sec">Face verification</div>' + bizKv('Result', a.face && a.face.verified ? 'Matched enrolled Face ID' : 'Not verified') + bizKv('Checked', esc(bizWhen(a.face && a.face.at)));
+    if (d.facePreview) h += '<img class="biz-face" alt="Submitted face" src="' + esc(d.facePreview) + '">';
+    h += '<div class="biz-sec">Website and social</div>' + bizKv('Website', bizLink(a.website)) + bizKv('Website check', 'HTTP ' + esc(a.websiteCheck && a.websiteCheck.status)) + bizKv(a.social ? String(a.social.platform).replace(/^./, (c) => c.toUpperCase()) : 'Social', a.social ? bizLink(a.social.url) : '-');
+    h += '<div class="biz-sec">Payment</div>' + bizKv('Method', esc(a.payment && a.payment.method)) + bizKv('Status', esc(a.payment && a.payment.status)) + bizKv('Reference', esc(a.payment && a.payment.reference)) + (a.payment && a.payment.txHash ? bizKv('Tx hash', esc(a.payment.txHash)) : '') + bizKv('Amount', a.payment && a.payment.amountNgn ? '\u20A6' + Number(a.payment.amountNgn).toLocaleString() : '$' + esc(a.payment && a.payment.amountUsd));
+    h += '<div class="biz-sec">Application status</div>' + bizKv('Status', esc(a.status)) + (a.decidedAt ? bizKv('Decided', esc(bizWhen(a.decidedAt))) : '') + (a.refund && a.refund.status !== 'none' ? bizKv('Refund', esc(a.refund.status) + (a.refund.note ? ' (' + esc(a.refund.note) + ')' : '')) : '');
+  }
+  if (r) {
+    const ch = r.changed || [];
+    h += '<div class="biz-sec">Re-verification (' + esc(r.status) + ')</div>';
+    h += bizKv('Changed at', esc(bizWhen(r.changedAt))) + bizKv('Verified website', bizLink(r.website || cur.website));
+    h += '<div class="biz-cmp"><div><b>Previously approved</b><br>@' + esc(r.approved && r.approved.username) + '<br>' + esc(r.approved && r.approved.fullName) + '<img alt="" src="/api/admin/business/avatar/' + esc(uid) + '/approved"></div><div><b>Updated</b><br>@' + esc(r.updated && r.updated.username) + '<br>' + esc(r.updated && r.updated.fullName) + '<img alt="" src="/api/admin/business/avatar/' + esc(uid) + '/updated"></div></div>';
+    h += bizKv('Username', ch.includes('username') ? 'CHANGED' : 'same', ch.includes('username')) + bizKv('Full name', ch.includes('fullName') ? 'CHANGED' : 'same', ch.includes('fullName')) + bizKv('Profile picture', ch.includes('photo') ? 'CHANGED' : 'same', ch.includes('photo'));
+    h += '<div class="biz-sec">Current profile</div>' + bizKv('Username', '@' + esc(cur.username)) + bizKv('Full name', esc(cur.fullName)) + bizKv('Subscription', cur.subscriptionActive ? 'Active until ' + esc(bizWhen(cur.expiresAt)) : 'Not active');
+  }
+  h += '<div class="biz-acts">';
+  if (a && a.status === 'pending') h += '<button id="bizApprove" style="background:#3DDC84;color:#04141a">Approve Application</button><button id="bizReject" style="background:#FF3B5C;color:#fff">Reject Application</button>';
+  if (r && r.status !== 'restored') h += '<button id="bizRestore" style="background:#3DDC84;color:#04141a">Re-approve and restore</button><button id="bizKeep" style="background:rgba(255,255,255,.12);color:var(--text)">Keep suspended</button>';
+  if (a && a.status === 'rejected' && a.refund && a.refund.status !== 'processed') h += '<button id="bizRefundDone" style="background:#3DDC84;color:#04141a">Mark refund processed</button>';
+  h += '<button id="bizClose" style="background:rgba(255,255,255,.1);color:var(--text)">Close</button></div><div class="ad-empty" id="bizMsg" style="margin-top:8px"></div>';
+  bizCard.innerHTML = h;
+  const act = async (path, body, ok) => {
+    const msgEl = document.getElementById('bizMsg'); msgEl.textContent = 'Working...';
+    try { await postJSON('/api/admin/business/' + encodeURIComponent(uid) + '/' + path, body || {}); msgEl.textContent = ok; await loadBusiness(); setTimeout(() => bizOverlay.classList.remove('show'), 700); }
+    catch (err) { msgEl.textContent = err.message || 'Action failed.'; }
+  };
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+  on('bizApprove', () => act('approve', {}, 'Approved. Benefits activated.'));
+  on('bizReject', () => { const reason = window.prompt('Optional note for the record (not sent to the user):', '') || ''; act('reject', { reason }, 'Rejected. Refund workflow started.'); });
+  on('bizRestore', () => act('restore', {}, 'Badge restored.'));
+  on('bizKeep', () => act('keep-suspended', {}, 'Badge kept suspended.'));
+  on('bizRefundDone', () => act('refund', { status: 'processed' }, 'Refund marked processed.'));
+  on('bizClose', () => bizOverlay.classList.remove('show'));
+}
+function bizDeepLink(){
+  const m = /business=([A-Za-z0-9_-]+)/.exec(window.location.hash || '');
+  if (!m) return;
+  document.getElementById('businessCard').classList.add('open');
+  loadBusiness().then(() => openBusinessDetail(m[1]));
+}
+
 function loadCryptoDeposits(){
   getJSON('/api/admin/crypto-deposits').then((data) => {
     const list = data.deposits || [];
@@ -4738,6 +4848,7 @@ loadTpCodes();
 loadMovieApiCodes();
 loadWithdrawals();
 loadCryptoDeposits();
+if (/business=/.test(window.location.hash || '')) bizDeepLink(); else loadBusiness();
 loadDeviceBans();
 loadFaceIds();
 gvLoad();

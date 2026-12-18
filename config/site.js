@@ -131,6 +131,11 @@ export const PAGES = {
     description: "Enter the giveaway for a chance to win an airtime recharge card.",
     auth: "required",
   },
+  businessVerification: {
+    path: "/business-verification",
+    description: "Apply for official Business Verification on ES TEAMS TV.",
+    auth: "required",
+  },
   deployBot: {
     path: "/deploy-bot",
     description: "Deploy your own streaming bot in a few clicks.",

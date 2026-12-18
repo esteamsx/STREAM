@@ -20,6 +20,7 @@ import {
   redeemMovieApiCode,
   isVerificationActive,
   isAdminEmail,
+  discountRateFor,
 } from "../services/auth.js";
 
 const router = express.Router();
@@ -91,7 +92,7 @@ router.get("/api/movieapi/keys", requireAuth, async (req, res) => {
     const planKey = getEffectiveMovieApiPlan(req.userProfile); const plan = MOVIE_API_PLANS[planKey];
     const bonusRequests = getEffectiveBonusRequests(req.userProfile, "movieapi");
     const [keys, usage] = await Promise.all([listMovieApiKeysForUser(req.uid), getMovieApiUsage(req.uid, plan, bonusRequests)]);
-    res.set("Cache-Control", "no-store").json({ premiumDiscountRate: isVerificationActive(req.userProfile) ? 0.15 : 0, keys: keys.map((k) => ({ id: k.id, label: k.label, last4: k.last4, createdAt: k.createdAt, lastUsedAt: k.lastUsedAt })), usage, plan: { key: planKey, name: plan.name, apiKeys: plan.apiKeys, dailyRequests: plan.dailyRequests, weeklyRequests: plan.weeklyRequests, monthlyRequests: plan.monthlyRequests, noAds: plan.noAds, customAdsName: plan.customAdsName, customAdsLink: plan.customAdsLink, expiresAt: req.userProfile.movieApiPlanGranted === planKey ? req.userProfile.movieApiPlanGrantExpiresAt || null : planKey === "starter" ? req.userProfile.verifiedExpiresAt || null : req.userProfile.movieApiPlanExpiresAt || null }, movieApiCustomAdsName: req.userProfile.movieApiCustomAdsName || null, movieApiCustomAdsUrl: req.userProfile.movieApiCustomAdsUrl || null });
+    res.set("Cache-Control", "no-store").json({ premiumDiscountRate: discountRateFor(req.userProfile), keys: keys.map((k) => ({ id: k.id, label: k.label, last4: k.last4, createdAt: k.createdAt, lastUsedAt: k.lastUsedAt })), usage, plan: { key: planKey, name: plan.name, apiKeys: plan.apiKeys, dailyRequests: plan.dailyRequests, weeklyRequests: plan.weeklyRequests, monthlyRequests: plan.monthlyRequests, noAds: plan.noAds, customAdsName: plan.customAdsName, customAdsLink: plan.customAdsLink, expiresAt: req.userProfile.movieApiPlanGranted === planKey ? req.userProfile.movieApiPlanGrantExpiresAt || null : planKey === "starter" ? req.userProfile.verifiedExpiresAt || null : req.userProfile.movieApiPlanExpiresAt || null }, movieApiCustomAdsName: req.userProfile.movieApiCustomAdsName || null, movieApiCustomAdsUrl: req.userProfile.movieApiCustomAdsUrl || null });
   } catch (e) { res.status(500).json({ error: "Could not load Movie API keys." }); }
 });
 router.delete("/api/movieapi/keys/:id", requireAuth, async (req, res) => { try { await revokeMovieApiKey(req.uid, req.params.id); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: e.message || "Could not revoke key." }); } });

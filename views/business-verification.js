@@ -1,0 +1,333 @@
+import { siteHeadFor, ASSET_VERSION } from "../config/site.js";
+
+export function renderBusinessVerification(cfg) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+${cfg.devToolsBlock || ""}
+<script nonce="__CSP_NONCE__">document.documentElement.setAttribute("data-theme", localStorage.getItem("theme")||"dark");</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+${siteHeadFor("businessVerification")}
+<script nonce="__CSP_NONCE__">(function(){var m=document.getElementById("themeColorMeta");if(m)m.setAttribute("content",document.documentElement.getAttribute("data-theme")==="light"?"#F5F6FA":"#0A0A0F");})();</script>
+<script nonce="__CSP_NONCE__" src="/interactive.js" defer></script>
+<script nonce="__CSP_NONCE__" src="https://js.paystack.co/v2/inline.js"></script>
+<script nonce="__CSP_NONCE__" src="/pay-method.js?v=${ASSET_VERSION}"></script>
+<title>Business Verification | ES TEAMS TV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+${cfg.protectionCSS || ""}
+:root{
+  --accent:#00E0FF;--accent2:#7c5cff;--green:#12C48B;--amber:#F5A623;--red:#FF3B5C;
+  --dark:#0A0A0F;--dark2:#0F0F16;--dark3:#13131C;--card:#15151F;
+  --border:rgba(255,255,255,.07);--border-strong:rgba(255,255,255,.13);
+  --text:#F3F3FA;--muted:rgba(255,255,255,.5);--nav-bg:rgba(10,10,15,.98);
+  --font-display:'Space Grotesk',Inter,-apple-system,sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',ui-monospace,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+:root[data-theme="light"]{--dark:#F5F6FA;--dark2:#FFFFFF;--dark3:#ECEEF3;--card:#FFFFFF;--border:rgba(0,0,0,.08);--border-strong:rgba(0,0,0,.14);--text:#14141C;--muted:rgba(20,20,28,.6);--nav-bg:rgba(255,255,255,.92)}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%}
+body{background:var(--dark);color:var(--text);font-family:var(--font-body);overflow-x:hidden;position:relative}
+.aurora{position:fixed;inset:0;overflow:hidden;z-index:0;pointer-events:none}
+.blob{position:absolute;border-radius:50%;filter:blur(65px);mix-blend-mode:screen}
+.blob-1{width:520px;height:520px;background:radial-gradient(circle,var(--accent),transparent 70%);opacity:.4;top:-160px;left:-140px}
+.blob-2{width:480px;height:480px;background:radial-gradient(circle,var(--accent2),transparent 70%);opacity:.38;bottom:-180px;right:-120px}
+button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
+.bv-nav{position:sticky;top:0;z-index:10;height:58px;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--nav-bg);border-bottom:1px solid var(--border);backdrop-filter:blur(20px)}
+.bv-back{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;font-weight:600;background:transparent;border:none}
+.bv-back svg{width:18px;height:18px}
+.bv-title{font-family:var(--font-display);font-weight:700;font-size:.95rem}
+.bv-wrap{position:relative;z-index:1;max-width:560px;margin:0 auto;padding:18px 16px 60px;display:flex;flex-direction:column;gap:14px}
+.bv-card{background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.05) 100%),rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:18px;-webkit-backdrop-filter:blur(18px) saturate(1.18);backdrop-filter:blur(18px) saturate(1.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+:root[data-theme="light"] .bv-card{background:rgba(255,255,255,.7);border-color:rgba(0,0,0,.08)}
+.bv-h{font-family:var(--font-display);font-weight:700;font-size:1.05rem;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.bv-sub{font-size:.8rem;color:var(--muted);line-height:1.5;margin-bottom:12px}
+.bv-label{display:flex;align-items:center;gap:8px;font-size:.74rem;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
+.bv-input{width:100%;height:46px;border-radius:12px;border:1px solid var(--border-strong);background:rgba(255,255,255,.06);color:var(--text);padding:0 14px;font-size:.92rem;outline:none}
+.bv-input:focus{border-color:var(--accent)}.bv-input[readonly]{opacity:.75}
+.bv-btn{width:100%;height:48px;border-radius:13px;border:none;background:var(--accent);color:#04141a;font-weight:800;font-size:.95rem;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .2s var(--ease),opacity .2s}
+.bv-btn:active{transform:scale(.97)}.bv-btn[disabled]{opacity:.5;cursor:not-allowed}
+.bv-btn.ghost{background:rgba(255,255,255,.08);color:var(--text);border:1px solid var(--border-strong)}
+.bv-msg{min-height:18px;font-size:.78rem;margin-top:8px}.bv-msg.err{color:var(--red)}.bv-msg.ok{color:var(--green)}
+.bv-note{display:flex;gap:10px;padding:12px;border-radius:12px;font-size:.8rem;line-height:1.5;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.35);margin-bottom:6px}
+.bv-note a{color:var(--accent);font-weight:700;text-decoration:underline}
+.bv-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;font-size:.74rem;font-weight:700;background:rgba(18,196,139,.14);color:var(--green);border:1px solid rgba(18,196,139,.4)}
+.bv-loc{margin-top:10px;font-family:var(--font-mono);font-size:.78rem;line-height:1.6;word-break:break-all}
+.bv-loc a{color:var(--accent)}
+.bv-face{display:flex;align-items:center;gap:14px;margin-top:12px}
+.bv-face img{width:92px;height:92px;border-radius:14px;object-fit:cover;border:1px solid var(--border-strong)}
+.bv-trash{width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,59,92,.4);background:rgba(255,59,92,.12);color:var(--red);display:flex;align-items:center;justify-content:center}
+.bv-trash svg{width:20px;height:20px}
+.bv-pills{display:flex;gap:8px}
+.bv-pill{flex:1;height:44px;border-radius:12px;border:1px solid var(--border-strong);background:rgba(255,255,255,.05);color:var(--text);font-weight:700;font-size:.82rem}
+.bv-pill.on{border-color:var(--accent);background:rgba(0,224,255,.14);color:var(--accent)}
+.bv-info{position:relative;display:inline-flex}
+.bv-info-btn{width:22px;height:22px;border-radius:50%;border:1px solid var(--border-strong);background:rgba(255,255,255,.08);color:var(--muted);font-weight:800;font-size:.72rem;display:flex;align-items:center;justify-content:center}
+.bv-info-pop{position:absolute;top:30px;left:0;z-index:20;width:min(300px,78vw);padding:12px 14px;border-radius:14px;font-size:.78rem;line-height:1.5;text-transform:none;letter-spacing:0;font-weight:500;color:var(--text);background:rgba(20,20,30,.82);border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(18px) saturate(1.18);backdrop-filter:blur(18px) saturate(1.18);opacity:0;transform:translateY(-6px) scale(.97);pointer-events:none;transition:opacity .22s var(--ease),transform .22s var(--ease)}
+.bv-info-pop.show{opacity:1;transform:none;pointer-events:auto}
+.bv-ov{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(10,10,15,.75);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .25s}
+.bv-ov.show{opacity:1;pointer-events:auto}
+.bv-sheet{width:100%;max-width:520px;max-height:90vh;overflow-y:auto;border-radius:22px 22px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));transform:translateY(40px);transition:transform .35s var(--ease)}
+.bv-ov.show .bv-sheet{transform:none}
+.bv-opt{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:14px;border-radius:14px;border:1px solid var(--border-strong);background:rgba(255,255,255,.06);color:var(--text);margin-top:10px}
+.bv-opt b{display:block;font-size:.95rem}.bv-opt span{font-size:.76rem;color:var(--muted)}
+.bv-row{display:flex;justify-content:space-between;gap:10px;font-size:.82rem;padding:7px 0;border-bottom:1px solid var(--border)}
+.bv-row:last-child{border:none}.bv-row b{font-family:var(--font-mono);font-size:.78rem;word-break:break-all;text-align:right}
+.bv-spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(4,20,26,.3);border-top-color:#04141a;animation:bvspin .7s linear infinite}
+@keyframes bvspin{to{transform:rotate(360deg)}}
+.bv-done{text-align:center;padding:10px 4px}.bv-done h2{font-family:var(--font-display);margin:8px 0}
+.bv-list{margin:8px 0 0 18px;font-size:.82rem;line-height:1.7;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="aurora"><div class="blob blob-1"></div><div class="blob blob-2"></div></div>
+<div class="bv-nav">
+  <button class="bv-back" id="bvBack" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/></svg>Back</button>
+  <div class="bv-title">Business Verification</div>
+</div>
+
+<div class="bv-wrap" id="bvWrap">
+  <div class="bv-card" id="bvIntro">
+    <div class="bv-h">Apply for Business Verification</div>
+    <div class="bv-sub">Business Premium is <b>&#8358;10,900</b> per month (renews at &#8358;8,400) and lasts 31 days. An administrator reviews every application by hand.</div>
+  </div>
+
+  <div class="bv-card" id="bvBlocked" style="display:none"></div>
+
+  <form class="bv-card" id="bvForm" autocomplete="off" novalidate>
+    <div class="bv-h">Your application
+      <span class="bv-info"><button type="button" class="bv-info-btn" id="bvInfoBtn" aria-label="About this application">i</button>
+        <span class="bv-info-pop" id="bvInfoPop" role="tooltip">If the information provided does not match our verification requirements, your application will be declined and you will receive a refund within 2\u20133 working days.</span></span>
+    </div>
+
+    <div class="bv-label">Full name</div>
+    <input class="bv-input" id="bvName" readonly placeholder="Loading...">
+
+    <div class="bv-label">Business location</div>
+    <button type="button" class="bv-btn ghost" id="bvLocBtn">Share my exact location</button>
+    <div class="bv-loc" id="bvLoc"></div>
+
+    <div class="bv-label">Face ID verification (required)</div>
+    <div id="bvFaceBox"></div>
+
+    <div class="bv-label">Business website</div>
+    <input class="bv-input" id="bvSite" type="url" inputmode="url" maxlength="300" placeholder="https://yourbusiness.com">
+    <div class="bv-msg" id="bvSiteMsg"></div>
+
+    <div class="bv-label">Social media (choose one)</div>
+    <div class="bv-pills" id="bvPills">
+      <button type="button" class="bv-pill" data-p="whatsapp">WhatsApp</button>
+      <button type="button" class="bv-pill" data-p="telegram">Telegram</button>
+      <button type="button" class="bv-pill" data-p="youtube">YouTube</button>
+    </div>
+    <input class="bv-input" id="bvSocial" type="url" inputmode="url" maxlength="300" placeholder="Select a platform first" style="margin-top:8px" disabled>
+
+    <div class="bv-msg" id="bvMsg"></div>
+    <button type="submit" class="bv-btn" id="bvCheckout" style="margin-top:12px">Proceed To Check Out</button>
+  </form>
+
+  <div class="bv-card bv-done" id="bvDone" style="display:none">
+    <h2>Application submitted</h2>
+    <div class="bv-sub">Our team is currently reviewing the details you provided. This process may take up to 1\u20133 days. You will be notified here and by email.</div>
+    <button class="bv-btn" id="bvDoneBtn" type="button">View my status</button>
+  </div>
+</div>
+
+<div class="bv-ov" id="bvOv"><div class="bv-sheet bv-card" id="bvSheet"></div></div>
+
+<script nonce="__CSP_NONCE__">
+(function(){
+  var S = { name: '', loc: null, samples: null, preview: '', platform: '', status: null, busy: false };
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function api(url, body, method){
+    var opts = { method: method || (body ? 'POST' : 'GET'), headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' };
+    if (body) opts.body = JSON.stringify(body);
+    return fetch(url, opts).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok) { var e = new Error(d.error || 'Something went wrong.'); e.code = d.code; throw e; } return d; }); });
+  }
+  function msg(text, ok){ var el = $('bvMsg'); el.textContent = text || ''; el.className = 'bv-msg' + (text ? (ok ? ' ok' : ' err') : ''); }
+  function back(){ if (history.length > 1) history.back(); else location.href = '/account'; }
+  $('bvBack').addEventListener('click', back);
+
+  $('bvInfoBtn').addEventListener('click', function(e){ e.stopPropagation(); $('bvInfoPop').classList.toggle('show'); });
+  document.addEventListener('click', function(){ $('bvInfoPop').classList.remove('show'); });
+
+  function renderBlocked(){
+    var st = S.status; var app = st.application; var box = $('bvBlocked');
+    if (app && app.status === 'pending') { box.style.display = 'block'; $('bvForm').style.display = 'none'; box.innerHTML = '<div class="bv-h">Application under review</div><div class="bv-sub">Our team is currently reviewing the details you provided. This process may take up to 1\u20133 days.</div><a class="bv-btn" href="/account?business=1" style="text-decoration:none">View my status</a>'; return true; }
+    if (app && app.status === 'approved' && st.subscription && st.subscription.active) { box.style.display = 'block'; $('bvForm').style.display = 'none'; box.innerHTML = '<div class="bv-h">You are Business Verified</div><div class="bv-sub">Manage your subscription from your account page.</div><a class="bv-btn" href="/account?business=1" style="text-decoration:none">Open status</a>'; return true; }
+    return false;
+  }
+
+  function renderFace(){
+    var box = $('bvFaceBox');
+    if (!S.status.hasFaceId) {
+      box.innerHTML = '<div class="bv-note"><div>Face ID enrollment is required before you can apply. Enroll once on your account, then come back to finish. <a href="/account?faceid=1">Enroll Face ID</a></div></div>';
+      return;
+    }
+    if (S.preview) {
+      box.innerHTML = '<span class="bv-chip">Face ID verified</span><div class="bv-face"><img alt="Your captured face" src="' + S.preview + '"><button type="button" class="bv-trash" id="bvFaceDel" aria-label="Delete and retake"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button></div>';
+      $('bvFaceDel').addEventListener('click', function(){ S.preview = ''; S.samples = null; renderFace(); });
+      return;
+    }
+    box.innerHTML = '<button type="button" class="bv-btn ghost" id="bvFaceBtn">Verify with Face ID</button>';
+    $('bvFaceBtn').addEventListener('click', captureFace);
+  }
+
+  function toPng(dataUrl){
+    return new Promise(function(resolve, reject){
+      var img = new Image();
+      img.onload = function(){ var c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); resolve(c.toDataURL('image/png')); };
+      img.onerror = function(){ reject(new Error('Could not read the captured image.')); };
+      img.src = dataUrl;
+    });
+  }
+
+  function captureFace(){
+    var btn = $('bvFaceBtn'); btn.disabled = true; btn.textContent = 'Opening camera...'; msg('');
+    import('/claim-face.js').catch(function(){ return import('/claim-face.js?r=' + Date.now()); })
+      .then(function(m){ return m.captureClaimFace(); })
+      .then(function(cap){
+        var samples = (cap.samples && cap.samples.length) ? cap.samples.map(function(v){ return { v: v }; }) : cap.descriptor;
+        return api('/api/business/face-check', { faceSamples: samples }).then(function(){ return toPng(cap.snapshot); }).then(function(png){ S.samples = samples; S.preview = png; renderFace(); });
+      })
+      .catch(function(err){ msg(err && err.message ? err.message : 'Face ID check failed.'); renderFace(); });
+  }
+
+  $('bvLocBtn').addEventListener('click', function(){
+    if (!navigator.geolocation) { msg('This device does not support location sharing.'); return; }
+    var btn = $('bvLocBtn'); btn.disabled = true; btn.textContent = 'Getting your location...'; msg('');
+    navigator.geolocation.getCurrentPosition(function(pos){
+      S.loc = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+      btn.disabled = false; btn.textContent = 'Update my location';
+      $('bvLoc').innerHTML = 'Latitude ' + esc(S.loc.lat.toFixed(6)) + '<br>Longitude ' + esc(S.loc.lng.toFixed(6)) + '<br>Accuracy about ' + Math.round(S.loc.accuracy) + ' m<br><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + S.loc.lat + ',' + S.loc.lng + '">Open in Maps</a>';
+    }, function(err){
+      btn.disabled = false; btn.textContent = 'Share my exact location';
+      msg(err && err.code === 1 ? 'Location permission was denied. Allow location access and try again.' : 'We could not get your location. Try again.');
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+
+  var siteTimer = 0;
+  $('bvSite').addEventListener('change', function(){
+    var v = $('bvSite').value.trim(); var el = $('bvSiteMsg');
+    if (!v) { el.textContent = ''; return; }
+    el.className = 'bv-msg'; el.textContent = 'Checking website...';
+    api('/api/business/website-check', { website: v }).then(function(){ el.className = 'bv-msg ok'; el.textContent = 'Website is reachable.'; })
+      .catch(function(err){ el.className = 'bv-msg err'; el.textContent = err.message; });
+  });
+
+  var placeholders = { whatsapp: 'https://wa.me/2348012345678', telegram: 'https://t.me/yourchannel', youtube: 'https://www.youtube.com/@yourchannel' };
+  $('bvPills').addEventListener('click', function(e){
+    var b = e.target.closest('.bv-pill'); if (!b) return;
+    S.platform = b.getAttribute('data-p');
+    Array.prototype.forEach.call($('bvPills').children, function(x){ x.classList.toggle('on', x === b); });
+    var inp = $('bvSocial'); inp.disabled = false; inp.placeholder = placeholders[S.platform]; inp.focus();
+  });
+
+  var ov = $('bvOv'), sheet = $('bvSheet');
+  function openSheet(html){ sheet.innerHTML = html; ov.classList.add('show'); }
+  function closeSheet(){ ov.classList.remove('show'); }
+  ov.addEventListener('click', function(e){ if (e.target === ov) closeSheet(); });
+
+  function done(){
+    closeSheet(); $('bvForm').style.display = 'none'; $('bvIntro').style.display = 'none'; $('bvDone').style.display = 'block';
+    try { sessionStorage.removeItem('bvCryptoPay'); } catch (e) {}
+  }
+  $('bvDoneBtn').addEventListener('click', function(){ location.href = '/account?business=1'; });
+
+  $('bvForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    if (S.busy) return;
+    msg('');
+    if (!S.status.hasFaceId) return msg('Enroll Face ID on your account first.');
+    if (!S.loc) return msg('Share your business location to continue.');
+    if (!S.samples || !S.preview) return msg('Complete the Face ID verification to continue.');
+    var site = $('bvSite').value.trim(); if (!site) return msg('Enter your business website.');
+    if (!S.platform) return msg('Choose one social media platform.');
+    var link = $('bvSocial').value.trim(); if (!link) return msg('Enter your ' + S.platform + ' link.');
+    S.busy = true; var btn = $('bvCheckout'); btn.disabled = true; btn.innerHTML = '<span class="bv-spin"></span>Checking your details...';
+    api('/api/business/draft', { location: S.loc, website: site, socialPlatform: S.platform, socialLink: link, faceSamples: S.samples, facePreview: S.preview })
+      .then(function(){ S.busy = false; btn.disabled = false; btn.textContent = 'Proceed To Check Out'; openCheckout(); })
+      .catch(function(err){ S.busy = false; btn.disabled = false; btn.textContent = 'Proceed To Check Out'; msg(err.message); });
+  });
+
+  function openCheckout(){
+    var p = S.status.prices;
+    openSheet('<div class="bv-h">Checkout</div><div class="bv-sub">Choose how you want to pay for Business Premium.</div>' +
+      '<button class="bv-opt" id="bvPayPaystack" type="button"><div><b>Pay with Paystack</b><span>&#8358;' + p.checkoutNgn.toLocaleString('en-NG') + ' &middot; card, bank or transfer</span></div></button>' +
+      '<button class="bv-opt" id="bvPayCrypto" type="button"><div><b>Pay with Crypto</b><span>$' + Number(p.cryptoUsd).toFixed(2) + ' &middot; USDT, BTC and more</span></div></button>' +
+      '<div class="bv-msg" id="bvPayMsg"></div><button class="bv-btn ghost" id="bvPayCancel" type="button" style="margin-top:8px">Cancel</button>');
+    $('bvPayCancel').addEventListener('click', closeSheet);
+    $('bvPayPaystack').addEventListener('click', payPaystack);
+    $('bvPayCrypto').addEventListener('click', cryptoStart);
+  }
+  function payMsg(text, ok){ var el = $('bvPayMsg'); if (el) { el.textContent = text || ''; el.className = 'bv-msg' + (text ? (ok ? ' ok' : ' err') : ''); } }
+
+  function payPaystack(){
+    if (typeof PaystackPop === 'undefined') return payMsg('Payments are temporarily unavailable. Please try again later.');
+    payMsg('Starting payment...', true);
+    api('/api/business/pay/paystack', { method: 'paystack' }).then(function(data){
+      payMsg('');
+      window.esPay.open(data, {
+        onSuccess: function(reference){ payMsg('Confirming your payment...', true); api('/api/business/pay/paystack/confirm', { reference: reference }).then(done).catch(function(err){ payMsg(err.message); }); },
+        onError: function(err){ payMsg((err && err.message) || 'Could not open payment.'); }
+      });
+    }).catch(function(err){ payMsg(err.message); });
+  }
+
+  function cryptoStart(){
+    payMsg('');
+    api('/api/business/crypto/networks').then(function(d){
+      var html = '<div class="bv-h">Pay with Crypto</div><div class="bv-sub">Pay exactly $' + Number(S.status.prices.cryptoUsd).toFixed(2) + ' (about &#8358;' + S.status.prices.cryptoNgnEquivalent.toLocaleString('en-NG') + ' at our rate). Pick a network.</div>';
+      d.networks.forEach(function(n){ html += '<button class="bv-opt" type="button" data-n="' + esc(n.id) + '"><div><b>' + esc(n.label) + '</b><span>' + esc(n.asset) + ' on ' + esc(n.network) + '</span></div></button>'; });
+      html += '<div class="bv-msg" id="bvPayMsg"></div><button class="bv-btn ghost" id="bvPayCancel" type="button" style="margin-top:8px">Cancel</button>';
+      openSheet(html);
+      $('bvPayCancel').addEventListener('click', closeSheet);
+      Array.prototype.forEach.call(sheet.querySelectorAll('[data-n]'), function(b){ b.addEventListener('click', function(){ cryptoCreate(b.getAttribute('data-n')); }); });
+    }).catch(function(err){ payMsg(err.message); });
+  }
+  function cryptoCreate(id){
+    payMsg('Preparing your payment...', true);
+    api('/api/business/crypto', { networkId: id }).then(function(d){ try { sessionStorage.setItem('bvCryptoPay', d.payment.id); } catch (e) {} cryptoView(d.payment); }).catch(function(err){ payMsg(err.message); });
+  }
+  function cryptoView(p){
+    var html = '<div class="bv-h">Send ' + esc(p.asset) + ' on ' + esc(p.network) + '</div><div class="bv-sub">Send exactly this amount to the address below, then paste your transaction hash.</div>' +
+      '<div class="bv-row"><span>Amount</span><b id="bvAmt">' + esc(p.cryptoAmount) + ' ' + esc(p.asset) + '</b></div>' +
+      '<div class="bv-row"><span>Address</span><b id="bvAddr">' + esc(p.address) + '</b></div>' +
+      '<div class="bv-row"><span>Status</span><b>' + esc(p.status) + '</b></div>' +
+      '<button class="bv-btn ghost" id="bvCopyAddr" type="button" style="margin-top:10px">Copy address</button>' +
+      '<div class="bv-label">Transaction hash</div><input class="bv-input" id="bvHash" maxlength="180" placeholder="Paste your transaction hash" value="' + esc(p.txHash || '') + '">' +
+      '<div class="bv-msg" id="bvPayMsg">' + esc(p.message || '') + '</div>' +
+      '<button class="bv-btn" id="bvVerify" type="button" style="margin-top:10px">Verify payment</button>' +
+      '<button class="bv-btn ghost" id="bvPayCancel" type="button" style="margin-top:8px">Close</button>';
+    openSheet(html);
+    $('bvPayCancel').addEventListener('click', closeSheet);
+    $('bvCopyAddr').addEventListener('click', function(){ if (navigator.clipboard) navigator.clipboard.writeText(p.address).then(function(){ payMsg('Address copied.', true); }); });
+    $('bvVerify').addEventListener('click', function(){
+      var hash = $('bvHash').value.trim(); var btn = $('bvVerify');
+      if (!hash && !p.txHash) return payMsg('Paste your transaction hash first.');
+      btn.disabled = true; btn.innerHTML = '<span class="bv-spin"></span>Verifying...';
+      var step = (!p.txHash || (hash && hash !== p.txHash)) ? api('/api/business/crypto/' + encodeURIComponent(p.id) + '/hash', { txHash: hash }) : Promise.resolve({ payment: p });
+      step.then(function(r){ p = r.payment; return api('/api/business/crypto/' + encodeURIComponent(p.id) + '/verify', {}); })
+        .then(function(r){ btn.disabled = false; btn.textContent = 'Verify payment'; if (r.payment.status === 'successful' && r.payment.applicationSubmitted) return done(); if (r.missingDraft) return payMsg('Payment received but your application data expired. Contact customer care for a refund.'); p = r.payment; payMsg(p.message || 'Not confirmed yet. Try again in a few minutes.'); })
+        .catch(function(err){ btn.disabled = false; btn.textContent = 'Verify payment'; payMsg(err.message); });
+    });
+  }
+
+  Promise.all([api('/api/profile'), api('/api/business/status')]).then(function(r){
+    var p = r[0]; S.status = r[1];
+    S.name = [p.firstName, p.lastName].filter(Boolean).join(' ');
+    $('bvName').value = S.name;
+    if (renderBlocked()) return;
+    renderFace();
+    var q = new URLSearchParams(location.search);
+    if (q.get('renew')) { location.replace('/account?business=1&renew=1'); }
+  }).catch(function(err){ msg(err.message || 'Could not load this page.'); });
+})();
+</script>
+</body>
+</html>`;
+}

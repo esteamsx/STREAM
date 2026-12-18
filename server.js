@@ -30,6 +30,10 @@ import { renderAchievements } from "./views/achievements.js";
 import { createAchievements, historicalProgressFromProfile } from "./services/achievements.js";
 import { createProfileBadgeRouter, injectProfileBadges } from "./routes/profile-badges.js";
 import { registerChatRoutes } from "./routes/chats.js";
+import { registerBusinessRoutes } from "./routes/business.js";
+import { onIdentityChange as businessIdentityChange, runBusinessReminders } from "./services/business-verification.js";
+import { renderBusinessVerification } from "./views/business-verification.js";
+import { isBusinessActive as businessIsActive } from "./services/business-rules.js";
 import { publicSettings as messagingSettingsFor } from "./services/chat-policy.js";
 import { leaderboardProfilePhoto } from "./services/leaderboard-profile-photo.js";
 import { createAchievementRouter } from "./routes/achievements.js";
@@ -225,6 +229,7 @@ import {
   updatePrivacySettings,
   updateMessagingSettings,
   chargeForChatMessage,
+  setIdentityChangeHook,
   getWatchSeconds,
   addWatchSeconds,
   seedWatchSecondsIfEmpty,
@@ -960,7 +965,7 @@ app.get("/api/profile/game-stats/:uid", requireAuth, profileGameStatsLimiter, as
         username: profile.username || "",
         name: [profile.firstName, profile.lastName].filter(Boolean).join(" "),
         photo: profile.showProfilePhoto === false ? null : (profile.photoURL || null),
-        verified: !!(profile.isAdmin || profile.verified),
+        verified: !!(profile.isAdmin || profile.verified || businessIsActive(profile)),
       },
       stats,
       self: targetUid === req.uid,
@@ -1031,6 +1036,8 @@ app.use(gameLeaderboardRouter);
 const chatsRouter = express.Router();
 registerChatRoutes(chatsRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, db, admin, getUserProfile, getMutualUids, isVerificationActive, isAdminEmail, profilePhoto: leaderboardProfilePhoto, updateMessagingSettings, chargeForChatMessage, iceServers: chessHub.iceServers });
 app.use(chatsRouter);
+setIdentityChangeHook(businessIdentityChange);
+registerBusinessRoutes(app, { requireAuth, requireSiteOrigin, requireAdmin, SimpleRateLimiter });
 const multiplayerGiftLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.uid || req.ip, "Slow down a little.").middleware();
 app.get("/api/multiplayer-streak-gift/:gameType/:gameId", requireAuth, multiplayerGiftLimiter, async (req, res) => {
   try {
@@ -1157,6 +1164,7 @@ a, button, [role="button"] {
 const cachedLoginHtml = renderLogin(authPageConfig);
 const cachedVerifyHtml = renderVerify(authPageConfig);
 const cachedAccountHtml = renderAccount(authPageConfig);
+const cachedBusinessVerificationHtml = renderBusinessVerification(authPageConfig);
 const cachedPromoHtml = renderPromote(authPageConfig);
 const cachedGiveawayHtml = renderGiveaway(authPageConfig);
 const cachedAchievementsHtml = renderAchievements(authPageConfig);
@@ -1428,6 +1436,11 @@ app.get("/account", scrapeGate, async (req, res) => {
   const profile = await getUserProfile(uid);
   if (!profile || profile.banned || isSessionRevoked(sessionId, profile)) return res.send(cachedAccountGuestHtml);
   res.send(cachedAccountHtml);
+});
+
+app.get("/business-verification", scrapeGate, requireUser, (req, res) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  res.send(cachedBusinessVerificationHtml);
 });
 
 app.get("/promote", scrapeGate, requireUser, (req, res) => {
@@ -4498,6 +4511,7 @@ app.get("/api/profile", requireAuth, async (req, res) => {
       lockProfile: !!profile.lockProfile,
       showProfilePhoto: profile.showProfilePhoto !== false,
       readReceipts: profile.readReceipts !== false,
+      business: { active: businessIsActive(profile), expiresAt: profile.businessExpiresAt || null, badge: profile.businessBadge || null, approved: !!profile.businessApprovedAt },
       messaging: messagingSettingsFor(profile, isVerificationActive(profile) || isAdminEmail(profile.email)),
       followersVisibility: ["friends", "only_me"].includes(profile.followersVisibility) ? profile.followersVisibility : "everyone",
       followingVisibility: ["friends", "only_me"].includes(profile.followingVisibility) ? profile.followingVisibility : "everyone",
@@ -5675,6 +5689,8 @@ async function runUserSweepIfDue() {
 
 runUserSweepIfDue();
 setInterval(runUserSweepIfDue, 60 * 60 * 1000);
+setTimeout(() => runBusinessReminders().catch((err) => console.error("[business] reminders failed", err && err.message)), 90 * 1000);
+setInterval(() => runBusinessReminders().catch((err) => console.error("[business] reminders failed", err && err.message)), 6 * 60 * 60 * 1000);
 startGiveawaySweep();
 
 sweepExpiredSupportMessages().catch((err) => console.error("Support message sweep failed:", err));

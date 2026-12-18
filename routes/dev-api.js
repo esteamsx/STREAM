@@ -68,6 +68,7 @@ import {
   isAdminEmail,
   isVerificationActive,
   PREMIUM_DISCOUNT_RATE,
+  discountRateFor,
 } from "../services/auth.js";
 
 const router = express.Router();
@@ -190,7 +191,7 @@ router.get("/api/devapi/keys", requireAuth, async (req, res) => {
     if (planKey !== "free" && planKey !== "starter") planExpiresAt = req.userProfile.devApiPlanExpiresAt || null;
     else if (planKey === "starter") planExpiresAt = req.userProfile.verifiedExpiresAt || null;
     res.json({
-      premiumDiscountRate: isVerificationActive(req.userProfile) ? PREMIUM_DISCOUNT_RATE : 0,
+      premiumDiscountRate: discountRateFor(req.userProfile),
       keys: keys.map((k) => ({
         id: k.id,
         label: k.label,

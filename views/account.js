@@ -1018,6 +1018,21 @@ body:has(.page-overlay.show){overflow:hidden}
 .verify-sticky-actions{flex-shrink:0;display:flex;flex-direction:column;gap:9px;padding-top:10px;border-top:1px solid var(--border)}
 #verifyOverlay .verify-benefits{max-height:min(23dvh,170px)}
 .verify-benefit{display:flex;align-items:flex-start;gap:10px;font-size:.86rem;line-height:1.5;color:var(--text)}
+.vtabs{position:relative;display:flex;margin:0 0 14px;padding:3px;border-radius:13px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);-webkit-backdrop-filter:blur(18px) saturate(1.18);backdrop-filter:blur(18px) saturate(1.18)}
+.vtab{position:relative;z-index:1;flex:1;height:36px;border:0;background:transparent;color:var(--muted);font-weight:700;font-size:.8rem;border-radius:10px;transition:color .25s var(--ease)}
+.vtab.on{color:var(--text)}
+.vtab-ind{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:10px;background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.25);transition:transform .35s var(--ease)}
+.vtabs.biz .vtab-ind{transform:translateX(100%)}
+.acc-biz-hourglass{width:32px;height:32px;border-radius:50%;border:1px solid rgba(245,200,66,.55);background:rgba(245,200,66,.14);color:#f5c842;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
+.biz-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);font-size:.84rem}
+.biz-row:last-child{border:none}.biz-row b{text-align:right}
+.biz-banner{padding:12px 14px;border-radius:14px;font-size:.84rem;line-height:1.55;margin-bottom:10px;background:rgba(245,200,66,.12);border:1px solid rgba(245,200,66,.4)}
+.biz-banner small{display:block;margin-top:4px;color:var(--muted)}
+.biz-banner.ok{background:rgba(18,196,139,.12);border-color:rgba(18,196,139,.4)}
+.biz-banner.bad{background:rgba(255,59,92,.1);border-color:rgba(255,59,92,.4)}
+@keyframes bizPulse{0%,100%{box-shadow:0 0 0 0 rgba(0,224,255,.0)}50%{box-shadow:0 0 0 6px rgba(0,224,255,.35)}}
+.face-highlight{animation:bizPulse 1s ease 3;border-color:var(--accent) !important}
+
 .verify-benefit svg{width:16px;height:16px;color:var(--green);flex-shrink:0}
 .verify-benefit.htw-benefit{align-items:flex-start;text-align:left;line-height:1.5}
 .verify-benefit.htw-benefit svg{margin-top:2px}
@@ -1151,6 +1166,7 @@ body:has(.page-overlay.show){overflow:hidden}
       <div class="acc-hero-name" id="heroName">Hi, -</div>
       <div class="acc-hero-email" id="heroEmail">-</div>
     </div>
+    <button type="button" class="acc-biz-hourglass" id="bizHourglass" aria-label="Your Business Verification" style="display:none"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12M6 22h12M7 2v4.5a5 5 0 002 4L12 12l-3 1.5a5 5 0 00-2 4V22M17 2v4.5a5 5 0 01-2 4L12 12l3 1.5a5 5 0 012 4V22"/></svg></button>
     <button type="button" class="acc-verify-link" id="getVerifiedLink" style="display:none">
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>
       <span id="getVerifiedLabel">Get Verified</span>
@@ -2278,10 +2294,40 @@ body:has(.page-overlay.show){overflow:hidden}
   </div>
 </div>
 
+<div class="page-overlay" id="bizStatusOverlay">
+  <div class="overlay-card" style="max-width:400px">
+    <div class="overlay-title" style="text-align:center">Your Business Verification</div>
+    <div id="bizStatusBody"><div class="acc-loader-ring" style="margin:24px auto"></div></div>
+    <div class="acc-msg" id="bizStatusMsg"></div>
+    <div id="bizStatusActions"></div>
+    <button class="overlay-cancel" id="bizStatusClose">Close</button>
+  </div>
+</div>
+
 <div class="page-overlay" id="verifyOverlay">
   <div class="overlay-card" style="max-width:380px">
     <div class="overlay-step active" id="verifyStepIntro">
+      <div class="vtabs" id="vTabs" role="tablist"><div class="vtab-ind" id="vTabInd"></div><button type="button" role="tab" class="vtab on" data-t="normal">Normal Premium</button><button type="button" role="tab" class="vtab" data-t="business">Business Premium</button></div>
       <div class="verify-intro-scroll">
+        <div class="verify-bizpanel" id="verifyBizPanel" style="display:none">
+          <div class="overlay-title" style="text-align:center;font-size:1.2rem;line-height:1.35">Get Business Premium</div>
+          <div class="overlay-sub" style="text-align:center;font-size:.88rem;line-height:1.7">What You Get?</div>
+          <div class="verify-benefits">
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Business Verified badge on your profile</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Unlimited use of every free tool</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>+7 Daily Coins Claim</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>A downloadable Business Verification Certificate</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>No ads on your account</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Free bot deployment</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>AI coding agent (Cod\\NG) for code assistance and downloadable file fixes</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>75% off other eligible paid services and coin charges</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Free Live TV API and Movie API services</div>
+          <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Earn ₦1,500+ daily from successful Premium referrals</div>
+          </div>
+          <div class="verify-price-row"><span class="verify-price" id="bizPriceLabel">₦10,900</span><span class="verify-price-period">/ 31 days</span></div>
+          <div class="rw-hint" id="bizRenewHint" style="text-align:center">Renewal is ₦8,400 per month.</div>
+        </div>
+        <div class="verify-normal" id="verifyNormalPanel">
         <div class="verify-icon-wrap">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>
         </div>
@@ -2308,10 +2354,12 @@ body:has(.page-overlay.show){overflow:hidden}
           <summary>Learn more</summary>
           <div class="rw-hint" id="verifyRolloverHint">Rollover adds 30 days to any Premium time you still have. Auto-renew remains off unless you enable it in Account settings.</div>
         </details>
+        </div>
       </div>
       <div class="verify-sticky-actions">
         <div class="acc-msg err" id="verifyIntroMsg"></div>
         <button class="acc-btn" id="verifyPayBtn" style="width:100%">Pay & Verify</button>
+        <button class="acc-btn" id="verifyBizBtn" style="width:100%;display:none">Get Business Premium</button>
         <button class="overlay-cancel" id="verifyCancel1">Cancel</button>
       </div>
     </div>
@@ -3042,6 +3090,8 @@ async function loadProfile(){
   })).catch(() => {});
   document.getElementById('heroName').innerHTML = 'Hi, ' + esc(profile.firstName) + ((profile.isAdmin || profile.verified) ? esVbMark(VERIFIED_BADGE, profile) : '');
   updateVerificationUI();
+  initBusinessIndicator();
+  handleDeepLinks();
   initSupportFab();
   updateHeroIdentity();
   document.getElementById('firstName').value = profile.firstName || '';
@@ -5036,7 +5086,7 @@ document.getElementById('tfaDisableBtn').addEventListener('click', async () => {
 function updateVerificationUI(){
   const heroBtn = document.getElementById('getVerifiedLink');
   const fab = document.getElementById('certFab');
-  const rollover = !!(profile && profile.verified && !profile.isAdmin);
+  const rollover = hasNormalPremium();
   heroBtn.style.display = profile && profile.isAdmin ? 'none' : 'flex';
   document.getElementById('getVerifiedLabel').textContent = rollover ? 'ROLL OVER' : 'Get Verified';
   document.getElementById('verifyOverlayTitle').textContent = rollover ? 'Roll Over Premium' : 'Get Account Premium';
@@ -5827,15 +5877,126 @@ function initSupportFab(){
   document.getElementById('scRecordCancelBtn').addEventListener('click', cancelVoiceRecording);
 }
 
+
+function hasNormalPremium(){ return !!(profile && profile.verified && !profile.isAdmin && (profile.verifiedExpiresAt || !(profile.business && profile.business.active))); }
+function setVerifyTab(tab){
+  const biz = tab === 'business';
+  document.getElementById('vTabs').classList.toggle('biz', biz);
+  document.querySelectorAll('#vTabs .vtab').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  document.getElementById('verifyNormalPanel').style.display = biz ? 'none' : '';
+  document.getElementById('verifyBizPanel').style.display = biz ? '' : 'none';
+  document.getElementById('verifyPayBtn').style.display = biz ? 'none' : '';
+  document.getElementById('verifyBizBtn').style.display = biz ? '' : 'none';
+  const canRenew = !!(profile && profile.business && profile.business.approved);
+  document.getElementById('verifyBizBtn').textContent = canRenew ? 'Renew Business Premium' : 'Get Business Premium';
+  document.getElementById('bizPriceLabel').textContent = canRenew ? '\u20A68,400' : '\u20A610,900';
+}
+document.querySelectorAll('#vTabs .vtab').forEach(b => b.addEventListener('click', () => setVerifyTab(b.dataset.t)));
+document.getElementById('verifyBizBtn').addEventListener('click', () => {
+  if (profile && profile.business && profile.business.approved) { closeVerifyOverlay(); startBusinessRenewal(); return; }
+  window.location.href = '/business-verification';
+});
+
+let bizStatusCache = null;
+function bizDate(ms){ return ms ? new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '-'; }
+function bizRow(k, v){ return '<div class="biz-row"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>'; }
+function renderBizStatus(st){
+  const app = st.application, review = st.review, sub = st.subscription;
+  let banner = '';
+  let rows = '';
+  const actions = [];
+  if (review && review.status !== 'restored' && st.badge === 'suspended') {
+    banner = '<div class="biz-banner">Your account information has changed. Your Business Verified badge is temporarily suspended while our team reviews your updated details. Your Business Premium benefits remain active.</div>';
+  } else if (app && app.status === 'pending') {
+    banner = '<div class="biz-banner">Our team is currently reviewing the details you provided.<small>This process may take up to 1\u20133 days.</small></div>';
+  } else if (app && app.status === 'rejected') {
+    banner = '<div class="biz-banner bad">Your application was not approved because it did not meet our verification requirements. A refund is processed within 2\u20133 working days.</div>';
+    actions.push(['Apply again', () => { window.location.href = '/business-verification'; }]);
+  } else if (app && app.status === 'approved') {
+    banner = '<div class="biz-banner ok">Your account is Business Verified.' + (sub.active ? '' : '<small>Your subscription has expired. Renew to restore your benefits and badge.</small>') + '</div>';
+  } else {
+    banner = '<div class="biz-banner">You have not applied for Business Verification yet.</div>';
+    actions.push(['Get Business Premium', () => { window.location.href = '/business-verification'; }]);
+  }
+  if (app) {
+    rows += bizRow('Payment status', app.paymentStatus === 'verified' ? 'Paid (' + (app.paymentMethod || '') + ')' : (app.paymentStatus || '-'));
+    rows += bizRow('Application status', app.status.charAt(0).toUpperCase() + app.status.slice(1));
+    rows += bizRow('Submitted', bizDate(app.submittedAt));
+    rows += bizRow('Review status', app.status === 'pending' ? 'In review' : 'Reviewed ' + bizDate(app.decidedAt));
+    if (app.status === 'rejected') rows += bizRow('Refund', (app.refund && app.refund.status === 'none' ? 'Not required' : String(app.refund && app.refund.status || 'pending').replace(/^./, c => c.toUpperCase())));
+  }
+  if (review) rows += bizRow('Re-verification', review.status === 'kept_suspended' ? 'Still under review' : review.status === 'pending' ? 'Awaiting review' : 'Restored');
+  if (sub.expiresAt) rows += bizRow(sub.active ? 'Subscription expires' : 'Subscription expired', bizDate(sub.expiresAt));
+  if (sub.canRenew) actions.unshift([sub.active ? 'Renew (\u20A68,400)' : 'Renew Business Premium (\u20A68,400)', startBusinessRenewal]);
+  if (st.certificateAvailable) actions.unshift(['Download certificate', () => { window.location.href = '/api/business/certificate'; }]);
+  document.getElementById('bizStatusBody').innerHTML = banner + rows;
+  const box = document.getElementById('bizStatusActions');
+  box.innerHTML = '';
+  actions.forEach(([label, fn]) => { const b = document.createElement('button'); b.className = 'acc-btn'; b.style.cssText = 'width:100%;margin-top:8px'; b.textContent = label; b.addEventListener('click', fn); box.appendChild(b); });
+}
+async function openBizStatus(){
+  document.getElementById('bizStatusOverlay').classList.add('show');
+  document.getElementById('bizStatusMsg').textContent = '';
+  try {
+    bizStatusCache = await getJSON('/api/business/status');
+    renderBizStatus(bizStatusCache);
+  } catch (err) {
+    document.getElementById('bizStatusBody').innerHTML = '<div class="biz-banner bad">' + esc(err.message || 'Could not load your Business Verification.') + '</div>';
+  }
+}
+document.getElementById('bizHourglass').addEventListener('click', openBizStatus);
+document.getElementById('bizStatusClose').addEventListener('click', () => document.getElementById('bizStatusOverlay').classList.remove('show'));
+document.getElementById('bizStatusOverlay').addEventListener('click', (e) => { if (e.target.id === 'bizStatusOverlay') e.target.classList.remove('show'); });
+
+async function startBusinessRenewal(){
+  const msg = document.getElementById('bizStatusMsg');
+  if (!PAYSTACK_PUBLIC_KEY || typeof PaystackPop === 'undefined') { flashMsg(msg, 'Payments are temporarily unavailable. Please try again later.', false); return; }
+  document.getElementById('bizStatusOverlay').classList.add('show');
+  try {
+    const data = await postJSON('/api/business/renew', { method: 'paystack' });
+    esPay.open(data, {
+      onSuccess: async function(reference){
+        try { await postJSON('/api/business/pay/paystack/confirm', { reference }); flashMsg(msg, 'Business Premium renewed.', true); await openBizStatus(); }
+        catch (err) { flashMsg(msg, err.message || 'Could not confirm the renewal.', false); }
+      },
+      onError: function(err){ flashMsg(msg, (err && err.message) || 'Could not open payment.', false); },
+    });
+  } catch (err) { flashMsg(msg, err.message || 'Could not start the renewal.', false); }
+}
+
+async function initBusinessIndicator(){
+  const params = new URLSearchParams(window.location.search);
+  const known = !!(profile && profile.business && (profile.business.approved || profile.business.active)) || localStorage.getItem('esbiz') === '1' || params.get('business') === '1';
+  if (!known || (profile && profile.isAdmin)) return;
+  try {
+    const st = await getJSON('/api/business/status');
+    bizStatusCache = st;
+    if (st.application || st.subscription.expiresAt) {
+      localStorage.setItem('esbiz', '1');
+      document.getElementById('bizHourglass').style.display = 'flex';
+    } else { localStorage.removeItem('esbiz'); }
+    if (params.get('business') === '1') { if (st.application || st.subscription.expiresAt) openBizStatus(); }
+  } catch (e) {}
+}
+function handleDeepLinks(){
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('faceid') === '1') {
+    const card = document.getElementById('faceScanCard');
+    if (card) { card.classList.add('open'); card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('face-highlight'); setTimeout(() => card.classList.remove('face-highlight'), 3500); }
+  }
+}
+
+function params_tab(){ return new URLSearchParams(window.location.search).get('tab') === 'business' ? 'business' : 'normal'; }
 function showVerifyStep(id){
   document.querySelectorAll('#verifyOverlay .overlay-step').forEach(el => el.classList.remove('active'));
   document.getElementById(id).classList.add('active');
 }
 function openVerifyOverlay(){
   showVerifyStep('verifyStepIntro');
+  setVerifyTab(params_tab());
   const btn = document.getElementById('verifyPayBtn');
   btn.disabled = false;
-  btn.textContent = profile && profile.verified && !profile.isAdmin ? 'ROLL OVER' : 'Pay & Verify';
+  btn.textContent = hasNormalPremium() ? 'ROLL OVER' : 'Pay & Verify';
   document.getElementById('verifyOverlay').classList.add('show');
 }
 function closeVerifyOverlay(){

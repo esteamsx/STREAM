@@ -1,5 +1,5 @@
 import express from "express";
-import { requireAuth, getUserProfile, isAdminEmail, isVerificationActive, PREMIUM_DISCOUNT_RATE, discountedCashPrice } from "../services/auth.js";
+import { requireAuth, getUserProfile, isAdminEmail, isVerificationActive, PREMIUM_DISCOUNT_RATE, discountedCashPrice, discountRateFor } from "../services/auth.js";
 import { initializeTransaction, verifyTransaction, normalizePaymentMethod, ngnToUsd, NGN_PER_USD } from "../services/paystack.js";
 import { SimpleRateLimiter } from "../middleware/security-middleware.js";
 import {
@@ -85,7 +85,7 @@ router.get("/api/promote/mine", requireAuth, readLimiter, async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
     const [data, profile] = await Promise.all([listAdsWithStats(req.uid), getUserProfile(req.uid, 0)]);
-    res.json({ ...data, premiumDiscountRate: isVerificationActive(profile) ? PREMIUM_DISCOUNT_RATE : 0 });
+    res.json({ ...data, premiumDiscountRate: discountRateFor(profile) });
   } catch (err) {
     console.error("promote mine failed:", err && err.stack ? err.stack : err);
     res.status(500).json({ error: "Could not load your ads." });

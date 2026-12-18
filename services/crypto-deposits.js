@@ -73,6 +73,8 @@ export async function getCryptoQuote(rawCoins, networkId, profile = null) {
   return { coins, priceNgn, feeUsd: CRYPTO_DEPOSIT_FEE_USD, amountUsd, totalUsd, rateUsd, cryptoAmount, network: { ...network, chain: limits.chain, minimum: limits.minimum, available: limits.available, warning: "" }, verificationAvailable: !!credentials };
 }
 
+export function getCryptoNetworkConfig(id) { return NETWORKS[String(id || "")] || null; }
+
 export function listCryptoNetworks() { return Object.values(NETWORKS).map((network) => ({ ...network, chainAliases: undefined })); }
 
 export async function createCryptoDeposit(uid, rawCoins, networkId) {

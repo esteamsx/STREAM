@@ -6,8 +6,11 @@ export const FREE_CHANNEL_REACTION_COST = 8;
 export const FREE_CHANNEL_POLL_VOTE_COST = 10;
 export const PREMIUM_CHANNEL_ACTION_COST = 5;
 
-export function dailyCoinClaimAmount({ isAdmin = false, isPremium = false } = {}) {
+export const BUSINESS_DAILY_COIN_CLAIM_AMOUNT = 7;
+
+export function dailyCoinClaimAmount({ isAdmin = false, isPremium = false, isBusiness = false } = {}) {
   if (isAdmin) return ADMIN_DAILY_COIN_CLAIM_AMOUNT;
+  if (isBusiness) return BUSINESS_DAILY_COIN_CLAIM_AMOUNT;
   return isPremium ? PREMIUM_DAILY_COIN_CLAIM_AMOUNT : FREE_DAILY_COIN_CLAIM_AMOUNT;
 }
 

@@ -54,6 +54,10 @@ export async function verifyTransaction(reference) {
   return paystackRequest("GET", `/transaction/verify/${encodeURIComponent(reference)}`);
 }
 
+export async function refundTransaction(reference) {
+  return paystackRequest("POST", "/refund", { transaction: String(reference) });
+}
+
 export async function chargeAuthorization({ email, amountKobo, authorizationCode, metadata }) {
   return paystackRequest("POST", "/transaction/charge_authorization", {
     email,
