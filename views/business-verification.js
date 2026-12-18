@@ -23,16 +23,16 @@ ${siteHeadFor("businessVerification")}
 ${cfg.protectionCSS || ""}
 :root{
   --accent:#00E0FF;--accent2:#7c5cff;--green:#12C48B;--amber:#F5A623;--red:#FF3B5C;
-  --dark:#0A0A0F;--dark2:#0F0F16;--dark3:#13131C;--card:transparent;
+  --dark:#06182b;--dark2:#08243d;--dark3:#0b3150;--card:transparent;
   --border:rgba(255,255,255,.07);--border-strong:rgba(255,255,255,.13);
-  --text:#F3F3FA;--muted:rgba(255,255,255,.5);--nav-bg:rgba(10,10,15,.58);
+  --text:#F3F3FA;--muted:rgba(255,255,255,.62);--nav-bg:rgba(4,24,43,.68);
   --font-display:'Space Grotesk',Inter,-apple-system,sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',ui-monospace,monospace;
   --ease:cubic-bezier(.22,1,.36,1);
 }
 :root[data-theme="light"]{--dark:#F5F6FA;--dark2:#FFFFFF;--dark3:#ECEEF3;--card:#FFFFFF;--border:rgba(0,0,0,.08);--border-strong:rgba(0,0,0,.14);--text:#14141C;--muted:rgba(20,20,28,.6);--nav-bg:rgba(255,255,255,.92)}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{min-height:100%}
-body{background:var(--dark);color:var(--text);font-family:var(--font-body);overflow-x:hidden;position:relative}
+html,body{min-height:100%;max-width:100%;overflow-x:hidden}
+body{background:radial-gradient(circle at 0 0,rgba(0,224,255,.18),transparent 38%),linear-gradient(150deg,#06182b 0%,#073451 52%,#061725 100%);background-attachment:fixed;color:var(--text);font-family:var(--font-body);overflow-x:hidden;position:relative;width:100%;}
 .aurora{position:fixed;inset:0;overflow:hidden;z-index:0;pointer-events:none;opacity:.18}
 .blob{position:absolute;border-radius:50%;filter:blur(42px);mix-blend-mode:screen}
 .blob-1{width:420px;height:420px;background:radial-gradient(circle,var(--accent),transparent 70%);opacity:.32;top:-180px;left:-160px}
@@ -42,8 +42,8 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 .bv-back{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;font-weight:600;background:transparent;border:none}
 .bv-back svg{width:18px;height:18px}
 .bv-title{font-family:var(--font-display);font-weight:700;font-size:.95rem}
-.bv-wrap{position:relative;z-index:1;max-width:560px;margin:0 auto;padding:18px 16px 60px;display:flex;flex-direction:column;gap:14px}
-.bv-card{background:linear-gradient(145deg,rgba(255,255,255,.075),transparent 30%,rgba(255,255,255,.02)),rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:18px;-webkit-backdrop-filter:blur(6px) saturate(1.08);backdrop-filter:blur(6px) saturate(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+.bv-wrap{position:relative;z-index:1;width:100%;max-width:560px;margin:0 auto;padding:18px 16px 60px;display:flex;flex-direction:column;gap:14px}
+.bv-card{width:100%;background:linear-gradient(145deg,rgba(255,255,255,.09),transparent 30%,rgba(255,255,255,.025)),rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:18px;-webkit-backdrop-filter:blur(6px) saturate(1.08);backdrop-filter:blur(6px) saturate(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
 :root[data-theme="light"] .bv-card{background:linear-gradient(145deg,rgba(255,255,255,.42),transparent 30%,rgba(255,255,255,.12)),rgba(255,255,255,.3);border-color:rgba(65,78,105,.2)}
 .bv-h{font-family:var(--font-display);font-weight:700;font-size:1.05rem;margin-bottom:4px;display:flex;align-items:center;gap:8px}
 .bv-sub{font-size:.8rem;color:var(--muted);line-height:1.5;margin-bottom:12px}
@@ -51,7 +51,7 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 .bv-input{width:100%;height:46px;border-radius:12px;border:1px solid var(--border-strong);background:rgba(255,255,255,.06);color:var(--text);padding:0 14px;font-size:.92rem;outline:none}
 .bv-input:focus{border-color:var(--accent)}.bv-input[readonly]{opacity:.75}
 .bv-btn{width:100%;height:48px;border-radius:13px;border:none;background:var(--accent);color:#04141a;font-weight:800;font-size:.95rem;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .2s var(--ease),opacity .2s}
-.bv-btn:active{transform:scale(.97)}.bv-btn[disabled]{opacity:.5;cursor:not-allowed}
+.bv-btn:active{transform:scale(.97)}.bv-btn[disabled]{background:rgba(2,13,27,.88);color:rgba(255,255,255,.4);border:1px solid rgba(255,255,255,.14);opacity:1;cursor:not-allowed;box-shadow:none}
 .bv-btn.ghost{background:rgba(255,255,255,.08);color:var(--text);border:1px solid var(--border-strong)}
 .bv-msg{min-height:18px;font-size:.78rem;margin-top:8px}.bv-msg.err{color:var(--red)}.bv-msg.ok{color:var(--green)}
 .bv-note{display:flex;gap:10px;padding:12px;border-radius:12px;font-size:.8rem;line-height:1.5;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.35);margin-bottom:6px}
@@ -95,7 +95,7 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 <div class="bv-wrap" id="bvWrap">
   <div class="bv-card" id="bvIntro">
     <div class="bv-h">Apply for Business Verification</div>
-    <div class="bv-sub">Business Premium is <b>&#8358;10,900</b> per month (renews at &#8358;8,400) and lasts 31 days. An administrator reviews every application by hand.</div>
+    <div class="bv-sub">Business Premium is <b>&#8358;10,900</b> per month (renews at &#8358;8,700) and lasts 31 days. An administrator reviews every application by hand.</div>
   </div>
 
   <div class="bv-card" id="bvBlocked" style="display:none"></div>
@@ -129,7 +129,7 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
     <input class="bv-input" id="bvSocial" type="url" inputmode="url" maxlength="300" placeholder="Select a platform first" style="margin-top:8px" disabled>
 
     <div class="bv-msg" id="bvMsg"></div>
-    <button type="submit" class="bv-btn" id="bvCheckout" style="margin-top:12px">Proceed To Check Out</button>
+    <button type="submit" class="bv-btn" id="bvCheckout" style="margin-top:12px" disabled>Proceed To Check Out</button>
   </form>
 
   <div class="bv-card bv-done" id="bvDone" style="display:none">
@@ -152,6 +152,10 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
     return fetch(url, opts).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok) { var e = new Error(d.error || 'Something went wrong.'); e.code = d.code; throw e; } return d; }); });
   }
   function msg(text, ok){ var el = $('bvMsg'); el.textContent = text || ''; el.className = 'bv-msg' + (text ? (ok ? ' ok' : ' err') : ''); }
+  function updateCheckoutState(){
+    var ready = !!(S.status && S.status.hasFaceId && S.loc && S.samples && S.preview && $('bvSite').value.trim() && S.platform && $('bvSocial').value.trim());
+    $('bvCheckout').disabled = !ready || S.busy;
+  }
   function back(){ if (history.length > 1) history.back(); else location.href = '/account'; }
   $('bvBack').addEventListener('click', back);
 
@@ -173,7 +177,7 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
     }
     if (S.preview) {
       box.innerHTML = '<span class="bv-chip">Face ID verified</span><div class="bv-face"><img alt="Your captured face" src="' + S.preview + '"><button type="button" class="bv-trash" id="bvFaceDel" aria-label="Delete and retake"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button></div>';
-      $('bvFaceDel').addEventListener('click', function(){ S.preview = ''; S.samples = null; renderFace(); });
+      $('bvFaceDel').addEventListener('click', function(){ S.preview = ''; S.samples = null; renderFace(); updateCheckoutState(); });
       return;
     }
     box.innerHTML = '<button type="button" class="bv-btn ghost" id="bvFaceBtn">Verify with Face ID</button>';
@@ -195,9 +199,9 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
       .then(function(m){ return m.captureClaimFace(); })
       .then(function(cap){
         var samples = (cap.samples && cap.samples.length) ? cap.samples.map(function(v){ return { v: v }; }) : cap.descriptor;
-        return api('/api/business/face-check', { faceSamples: samples }).then(function(){ return toPng(cap.snapshot); }).then(function(png){ S.samples = samples; S.preview = png; renderFace(); });
+        return api('/api/business/face-check', { faceSamples: samples }).then(function(){ return toPng(cap.snapshot); }).then(function(png){ S.samples = samples; S.preview = png; renderFace(); updateCheckoutState(); });
       })
-      .catch(function(err){ msg(err && err.message ? err.message : 'Face ID check failed.'); renderFace(); });
+      .catch(function(err){ msg(err && err.message ? err.message : 'Face ID check failed.'); renderFace(); updateCheckoutState(); });
   }
 
   function requestLocation(){
@@ -207,29 +211,33 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
     navigator.geolocation.getCurrentPosition(function(pos){
       S.loc = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
       btn.disabled = false; btn.textContent = 'Update my location';
+      updateCheckoutState();
       $('bvLoc').innerHTML = 'Latitude ' + esc(S.loc.lat.toFixed(6)) + '<br>Longitude ' + esc(S.loc.lng.toFixed(6)) + '<br>Accuracy about ' + Math.round(S.loc.accuracy) + ' m<br><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + S.loc.lat + ',' + S.loc.lng + '">Open in Maps</a>';
     }, function(err){
       btn.disabled = false; btn.textContent = 'Share my exact location';
-      msg(err && err.code === 1 ? 'Location access was not granted. You can try again without leaving this page.' : 'We could not get your location. Try again.');
+      msg(err && err.code === 1 ? 'Location access was not granted. Tap Share my exact location to retry. If your browser remembers a blocked choice, allow Location for this site in its address-bar settings.' : 'We could not get your location. Tap Share my exact location to retry.');
+      updateCheckoutState();
     }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   }
   $('bvLocBtn').addEventListener('click', requestLocation);
 
   var siteTimer = 0;
+  $('bvSite').addEventListener('input', updateCheckoutState);
   $('bvSite').addEventListener('change', function(){
     var v = $('bvSite').value.trim(); var el = $('bvSiteMsg');
     if (!v) { el.textContent = ''; return; }
     el.className = 'bv-msg'; el.textContent = 'Checking website...';
-    api('/api/business/website-check', { website: v }).then(function(){ el.className = 'bv-msg ok'; el.textContent = 'Website is reachable.'; })
-      .catch(function(err){ el.className = 'bv-msg err'; el.textContent = err.message; });
+    api('/api/business/website-check', { website: v }).then(function(){ el.className = 'bv-msg ok'; el.textContent = 'Website is reachable.'; updateCheckoutState(); })
+      .catch(function(err){ el.className = 'bv-msg err'; el.textContent = err.message; updateCheckoutState(); });
   });
 
   var placeholders = { whatsapp: 'https://wa.me/2348012345678', telegram: 'https://t.me/yourchannel', youtube: 'https://www.youtube.com/@yourchannel' };
+  $('bvSocial').addEventListener('input', updateCheckoutState);
   $('bvPills').addEventListener('click', function(e){
     var b = e.target.closest('.bv-pill'); if (!b) return;
     S.platform = b.getAttribute('data-p');
     Array.prototype.forEach.call($('bvPills').children, function(x){ x.classList.toggle('on', x === b); });
-    var inp = $('bvSocial'); inp.disabled = false; inp.placeholder = placeholders[S.platform]; inp.focus();
+    var inp = $('bvSocial'); inp.disabled = false; inp.placeholder = placeholders[S.platform]; inp.focus(); updateCheckoutState();
   });
 
   var ov = $('bvOv'), sheet = $('bvSheet');
@@ -255,8 +263,8 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
     var link = $('bvSocial').value.trim(); if (!link) return msg('Enter your ' + S.platform + ' link.');
     S.busy = true; var btn = $('bvCheckout'); btn.disabled = true; btn.innerHTML = '<span class="bv-spin"></span>Checking your details...';
     api('/api/business/draft', { location: S.loc, website: site, socialPlatform: S.platform, socialLink: link, faceSamples: S.samples, facePreview: S.preview })
-      .then(function(){ S.busy = false; btn.disabled = false; btn.textContent = 'Proceed To Check Out'; openCheckout(); })
-      .catch(function(err){ S.busy = false; btn.disabled = false; btn.textContent = 'Proceed To Check Out'; msg(err.message); });
+      .then(function(){ S.busy = false; btn.textContent = 'Proceed To Check Out'; updateCheckoutState(); openCheckout(); })
+      .catch(function(err){ S.busy = false; btn.textContent = 'Proceed To Check Out'; updateCheckoutState(); msg(err.message); });
   });
 
   function openCheckout(){
@@ -328,6 +336,7 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
     $('bvName').value = S.name;
     if (renderBlocked()) return;
     renderFace();
+    updateCheckoutState();
     var q = new URLSearchParams(location.search);
     if (q.get('renew')) { location.replace('/account?business=1&renew=1'); }
   }).catch(function(err){ msg(err.message || 'Could not load this page.'); });

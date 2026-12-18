@@ -14,7 +14,7 @@ const DAY = 86400000;
 test("Business pricing aligns advertised, Paystack and crypto amounts", () => {
   assert.equal(BUSINESS_PRICE_NEW_NGN, 10900);
   assert.equal(BUSINESS_CHECKOUT_NGN, 10900);
-  assert.equal(BUSINESS_RENEWAL_NGN, 8400);
+  assert.equal(BUSINESS_RENEWAL_NGN, 8700);
   assert.equal(BUSINESS_CRYPTO_USD, 7.2667);
   assert.equal(Math.round(BUSINESS_CRYPTO_USD * 1500), BUSINESS_PRICE_NEW_NGN);
   assert.equal(BUSINESS_DAYS, 31);

@@ -2333,7 +2333,7 @@ body:has(.page-overlay.show){overflow:hidden}
           <div class="verify-price-row"><span class="verify-price" id="bizPriceLabel">₦10,900</span><span class="verify-price-period">/ 31 days</span></div>
           <details class="verify-rollover-more">
             <summary>Learn more</summary>
-            <div class="rw-hint" id="bizRenewHint">Renewal is ₦8,400 per month. Business applications are reviewed by an administrator before the badge is activated.</div>
+            <div class="rw-hint" id="bizRenewHint">Renewal is ₦8,700 per month. Business applications are reviewed by an administrator before the badge is activated.</div>
           </details>
         </div>
         <div class="verify-normal" id="verifyNormalPanel">
@@ -5898,7 +5898,7 @@ function setVerifyTab(tab){
   document.getElementById('verifyBizBtn').style.display = biz ? '' : 'none';
   const canRenew = !!(profile && profile.business && profile.business.approved);
   document.getElementById('verifyBizBtn').textContent = canRenew ? 'Renew Business Premium' : 'Get Business Premium';
-  document.getElementById('bizPriceLabel').textContent = canRenew ? '\u20A68,400' : '\u20A610,900';
+  document.getElementById('bizPriceLabel').textContent = canRenew ? '\u20A68,700' : '\u20A610,900';
 }
 document.querySelectorAll('#vTabs .vtab').forEach(b => b.addEventListener('click', () => setVerifyTab(b.dataset.t)));
 document.getElementById('verifyBizBtn').addEventListener('click', () => {
@@ -5936,7 +5936,7 @@ function renderBizStatus(st){
   }
   if (review) rows += bizRow('Re-verification', review.status === 'kept_suspended' ? 'Still under review' : review.status === 'pending' ? 'Awaiting review' : 'Restored');
   if (sub.expiresAt) rows += bizRow(sub.active ? 'Subscription expires' : 'Subscription expired', bizDate(sub.expiresAt));
-  if (sub.canRenew) actions.unshift([sub.active ? 'Renew (\u20A68,400)' : 'Renew Business Premium (\u20A68,400)', startBusinessRenewal]);
+  if (sub.canRenew) actions.unshift([sub.active ? 'Renew (\u20A68,700)' : 'Renew Business Premium (\u20A68,700)', startBusinessRenewal]);
   if (st.certificateAvailable) actions.unshift(['Download certificate', () => { window.location.href = '/api/business/certificate'; }]);
   document.getElementById('bizStatusBody').innerHTML = banner + rows;
   const box = document.getElementById('bizStatusActions');
