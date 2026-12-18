@@ -64,7 +64,7 @@
       "@keyframes ccPulse{0%{box-shadow:0 0 0 0 rgba(0,224,255,.45)}100%{box-shadow:0 0 0 34px rgba(0,224,255,0)}}",
       "@keyframes ccIn{0%{opacity:0;transform:scale(.96) translateY(24px)}100%{opacity:1;transform:none}}",
       ".cc-ov{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(46px,env(safe-area-inset-top,0px)) 20px calc(34px + env(safe-area-inset-bottom,0px));color:#F3F3FA;font-family:var(--font-body,'Inter',-apple-system,sans-serif);",
-      "background:radial-gradient(120% 70% at 50% 0%,rgba(124,92,255,.35),transparent 60%),radial-gradient(90% 60% at 50% 100%,rgba(0,224,255,.18),transparent 60%),rgba(10,10,18,.9);-webkit-backdrop-filter:blur(30px) saturate(160%);backdrop-filter:blur(30px) saturate(160%);animation:ccIn .5s cubic-bezier(.34,1.3,.64,1)}",
+      "background:radial-gradient(120% 70% at 50% 0%,rgba(124,92,255,.1),transparent 60%),radial-gradient(90% 60% at 50% 100%,rgba(0,224,255,.05),transparent 60%),rgba(10,10,15,.34);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:ccIn .5s cubic-bezier(.34,1.3,.64,1)}",
       ".cc-ov *{box-sizing:border-box}",
       ".cc-remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:none}",
       ".cc-ov.video.live .cc-remote{display:block}",
@@ -73,8 +73,12 @@
       ".cc-top{position:relative;z-index:2;text-align:center;margin-top:34px;text-shadow:0 1px 8px rgba(0,0,0,.5)}",
       ".cc-ov.video.live .cc-top{margin-top:0;align-self:flex-start;text-align:left}",
       ".cc-av{width:132px;height:132px;margin:0 auto 18px;border-radius:50%;background:rgba(255,255,255,.12) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:3rem;font-weight:800;color:var(--accent,#00E0FF);animation:ccPulse 1.8s infinite}",
+      ".cc-av:has(.esbr){margin-bottom:92px!important}",
       ".cc-ov.live .cc-av{animation:none}.cc-ov.video.live .cc-av{display:none}",
-      ".cc-name{font-size:1.5rem;font-weight:800;font-family:var(--font-head,inherit)}",
+      ".cc-name{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 40px);margin:0 auto;font-size:1.5rem;line-height:1.2;font-weight:800;font-family:var(--font-head,inherit);text-align:center;position:relative;z-index:4}",
+      ".cc-name-text{min-width:0;max-width:100%;overflow-wrap:anywhere}",
+      ".cc-name .es-vb{display:block;width:18px;height:18px;margin-left:0!important;flex:none}",
+      ".cc-ov.video.live .cc-name{justify-content:flex-start;margin-left:0;margin-right:0;text-align:left}",
       ".cc-status{margin-top:6px;font-size:.95rem;color:#c9d0e2;font-variant-numeric:tabular-nums}",
       ".cc-kind{margin-top:4px;font-size:.78rem;color:#9aa6c4;letter-spacing:.04em;text-transform:uppercase}",
       ".cc-bar{position:relative;z-index:2;display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap;padding:14px 18px;border-radius:30px;background:linear-gradient(155deg,rgba(255,255,255,.16),rgba(255,255,255,.04)),rgba(30,30,44,.55);border:1px solid rgba(255,255,255,.2);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 10px 34px rgba(0,0,0,.4)}",
@@ -124,7 +128,15 @@
     if (p.photo) av.style.backgroundImage = "url(" + JSON.stringify(p.photo) + ")"; else av.textContent = ((p.name || p.username || "?")[0] || "?").toUpperCase();
     var status = h("div", { class: "cc-status" });
     var kindEl = h("div", { class: "cc-kind", text: c.kind === "video" ? "ES TEAMS video call" : "ES TEAMS voice call" });
-    var name = h("div", { class: "cc-name", text: p.name || "@" + p.username });
+    var name = h("div", { class: "cc-name" }, [h("span", { class: "cc-name-text", text: p.name || "@" + p.username })]);
+    if (p.verified && window.EsBadges && typeof window.EsBadges.html === "function") {
+      var badgeBox = h("span");
+      badgeBox.innerHTML = window.EsBadges.html(p, 18);
+      var verifiedBadge = badgeBox.firstElementChild;
+      if (verifiedBadge) {
+        name.appendChild(verifiedBadge);
+      }
+    }
     var remote = h("video", { class: "cc-remote", autoplay: true, playsinline: true });
     var local = h("video", { class: "cc-local", autoplay: true, playsinline: true, muted: true });
     var audio = h("audio", { autoplay: true, playsinline: true, style: "display:none" });
