@@ -23,20 +23,25 @@ ${siteHeadFor("businessVerification")}
 ${cfg.protectionCSS || ""}
 :root{
   --accent:#00E0FF;--accent2:#7c5cff;--green:#12C48B;--amber:#F5A623;--red:#FF3B5C;
-  --dark:#06182b;--dark2:#08243d;--dark3:#0b3150;--card:transparent;
+  --dark:#0A0A0F;--dark2:#0F0F16;--dark3:#13131C;--card:#15151F;
   --border:rgba(255,255,255,.07);--border-strong:rgba(255,255,255,.13);
-  --text:#F3F3FA;--muted:rgba(255,255,255,.62);--nav-bg:rgba(4,24,43,.68);
+  --text:#F3F3FA;--muted:rgba(255,255,255,.42);--nav-bg:rgba(10,10,15,.98);
   --font-display:'Space Grotesk',Inter,-apple-system,sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',ui-monospace,monospace;
   --ease:cubic-bezier(.22,1,.36,1);
 }
 :root[data-theme="light"]{--dark:#F5F6FA;--dark2:#FFFFFF;--dark3:#ECEEF3;--card:#FFFFFF;--border:rgba(0,0,0,.08);--border-strong:rgba(0,0,0,.14);--text:#14141C;--muted:rgba(20,20,28,.6);--nav-bg:rgba(255,255,255,.92)}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{min-height:100%;max-width:100%;overflow-x:hidden}
-body{background:radial-gradient(circle at 0 0,rgba(0,224,255,.18),transparent 38%),linear-gradient(150deg,#06182b 0%,#073451 52%,#061725 100%);background-attachment:fixed;color:var(--text);font-family:var(--font-body);overflow-x:hidden;position:relative;width:100%;}
-.aurora{position:fixed;inset:0;overflow:hidden;z-index:0;pointer-events:none;opacity:.18}
-.blob{position:absolute;border-radius:50%;filter:blur(42px);mix-blend-mode:screen}
-.blob-1{width:420px;height:420px;background:radial-gradient(circle,var(--accent),transparent 70%);opacity:.32;top:-180px;left:-160px}
-.blob-2{width:380px;height:380px;background:radial-gradient(circle,var(--accent2),transparent 70%);opacity:.28;bottom:-160px;right:-140px}
+body{background:var(--dark);color:var(--text);font-family:var(--font-body);overflow-x:hidden;position:relative;width:100%;}
+.aurora{position:fixed;inset:0;overflow:hidden;z-index:0;pointer-events:none}
+.blob{position:absolute;border-radius:50%;filter:blur(65px);mix-blend-mode:screen}
+.blob-1{width:560px;height:560px;background:radial-gradient(circle,var(--accent),transparent 70%);opacity:.5;top:-160px;left:-140px}
+.blob-2{width:500px;height:500px;background:radial-gradient(circle,var(--accent2),transparent 70%);opacity:.45;bottom:-180px;right:-120px}
+.blob-3{width:420px;height:420px;background:radial-gradient(circle,#ff5cb8,transparent 70%);opacity:.32;top:38%;left:50%;transform:translate(-50%,-50%)}
+:root[data-theme="light"] .blob{filter:blur(70px);mix-blend-mode:normal}
+:root[data-theme="light"] .blob-1{background:radial-gradient(circle,rgba(0,224,255,.5),transparent 70%);opacity:1}
+:root[data-theme="light"] .blob-2{background:radial-gradient(circle,rgba(124,92,255,.45),transparent 70%);opacity:1}
+:root[data-theme="light"] .blob-3{background:radial-gradient(circle,rgba(255,92,184,.35),transparent 70%);opacity:1}
 button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 .bv-nav{position:sticky;top:0;z-index:10;height:58px;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--nav-bg);border-bottom:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(10px) saturate(1.18);backdrop-filter:blur(10px) saturate(1.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
 .bv-back{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;font-weight:600;background:transparent;border:none}
@@ -86,7 +91,7 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 </style>
 </head>
 <body>
-<div class="aurora"><div class="blob blob-1"></div><div class="blob blob-2"></div></div>
+<div class="aurora"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
 <div class="bv-nav">
   <button class="bv-back" id="bvBack" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/></svg>Back</button>
   <div class="bv-title">Business Verification</div>
