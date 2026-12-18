@@ -11,6 +11,8 @@ ${cfg.devToolsBlock || ""}
 ${siteHeadFor("businessVerification")}
 <script nonce="__CSP_NONCE__">(function(){var m=document.getElementById("themeColorMeta");if(m)m.setAttribute("content",document.documentElement.getAttribute("data-theme")==="light"?"#F5F6FA":"#0A0A0F");})();</script>
 <script nonce="__CSP_NONCE__" src="/interactive.js" defer></script>
+<script nonce="__CSP_NONCE__" src="/site-ui.js?v=${ASSET_VERSION}" defer></script>
+<script nonce="__CSP_NONCE__" src="/ios-motion.js?v=${ASSET_VERSION}" defer></script>
 <script nonce="__CSP_NONCE__" src="https://js.paystack.co/v2/inline.js"></script>
 <script nonce="__CSP_NONCE__" src="/pay-method.js?v=${ASSET_VERSION}"></script>
 <title>Business Verification | ES TEAMS TV</title>
@@ -21,9 +23,9 @@ ${siteHeadFor("businessVerification")}
 ${cfg.protectionCSS || ""}
 :root{
   --accent:#00E0FF;--accent2:#7c5cff;--green:#12C48B;--amber:#F5A623;--red:#FF3B5C;
-  --dark:#0A0A0F;--dark2:#0F0F16;--dark3:#13131C;--card:#15151F;
+  --dark:#0A0A0F;--dark2:#0F0F16;--dark3:#13131C;--card:transparent;
   --border:rgba(255,255,255,.07);--border-strong:rgba(255,255,255,.13);
-  --text:#F3F3FA;--muted:rgba(255,255,255,.5);--nav-bg:rgba(10,10,15,.98);
+  --text:#F3F3FA;--muted:rgba(255,255,255,.5);--nav-bg:rgba(10,10,15,.58);
   --font-display:'Space Grotesk',Inter,-apple-system,sans-serif;--font-body:'Inter',-apple-system,sans-serif;--font-mono:'JetBrains Mono',ui-monospace,monospace;
   --ease:cubic-bezier(.22,1,.36,1);
 }
@@ -31,18 +33,18 @@ ${cfg.protectionCSS || ""}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{min-height:100%}
 body{background:var(--dark);color:var(--text);font-family:var(--font-body);overflow-x:hidden;position:relative}
-.aurora{position:fixed;inset:0;overflow:hidden;z-index:0;pointer-events:none}
-.blob{position:absolute;border-radius:50%;filter:blur(65px);mix-blend-mode:screen}
-.blob-1{width:520px;height:520px;background:radial-gradient(circle,var(--accent),transparent 70%);opacity:.4;top:-160px;left:-140px}
-.blob-2{width:480px;height:480px;background:radial-gradient(circle,var(--accent2),transparent 70%);opacity:.38;bottom:-180px;right:-120px}
+.aurora{position:fixed;inset:0;overflow:hidden;z-index:0;pointer-events:none;opacity:.18}
+.blob{position:absolute;border-radius:50%;filter:blur(42px);mix-blend-mode:screen}
+.blob-1{width:420px;height:420px;background:radial-gradient(circle,var(--accent),transparent 70%);opacity:.32;top:-180px;left:-160px}
+.blob-2{width:380px;height:380px;background:radial-gradient(circle,var(--accent2),transparent 70%);opacity:.28;bottom:-160px;right:-140px}
 button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
-.bv-nav{position:sticky;top:0;z-index:10;height:58px;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--nav-bg);border-bottom:1px solid var(--border);backdrop-filter:blur(20px)}
+.bv-nav{position:sticky;top:0;z-index:10;height:58px;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--nav-bg);border-bottom:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(10px) saturate(1.18);backdrop-filter:blur(10px) saturate(1.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
 .bv-back{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;font-weight:600;background:transparent;border:none}
 .bv-back svg{width:18px;height:18px}
 .bv-title{font-family:var(--font-display);font-weight:700;font-size:.95rem}
 .bv-wrap{position:relative;z-index:1;max-width:560px;margin:0 auto;padding:18px 16px 60px;display:flex;flex-direction:column;gap:14px}
-.bv-card{background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.05) 100%),rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:18px;-webkit-backdrop-filter:blur(18px) saturate(1.18);backdrop-filter:blur(18px) saturate(1.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
-:root[data-theme="light"] .bv-card{background:rgba(255,255,255,.7);border-color:rgba(0,0,0,.08)}
+.bv-card{background:linear-gradient(145deg,rgba(255,255,255,.075),transparent 30%,rgba(255,255,255,.02)),rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:18px;-webkit-backdrop-filter:blur(6px) saturate(1.08);backdrop-filter:blur(6px) saturate(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+:root[data-theme="light"] .bv-card{background:linear-gradient(145deg,rgba(255,255,255,.42),transparent 30%,rgba(255,255,255,.12)),rgba(255,255,255,.3);border-color:rgba(65,78,105,.2)}
 .bv-h{font-family:var(--font-display);font-weight:700;font-size:1.05rem;margin-bottom:4px;display:flex;align-items:center;gap:8px}
 .bv-sub{font-size:.8rem;color:var(--muted);line-height:1.5;margin-bottom:12px}
 .bv-label{display:flex;align-items:center;gap:8px;font-size:.74rem;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
@@ -62,15 +64,16 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 .bv-trash{width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,59,92,.4);background:rgba(255,59,92,.12);color:var(--red);display:flex;align-items:center;justify-content:center}
 .bv-trash svg{width:20px;height:20px}
 .bv-pills{display:flex;gap:8px}
-.bv-pill{flex:1;height:44px;border-radius:12px;border:1px solid var(--border-strong);background:rgba(255,255,255,.05);color:var(--text);font-weight:700;font-size:.82rem}
-.bv-pill.on{border-color:var(--accent);background:rgba(0,224,255,.14);color:var(--accent)}
+.bv-pill{flex:1;height:44px;border-radius:12px;border:1px solid var(--border-strong);background:rgba(255,255,255,.035);color:var(--text);font-weight:700;font-size:.82rem;display:flex;align-items:center;justify-content:center;gap:7px;transition:transform .2s var(--ease),border-color .2s var(--ease),background .2s var(--ease)}
+.bv-pill svg{width:18px;height:18px;flex-shrink:0}.bv-pill.on{border-color:var(--accent);background:rgba(0,224,255,.14);color:var(--accent)}
+.bv-pill:active{transform:scale(.97)}
 .bv-info{position:relative;display:inline-flex}
 .bv-info-btn{width:22px;height:22px;border-radius:50%;border:1px solid var(--border-strong);background:rgba(255,255,255,.08);color:var(--muted);font-weight:800;font-size:.72rem;display:flex;align-items:center;justify-content:center}
 .bv-info-pop{position:absolute;top:30px;left:0;z-index:20;width:min(300px,78vw);padding:12px 14px;border-radius:14px;font-size:.78rem;line-height:1.5;text-transform:none;letter-spacing:0;font-weight:500;color:var(--text);background:rgba(20,20,30,.82);border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(18px) saturate(1.18);backdrop-filter:blur(18px) saturate(1.18);opacity:0;transform:translateY(-6px) scale(.97);pointer-events:none;transition:opacity .22s var(--ease),transform .22s var(--ease)}
 .bv-info-pop.show{opacity:1;transform:none;pointer-events:auto}
-.bv-ov{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(10,10,15,.75);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .25s}
+.bv-ov{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(7,10,18,.18);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .25s}
 .bv-ov.show{opacity:1;pointer-events:auto}
-.bv-sheet{width:100%;max-width:520px;max-height:90vh;overflow-y:auto;border-radius:22px 22px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));transform:translateY(40px);transition:transform .35s var(--ease)}
+.bv-sheet{width:100%;max-width:520px;max-height:90vh;overflow-y:auto;border-radius:22px 22px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom));transform:translateY(40px);transition:transform .35s var(--ease);background:linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.018) 26%,rgba(255,255,255,.012) 78%,rgba(255,255,255,.035)),rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.25);-webkit-backdrop-filter:blur(6px) saturate(1.08);backdrop-filter:blur(6px) saturate(1.08)}
 .bv-ov.show .bv-sheet{transform:none}
 .bv-opt{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:14px;border-radius:14px;border:1px solid var(--border-strong);background:rgba(255,255,255,.06);color:var(--text);margin-top:10px}
 .bv-opt b{display:block;font-size:.95rem}.bv-opt span{font-size:.76rem;color:var(--muted)}
@@ -119,9 +122,9 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
 
     <div class="bv-label">Social media (choose one)</div>
     <div class="bv-pills" id="bvPills">
-      <button type="button" class="bv-pill" data-p="whatsapp">WhatsApp</button>
-      <button type="button" class="bv-pill" data-p="telegram">Telegram</button>
-      <button type="button" class="bv-pill" data-p="youtube">YouTube</button>
+      <button type="button" class="bv-pill" data-p="whatsapp"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.04 2.02a9.9 9.9 0 0 0-8.62 14.76L2.05 22l5.33-1.4a9.9 9.9 0 1 0 4.66-18.58Zm0 1.8a8.1 8.1 0 0 1 6.2 13.3 8.1 8.1 0 0 1-9.6 2.06l-.3-.18-3.06.8.82-3-.19-.31a8.1 8.1 0 0 1 6.13-12.67Zm-2.7 3.54c-.18-.4-.36-.41-.53-.42h-.45c-.16 0-.41.06-.63.3-.21.24-.82.8-.82 1.96s.84 2.27.96 2.43c.12.16 1.63 2.6 4 3.55 1.97.78 2.38.63 2.81.59.43-.04 1.38-.56 1.58-1.11.19-.55.19-1.02.14-1.12-.06-.1-.22-.16-.45-.28-.24-.12-1.38-.68-1.6-.76-.21-.08-.37-.12-.53.12-.15.24-.6.76-.74.92-.13.16-.27.18-.51.06-.23-.12-.98-.36-1.87-1.15-.69-.62-1.16-1.38-1.29-1.61-.14-.24-.02-.36.1-.48.11-.11.24-.28.35-.42.12-.14.16-.24.24-.4.08-.16.04-.36-.02-.42-.12-.12-.52-1.28-.74-1.76Z"/></svg>WhatsApp</button>
+      <button type="button" class="bv-pill" data-p="telegram"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#229ED9"/><path d="M35 14 12 23.5c-1.3.5-1.3 1.3-.2 1.6l5.9 1.8 2.3 7c.3.7.6 1 1.2 1 .5 0 .8-.2 1.1-.5l3.1-3 6.1 4.5c1.1.6 1.9.3 2.2-1l4-18.8c.4-1.6-.5-2.3-1.7-1.7Z" fill="#fff"/></svg>Telegram</button>
+      <button type="button" class="bv-pill" data-p="youtube"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF0033" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8Z"/><path fill="#fff" d="m9.6 15.7 6.2-3.7-6.2-3.7v7.4Z"/></svg>YouTube</button>
     </div>
     <input class="bv-input" id="bvSocial" type="url" inputmode="url" maxlength="300" placeholder="Select a platform first" style="margin-top:8px" disabled>
 
@@ -197,18 +200,20 @@ button{font-family:inherit;cursor:pointer}input,select{font-family:inherit}
       .catch(function(err){ msg(err && err.message ? err.message : 'Face ID check failed.'); renderFace(); });
   }
 
-  $('bvLocBtn').addEventListener('click', function(){
+  function requestLocation(){
     if (!navigator.geolocation) { msg('This device does not support location sharing.'); return; }
     var btn = $('bvLocBtn'); btn.disabled = true; btn.textContent = 'Getting your location...'; msg('');
+    // Calling getCurrentPosition directly from this user action lets the browser show its native prompt.
     navigator.geolocation.getCurrentPosition(function(pos){
       S.loc = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
       btn.disabled = false; btn.textContent = 'Update my location';
       $('bvLoc').innerHTML = 'Latitude ' + esc(S.loc.lat.toFixed(6)) + '<br>Longitude ' + esc(S.loc.lng.toFixed(6)) + '<br>Accuracy about ' + Math.round(S.loc.accuracy) + ' m<br><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + S.loc.lat + ',' + S.loc.lng + '">Open in Maps</a>';
     }, function(err){
       btn.disabled = false; btn.textContent = 'Share my exact location';
-      msg(err && err.code === 1 ? 'Location permission was denied. Allow location access and try again.' : 'We could not get your location. Try again.');
+      msg(err && err.code === 1 ? 'Location access was not granted. You can try again without leaving this page.' : 'We could not get your location. Try again.');
     }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
-  });
+  }
+  $('bvLocBtn').addEventListener('click', requestLocation);
 
   var siteTimer = 0;
   $('bvSite').addEventListener('change', function(){

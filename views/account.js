@@ -1012,6 +1012,9 @@ body:has(.page-overlay.show){overflow:hidden}
 #verifyOverlay .verify-icon-wrap{width:64px;height:64px;flex-shrink:0}
 #verifyOverlay .verify-icon-wrap svg{width:36px;height:36px}
 .verify-benefits{display:flex;flex-direction:column;gap:12px;margin:4px 0 8px;max-height:min(25dvh,190px);overflow-y:auto;overscroll-behavior:contain;padding:4px 7px 4px 0;scrollbar-width:thin}
+.verify-normal,.verify-bizpanel{min-height:330px;display:flex;flex-direction:column;align-items:stretch}
+.verify-bizpanel[style*="display:none"],.verify-normal[style*="display:none"]{display:none!important}
+.verify-bizpanel .verify-icon-wrap{align-self:center}
 #verifyOverlay .overlay-card{width:min(100%,440px);height:min(640px,calc(100dvh - 32px));max-height:calc(100dvh - 32px);overflow:hidden;overscroll-behavior:contain;padding:20px 22px;gap:10px}
 #verifyOverlay #verifyStepIntro{flex:1;min-height:0;overflow:hidden;gap:0}
 .verify-intro-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:2px 7px 8px 0;scrollbar-width:thin}
@@ -2310,6 +2313,9 @@ body:has(.page-overlay.show){overflow:hidden}
       <div class="vtabs" id="vTabs" role="tablist"><div class="vtab-ind" id="vTabInd"></div><button type="button" role="tab" class="vtab on" data-t="normal">Normal Premium</button><button type="button" role="tab" class="vtab" data-t="business">Business Premium</button></div>
       <div class="verify-intro-scroll">
         <div class="verify-bizpanel" id="verifyBizPanel" style="display:none">
+          <div class="verify-icon-wrap">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.2 1.8 2.9-.6.9 2.8 2.8.9-.6 2.9L22 12l-1.8 2.2.6 2.9-2.8.9-.9 2.8-2.9-.6L12 22l-2.2-1.8-2.9.6-.9-2.8-2.8-.9.6-2.9L2 12l1.8-2.2-.6-2.9 2.8-.9.9-2.8 2.9.6z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.2l2.4 2.3 4.7-5.1"/></svg>
+          </div>
           <div class="overlay-title" style="text-align:center;font-size:1.2rem;line-height:1.35">Get Business Premium</div>
           <div class="overlay-sub" style="text-align:center;font-size:.88rem;line-height:1.7">What You Get?</div>
           <div class="verify-benefits">
@@ -2325,7 +2331,10 @@ body:has(.page-overlay.show){overflow:hidden}
           <div class="verify-benefit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5"/></svg>Earn ₦1,500+ daily from successful Premium referrals</div>
           </div>
           <div class="verify-price-row"><span class="verify-price" id="bizPriceLabel">₦10,900</span><span class="verify-price-period">/ 31 days</span></div>
-          <div class="rw-hint" id="bizRenewHint" style="text-align:center">Renewal is ₦8,400 per month.</div>
+          <details class="verify-rollover-more">
+            <summary>Learn more</summary>
+            <div class="rw-hint" id="bizRenewHint">Renewal is ₦8,400 per month. Business applications are reviewed by an administrator before the badge is activated.</div>
+          </details>
         </div>
         <div class="verify-normal" id="verifyNormalPanel">
         <div class="verify-icon-wrap">
