@@ -70,8 +70,8 @@ export function registerChannelRoutes(router, deps) {
 
   /* ---- the channel's name and picture ---- */
   router.get("/api/wa/preview", requireAuth, readLimiter, async (req, res) => {
-    const p = ch.parseLink(req.query.link);
-    if (!p) return fail(res, 400, "REQUEST", "Paste a full channel post link.");
+    const p = ch.parseChannelLink(req.query.link);
+    if (!p) return fail(res, 400, "REQUEST", "Paste a WhatsApp channel invite or post link.");
     const prev = await ch.getChannelPreview(p.channelId);
     res.set("Cache-Control", "no-store, no-cache, must-revalidate, private").json({
       ok: true, postId: p.postId, name: (prev && prev.name) || "",

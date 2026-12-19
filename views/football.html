@@ -145,6 +145,10 @@
             margin-bottom:12px;
             display:none;
         }
+        @media (min-width:900px) {
+            /* a sticky player this tall would sit on top of the match detail and its Watch Stream button */
+            .player-sticky { position:relative; top:auto; }
+        }
         .player-head {
             display:flex;
             align-items:center;
@@ -197,8 +201,11 @@
 
         .stage {
             position:relative;
-            width:100%;
+            box-sizing:border-box;
+            width:min(100%, calc((100vh - var(--nav-h, 56px) - 120px) * 16 / 9));
+            min-width:0;
             max-width:100%;
+            margin:0 auto;
             aspect-ratio:16/9;
             background:linear-gradient(155deg,rgba(255,255,255,.16),rgba(255,255,255,.035) 45%,rgba(0,224,255,.06)),#05060b;
             border-radius:20px;
@@ -207,6 +214,8 @@
             box-shadow:0 18px 50px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.2),inset 0 0 0 5px rgba(255,255,255,.045);
         }
         #videoPlayer {
+            display:block;
+            position:absolute; inset:0;
             width:100%; height:100%;
             object-fit:contain;
             background:#000;
@@ -556,6 +565,8 @@
             cursor:pointer;
         }
         .match-detail .watch-btn:hover { background:var(--accent2); }
+        .match-detail .watch-btn:disabled { background:var(--dark3); color:var(--muted2); opacity:.75; cursor:not-allowed; }
+        .match-detail .watch-btn:disabled:hover { background:var(--dark3); }
 
         .featured-card {
             background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.05) 100%),rgba(255,255,255,.06);
@@ -854,9 +865,9 @@
 
             <div class="countdown-overlay" id="countdownOverlay">
                 <div class="cd-label">Kicks off in</div>
-                <div class="cd-time" id="cdTime">--:--:--</div>
+                <div class="cd-time" id="cdTime"></div>
                 <div class="cd-match" id="cdMatch">Match</div>
-                <div class="cd-kickoff" id="cdKickoff">Kick-off · Today 10:00 PM</div>
+                <div class="cd-kickoff" id="cdKickoff"></div>
             </div>
 
             <div class="idle-overlay" id="idleOverlay">
@@ -1234,7 +1245,7 @@
         const awayLogo = logoSrc(m.awayTeamLogo);
         const homeScore = m.homeScore ?? '-';
         const awayScore = m.awayScore ?? '-';
-        const time = m.startTime ? new Date(m.startTime).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+        const time = fbTimeText(m.startTime, 'clock');
         return `
                 <div class="match-card ${status}" data-match-id="${m.id}">
                     <div class="top">
@@ -1321,7 +1332,7 @@
             const awayLogo = logoSrc(m.awayTeamLogo);
             const homeScore = m.homeScore ?? '-';
             const awayScore = m.awayScore ?? '-';
-            const time = m.startTime ? new Date(m.startTime).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+            const time = fbTimeText(m.startTime, 'clock');
             const statusLabel = status === 'live' ? 'LIVE' : status === 'upcoming' ? 'UPCOMING' : 'FINISHED';
             const statusColor = status === 'live' ? 'var(--red)' : status === 'upcoming' ? 'var(--amber)' : 'var(--muted2)';
 
@@ -1383,9 +1394,14 @@
         document.getElementById('detailScore').textContent = `${match.homeScore ?? '-'} - ${match.awayScore ?? '-'}`;
         document.getElementById('detailStatus').textContent = match.status || 'Unknown';
         document.getElementById('detailRound').textContent = match.matchRound || '';
-        document.getElementById('detailTime').textContent = match.startTime ? new Date(match.startTime).toLocaleString() : '';
+        document.getElementById('detailTime').textContent = fbTimeText(match.startTime) || (match.status === 'upcoming' ? 'Kick-off time to be announced' : '');
         document.getElementById('detailHomeLineup').textContent = match.homeTeam + ' lineup';
         document.getElementById('detailAwayLineup').textContent = match.awayTeam + ' lineup';
+        const hasStream = !!(match.proxyStreamUrl || match.streamUrl || (match.alternateStreams && match.alternateStreams.length));
+        const hasFutureKickoff = match.status === 'upcoming' && !!fbParseTime(match.startTime) && fbParseTime(match.startTime) > new Date();
+        const watchBtn = document.getElementById('watchStreamBtn');
+        watchBtn.disabled = !hasStream && !hasFutureKickoff && match.status !== 'upcoming';
+        watchBtn.querySelector('span').textContent = hasStream ? 'Watch Stream' : (match.status === 'upcoming' ? 'View Kick-off Info' : 'No Stream Available');
         detail.dataset.matchId = matchId;
         detail.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -1393,9 +1409,11 @@
     function playMatchFromDetail() {
         const detail = document.getElementById('matchDetail');
         const matchId = detail.dataset.matchId;
-        if (matchId) {
-            openMatch(matchId);
-        }
+        if (!matchId || fbVerificationBusy) return;
+        // Every Watch Stream click requires a fresh verification, regardless of live status.
+        streamAccess = false;
+        openMatch(matchId);
+        if (currentStreams.length) showVerification(currentStreams[0].url);
     }
 
     function closeDetail() {
@@ -1428,7 +1446,7 @@
         homeLogo.alt = match.homeTeam;
         awayLogo.src = logoSrc(match.awayTeamLogo);
         awayLogo.alt = match.awayTeam;
-        matchTime.textContent = match.startTime ? new Date(match.startTime).toLocaleString() : '';
+        matchTime.textContent = fbTimeText(match.startTime) || (match.status === 'upcoming' ? 'Kick-off time to be announced' : '');
 
         streamOptions.innerHTML = '';
         streams.forEach((s, i) => {
@@ -1440,9 +1458,19 @@
         });
 
         const now = new Date();
-        const startTime = match.startTime ? new Date(match.startTime) : null;
+        const startTime = fbParseTime(match.startTime);
 
-        if (startTime && startTime > now) {
+        if (match.status === 'upcoming' && !startTime) {
+            if (countdownInterval) clearInterval(countdownInterval);
+            countdownOverlay.classList.add('active');
+            idleOverlay.classList.remove('active');
+            loadOverlay.classList.remove('active');
+            errOverlay.classList.remove('active');
+            cdMatch.textContent = `${match.homeTeam} vs ${match.awayTeam}`;
+            cdTime.textContent = 'Kick-off time to be announced';
+            cdKickoff.textContent = '';
+            document.querySelectorAll('.stream-options .chip').forEach(c => c.disabled = true);
+        } else if (match.status !== 'live' && startTime && startTime > now) {
             countdownOverlay.classList.add('active');
             idleOverlay.classList.remove('active');
             loadOverlay.classList.remove('active');
@@ -1454,15 +1482,26 @@
         } else {
             countdownOverlay.classList.remove('active');
             if (countdownInterval) clearInterval(countdownInterval);
-            idleOverlay.classList.add('active');
-            document.querySelectorAll('.stream-options .chip').forEach(c => c.disabled = false);
-                if (match.status === 'live' && streams.length) {
-                setTimeout(() => requestStreamPlayback(streams[0].url), 500);
+            idleOverlay.classList.toggle('active', streams.length > 0);
+            if (!streams.length) {
+                errOverlay.classList.add('active');
+                errMsg.textContent = 'No stream is currently available for this match.';
             }
+            document.querySelectorAll('.stream-options .chip').forEach(c => c.disabled = false);
         }
 
         miniInfo.textContent = match.homeTeam + ' vs ' + match.awayTeam;
         document.getElementById('playerSticky').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function fbParseTime(value) {
+        if (value === null || value === undefined || value === '') return null;
+        const d = new Date(value);
+        return Number.isFinite(d.getTime()) ? d : null;
+    }
+    function fbTimeText(value, opts) {
+        const d = fbParseTime(value);
+        return d ? (opts === 'clock' ? d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : d.toLocaleString()) : '';
     }
 
     function playStream(url) {
@@ -1517,9 +1556,20 @@
 
     let fbVerificationBusy = false;
     let fbAltchaValue = '';
+    function showVerification(url) {
+        pendingStream = url;
+        fbVerifyMsg.textContent = '';
+        if (fbVerifyOverlay.classList.contains('show')) return;
+        fbVerifyOverlay.classList.add('show');
+        fbVerifyOverlay.setAttribute('aria-hidden', 'false');
+        fbAltchaValue = '';
+        fbVerifyBtn.disabled = true;
+        if (typeof fbAltcha.reset === 'function') fbAltcha.reset();
+    }
     function requestStreamPlayback(url) {
         if (!url) return;
-        playStream(url);
+        if (streamAccess) return playStream(url);
+        showVerification(url);
     }
     function closeVerification() {
         if (!fbVerificationBusy) {
@@ -1532,7 +1582,7 @@
         const verified = event.detail.state === 'verified';
         fbAltchaValue = verified ? event.detail.payload : '';
         fbVerifyBtn.disabled = !verified || fbVerificationBusy;
-        if (!verified) fbVerifyMsg.textContent = '';
+        if (verified) fbVerifyMsg.textContent = '';
     });
     fbVerifyBtn.addEventListener('click', async () => {
         if (!fbAltchaValue || fbVerificationBusy || !pendingStream) return;
@@ -1576,7 +1626,7 @@
         if (countdownInterval) clearInterval(countdownInterval);
         const target = new Date(startTime).getTime();
         if (!Number.isFinite(target)) {
-            cdTime.textContent = 'Time unavailable';
+            cdTime.textContent = 'Kick-off time to be announced';
             return;
         }
         const updateCountdown = () => {

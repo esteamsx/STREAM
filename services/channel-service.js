@@ -19,6 +19,7 @@ const STATUS_TTL = 30 * 1000;    // how long a cached /account answer is trusted
 const TOKEN_RE = /^[A-Za-z0-9][A-Za-z0-9._~+\/=~-]{15,511}$/;
 const DEFAULT_PROVIDER_BASE_URL = "https://host.emmyhenztech.xyz";
 const PREVIEW_TTL = 60 * 60 * 1000;
+const EMPTY_PREVIEW_TTL = 60 * 1000;
 const MAX_HTML = 600000;
 const MAX_IMG = 2000000;
 const PREVIEW_UA = "ESTeamsTV-LinkPreview/1.0";   // honest user agent: never pretend to be another crawler
@@ -278,9 +279,13 @@ async function run(kind, path, payload, { paid = true } = {}) {
 }
 
 /* ------------------------------------------------------------------ links */
+export function parseChannelLink(link) {
+  const m = /^https:\/\/(?:www\.)?whatsapp\.com\/channel\/([A-Za-z0-9]{10,40})(?:\/(\d{1,12}))?\/?(?:\?.*)?$/.exec(String(link || "").trim());
+  return m ? { channelId: m[1], postId: m[2] || null, link: m[2] ? `https://whatsapp.com/channel/${m[1]}/${m[2]}` : `https://whatsapp.com/channel/${m[1]}` } : null;
+}
 export function parseLink(link) {
-  const m = /^https:\/\/(?:www\.)?whatsapp\.com\/channel\/([A-Za-z0-9]{10,40})\/(\d{1,12})\/?(?:\?.*)?$/.exec(String(link || "").trim());
-  return m ? { channelId: m[1], postId: m[2], link: `https://whatsapp.com/channel/${m[1]}/${m[2]}` } : null;
+  const parsed = parseChannelLink(link);
+  return parsed?.postId ? parsed : null;
 }
 
 /* ------------------------------------------------------------------ the actions */
@@ -366,15 +371,15 @@ function metaTag(html, prop) {
   return m ? decodeHtml(m[1]) : "";
 }
 const imageHostOk = (u) => { try { const x = new URL(u); return x.protocol === "https:" && /(^|\.)(whatsapp\.net|whatsapp\.com|fbcdn\.net|facebook\.com)$/i.test(x.hostname); } catch { return false; } };
-function imagePayload(value, typeHint = "") {
-  if (!value) return null;
+function imagePayload(value, typeHint = "", depth = 0) {
+  if (!value || depth > 8) return null;
   if (typeof value === "object") {
     if (value.type === "Buffer" && Array.isArray(value.data)) {
       return { kind: "data", type: typeHint || "image/png", value: Buffer.from(value.data).toString("base64") };
     }
     const type = value.mime || value.mimeType || value.contentType || value.type || typeHint;
     for (const key of ["url", "src", "href", "imageUrl", "image_url", "data", "base64", "content", "img", "image"]) {
-      const found = imagePayload(value[key], type);
+      const found = imagePayload(value[key], type, depth + 1);
       if (found) return found;
     }
     return null;
@@ -391,43 +396,83 @@ function imagePayload(value, typeHint = "") {
   return null;
 }
 
-function channelImagePayload(source) {
-  const candidates = [
-    source?.img, source?.image, source?.imageUrl, source?.image_url, source?.picture, source?.avatar,
-    source?.photo, source?.profilePicture, source?.profile_picture, source?.thumbnail, source?.logo, source?.icon,
-    source?.channel?.img, source?.channel?.image, source?.channel?.imageUrl, source?.channel?.image_url,
-    source?.channel?.picture, source?.channel?.avatar, source?.channel?.photo,
-    source?.channelInfo?.img, source?.channelInfo?.image, source?.channelInfo?.imageUrl,
-    source?.channel_data?.img, source?.channel_data?.image, source?.data?.img, source?.data?.image, source?.data,
-  ];
-  for (const candidate of candidates) {
-    const payload = imagePayload(candidate);
-    if (payload) return payload;
+const IMAGE_FIELD_RE = /image|img|avatar|photo|picture|pic|thumb|icon|cover|logo|base64/i;
+function findImagePayloads(root) {
+  const found = [];
+  const seenPayloads = new Set();
+  const seenObjects = new Set();
+  function add(value, typeHint = "") {
+    const payload = imagePayload(value, typeHint);
+    if (!payload) return;
+    const key = payload.kind === "url" ? `url:${payload.value}` : `data:${payload.type}:${payload.value.length}:${payload.value.slice(0, 48)}`;
+    if (!seenPayloads.has(key) && found.length < 24) {
+      seenPayloads.add(key);
+      found.push(payload);
+    }
   }
-  return null;
+  function walk(value, depth = 0, inheritedType = "", imageContext = false) {
+    if (!value || depth > 8 || found.length >= 24) return;
+    if (Array.isArray(value)) {
+      if (value.length <= 10000) {
+        for (const item of value) {
+          if (imageContext) add(item, inheritedType);
+          if (item && typeof item === "object") walk(item, depth + 1, inheritedType, imageContext);
+        }
+      }
+      return;
+    }
+    if (typeof value !== "object" || seenObjects.has(value)) return;
+    seenObjects.add(value);
+    const type = value.mime || value.mimeType || value.contentType || value.type || inheritedType;
+    if (imageContext) add(value, type);
+    for (const [key, child] of Object.entries(value)) {
+      if (IMAGE_FIELD_RE.test(key)) add(child, type);
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (child && typeof child === "object") walk(child, depth + 1, type, imageContext || IMAGE_FIELD_RE.test(key));
+    }
+  }
+  walk(root);
+  return found;
+}
+
+function findChannelName(root) {
+  const keys = ["name", "channelName", "channel_name", "title"];
+  const queue = [root];
+  for (let i = 0; i < queue.length && i < 50; i++) {
+    const node = queue[i];
+    if (!node || typeof node !== "object") continue;
+    for (const key of keys) {
+      if (typeof node[key] === "string" && node[key].trim()) return node[key].trim().slice(0, 100);
+    }
+    for (const child of Object.values(node)) if (child && typeof child === "object") queue.push(child);
+  }
+  return "";
 }
 
 export async function getChannelPreview(channelId) {
   if (!/^[A-Za-z0-9]{10,40}$/.test(channelId)) return null;
   const hit = previewCache.get(channelId);
-  if (hit && Date.now() - hit.at < PREVIEW_TTL) return hit.data;
+  const hitTtl = hit && (hit.data.imageUrl || hit.data.imageData) ? PREVIEW_TTL : EMPTY_PREVIEW_TTL;
+  if (hit && Date.now() - hit.at < hitTtl) return hit.data;
   let data = { channelId, name: "", imageUrl: "", imageData: null, imageType: "" };
   let fetched = false;
   try {
     const result = await requestPakidevExtra("wachannel", { url: `https://whatsapp.com/channel/${channelId}` }, { timeoutMs: 10000 });
-    const sourceValue = result?.data || result || {};
-    const source = Array.isArray(sourceValue) ? (sourceValue[0] || {}) : sourceValue;
-    const payload = channelImagePayload(source);
+    const source = result?.data || result || {};
     let imageUrl = "", imageData = null, imageType = "";
-    if (payload?.kind === "url") {
-      try { imageUrl = (await assertPublicHttpUrl(payload.value)).toString(); } catch { imageUrl = ""; }
-    } else if (payload?.kind === "data" && payload.value.length * 0.75 <= MAX_IMG) {
-      imageData = Buffer.from(payload.value, "base64");
-      imageType = payload.type;
+    for (const payload of findImagePayloads(source)) {
+      if (payload.kind === "url") {
+        try { imageUrl = (await assertPublicHttpUrl(payload.value)).toString(); } catch { imageUrl = ""; }
+      } else if (payload.kind === "data" && payload.value.length * 0.75 <= MAX_IMG) {
+        imageData = Buffer.from(payload.value, "base64");
+        imageType = payload.type;
+      }
+      if (imageUrl || imageData) break;
     }
     data = {
       channelId,
-      name: String(source.name || source.channelName || source.title || "").trim().slice(0, 100),
+      name: findChannelName(source),
       imageUrl,
       imageData,
       imageType,

@@ -1,7 +1,7 @@
 import { siteHeadFor, ASSET_VERSION } from "../config/site.js";
 import { VERIFICATION_PRICE_NGN, NGN_PER_USD } from "../services/paystack.js";
 
-const PAGE_BUILD = "cr-16";
+const PAGE_BUILD = "cr-17";
 
 export function renderChannelReact(cfg) {
   return `<!DOCTYPE html>
@@ -470,6 +470,7 @@ body:has(.cr-premium-overlay.show){overflow:hidden}
   const PAYSTACK_PUBLIC_KEY = ${JSON.stringify(cfg.paystackPublicKey || "")};
   const VERIFICATION_PRICE_NGN = ${Number(VERIFICATION_PRICE_NGN)};
   const NGN_PER_USD = ${Number(NGN_PER_USD)};
+  const CHANNEL_LINK_RE = /^https:[/][/](www[.])?whatsapp[.]com[/]channel[/][A-Za-z0-9]{10,40}(?:[/][0-9]{1,12})?[/]?([?].*)?$/;
   const LINK_RE = /^https:[/][/](www[.])?whatsapp[.]com[/]channel[/][A-Za-z0-9]{10,40}[/][0-9]{1,12}[/]?([?].*)?$/;
   const DEFAULT_IMG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="24" fill="#12C48B"/><path d="M24 11a13 13 0 00-11.2 19.6L11 37l6.6-1.7A13 13 0 1024 11z" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/></svg>');
 
@@ -776,7 +777,7 @@ body:has(.cr-premium-overlay.show){overflow:hidden}
     crOptions.innerHTML = ''; crPollQ.textContent = '';
     crPollHint.textContent = 'Paste a poll post link to see its options.';
     syncButton();
-    if (!LINK_RE.test(link)) return;
+    if (!CHANNEL_LINK_RE.test(link)) return;
     crPrevName.textContent = 'Loading channel…';
     crPrevPost.textContent = 'Looking up channel information…';
     crPrev.classList.remove('cr-hide');
@@ -786,9 +787,9 @@ body:has(.cr-premium-overlay.show){overflow:hidden}
       crPrevImg.onerror = function(){ crPrevImg.onerror = null; crPrevImg.src = DEFAULT_IMG; };
       crPrevImg.src = p.image ? p.image + (p.image.includes('?') ? '&' : '?') + 'v=' + Date.now() : DEFAULT_IMG;
       crPrevName.textContent = p.name || 'WhatsApp Channel';
-      crPrevPost.textContent = 'Post #' + p.postId;
+      crPrevPost.textContent = p.postId ? 'Post #' + p.postId : 'Channel invite';
     } catch (err) { crPrev.classList.add('cr-hide'); }
-    if (state.mode === 'vote') loadPoll(link);
+    if (state.mode === 'vote' && LINK_RE.test(link)) loadPoll(link);
   }
 
   async function loadPoll(link){
