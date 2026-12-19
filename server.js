@@ -1050,7 +1050,7 @@ app.get("/api/multiplayer-streak-gift/:gameType/:gameId", requireAuth, multiplay
 });
 mpReadyPromise = mpPersistence.start().catch((e) => console.error("[mp-persist] start failed:", e && e.message)).then(() => { mpRestored = true; });
 const moviesRouter = express.Router();
-registerMovieRoutes(moviesRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, isVerificationActive, isAdminEmail, listMovieWatchLater, getMovieWatchLater, saveMovieWatchLater, removeMovieWatchLater });
+registerMovieRoutes(moviesRouter, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, isVerificationActive, isAdminEmail, listMovieWatchLater, getMovieWatchLater, saveMovieWatchLater, removeMovieWatchLater, verifyCaptcha, movieAccessKey: ALTCHA_HMAC_KEY });
 app.use(moviesRouter);
 const codingRouter = registerCodingRoutes({ requireAuth, requireSiteOrigin, SimpleRateLimiter, db });
 app.use(codingRouter);

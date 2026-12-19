@@ -13,6 +13,7 @@
   var token = 0;             // each screen load gets a number so a slow answer can never paint over a newer screen
   var heroTimer = null;
   var inApp = false;         // true once we have moved around inside the page (so Back can use history)
+  var activeMovieVerification = null;
 
   /* ---------------------------------------------------------------- small helpers */
   function el(tag, attrs, kids) {
@@ -40,6 +41,7 @@
     bookmark: '<path d="M6 4.75A1.75 1.75 0 017.75 3h8.5A1.75 1.75 0 0118 4.75V21l-6-4-6 4V4.75z"/>',
     film: '<rect x="3" y="3" width="18" height="18" rx="2.2"/><path d="M7 3v18M17 3v18M3 12h18M3 7h4M3 17h4M17 17h4M17 7h4"/>',
     warn: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L2.4 18a2 2 0 001.7 3h15.8a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
   };
   function api(path, options) {
     options = options || {};
@@ -82,6 +84,45 @@
   }
   function toast(message, type) {
     if (window.EsUI && typeof window.EsUI.toast === "function") window.EsUI.toast(message, type || "success", 5000);
+  }
+  function askMovieAltcha(title) {
+    return new Promise(function (resolve, reject) {
+      if (activeMovieVerification) { reject(new Error("A verification is already open.")); return; }
+      var overlay = el("div", { class: "mv-altcha-overlay" });
+      var card = el("section", { class: "mv-altcha-card", role: "dialog", "aria-modal": "true", "aria-labelledby": "mvAltchaTitle" });
+      var widget = el("altcha-widget", { challengeurl: "/api/captcha/challenge", workers: "4" });
+      var message = el("p", { class: "mv-altcha-message", role: "status", "aria-live": "polite" });
+      var closeButton = el("button", { type: "button", text: "Cancel" });
+      var continueButton = el("button", { type: "button", class: "mv-altcha-continue", text: "Verify and continue", disabled: true });
+      var proof = null, settled = false;
+      function finish(error, value) {
+        if (settled) return;
+        settled = true;
+        if (activeMovieVerification === overlay) activeMovieVerification = null;
+        document.removeEventListener("keydown", onKeydown);
+        overlay.remove();
+        if (error) reject(error); else resolve(value);
+      }
+      function onKeydown(event) { if (event.key === "Escape") finish(new Error("Verification cancelled.")); }
+      widget.addEventListener("statechange", function (event) {
+        proof = event.detail && event.detail.state === "verified" ? event.detail.payload : null;
+        continueButton.disabled = !proof;
+        if (proof) message.textContent = "";
+      });
+      continueButton.addEventListener("click", function () {
+        if (!proof || continueButton.disabled) return;
+        continueButton.disabled = true;
+        continueButton.textContent = "Continuing…";
+        finish(null, proof);
+      });
+      closeButton.addEventListener("click", function () { finish(new Error("Verification cancelled.")); });
+      overlay.addEventListener("click", function (event) { if (event.target === overlay) finish(new Error("Verification cancelled.")); });
+      card.append(el("h2", { id: "mvAltchaTitle", text: title || "Confirm you are not a robot" }), el("p", { text: "Complete the verification below before continuing." }), widget, el("div", { class: "mv-altcha-actions" }, [closeButton, continueButton]), message);
+      overlay.appendChild(card);
+      activeMovieVerification = overlay;
+      document.body.appendChild(overlay);
+      document.addEventListener("keydown", onKeydown);
+    });
   }
   function watchLaterButton(item, initialSaved, onRemove) {
     var saved = initialSaved === true;
@@ -433,14 +474,24 @@
       throw new Error(message);
     });
   }
-  function verifyDownloadReady(url) { return verifyMediaReady(url, "download"); }
+  function verifyDownloadReady(url) {
+    var parsed = new URL(url, window.location.origin), parts = parsed.pathname.split("/"), subjectId = decodeURIComponent(parts[parts.length - 1]);
+    var params = new URLSearchParams();
+    ["slug", "se", "ep", "res"].forEach(function (key) { if (parsed.searchParams.has(key)) params.set(key, parsed.searchParams.get(key)); });
+    return fetch("/api/movies/probe/" + encodeURIComponent(subjectId) + "?" + params.toString(), { credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        if (!response.ok || !data.ok) throw new Error(data.error || "The server could not confirm that the download source is ready.");
+        return true;
+      });
+    });
+  }
   function formatDuration(seconds) {
     if (!Number.isFinite(seconds) || seconds < 0) return "calculating…";
     var total = Math.max(0, Math.round(seconds)), mins = Math.floor(total / 60), secs = total % 60;
     if (mins >= 60) return String(Math.floor(mins / 60)) + "h " + String(mins % 60).padStart(2, "0") + "m";
     return String(mins) + ":" + String(secs).padStart(2, "0");
   }
-  function startSiteDownload(url, filename, sourceButton, existingJob) {
+  function startSiteDownload(url, filename, sourceButton, existingJob, altchaProof) {
     var taskId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "download-" + Date.now() + "-" + Math.random().toString(36).slice(2);
     var jobId = existingJob && existingJob.id || null, controller = new AbortController();
     var overlayId = "mvDownloadProgress-" + taskId, dockId = "mvDownloadDock-" + taskId, titleId = "mvDownloadProgressTitle-" + taskId;
@@ -479,8 +530,11 @@
       fetch("/api/movies/download-jobs/" + encodeURIComponent(jobId) + "/resume", { method: "POST", credentials: "same-origin", signal: controller.signal }).then(function (response) { return response.json().then(function (job) { if (!response.ok) throw new Error(job.error || "Could not resume this download."); return job; }); }).then(function (job) { pause.disabled = false; pause.textContent = "Pause"; pause.onclick = pauseDownload; paint(job); return poll(); }).catch(function (error) { if (error && error.name !== "AbortError") { pause.disabled = false; if (window.EsUI && typeof window.EsUI.toast === "function") window.EsUI.toast(error.message, "error", 5000); } });
     }
     function retryDownload() {
-      if (!failed || !jobId) return;
-      fetch("/api/movies/download-jobs/" + encodeURIComponent(jobId) + "/retry", { method: "POST", credentials: "same-origin", signal: controller.signal }).then(function (response) { return response.json().then(function (job) { if (!response.ok) throw new Error(job.error || "Could not resume this download."); return job; }); }).then(function (job) { if (overlay.isConnected) overlay.remove(); if (dock.isConnected) dock.remove(); startSiteDownload(url, filename, sourceButton, job); }).catch(function (error) { showFailure(error.message); });
+      if (!failed || !jobId || retryDownload.busy) return;
+      retryDownload.busy = true;
+      askMovieAltcha("Verify before retrying this download").then(function (altcha) {
+        return fetch("/api/movies/download-jobs/" + encodeURIComponent(jobId) + "/retry", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ altcha: altcha }), signal: controller.signal }).then(function (response) { return response.json().then(function (job) { if (!response.ok) throw new Error(job.error || "Could not resume this download."); return job; }); });
+      }).then(function (job) { if (overlay.isConnected) overlay.remove(); if (dock.isConnected) dock.remove(); startSiteDownload(url, filename, sourceButton, job); }).catch(function (error) { if (error && error.message !== "Verification cancelled.") showFailure(error.message); }).finally(function () { retryDownload.busy = false; });
     }
     function cancelDownload() { if (failed) { if (overlay.isConnected) overlay.remove(); return; } removeDownload(); }
     function minimizeDownload() { overlay.classList.add("is-minimized"); }
@@ -522,7 +576,7 @@
     function poll() { return fetch("/api/movies/download-jobs/" + encodeURIComponent(jobId), { credentials: "same-origin", signal: controller.signal }).then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.error || "Could not read download status."); return data; }); }).then(function (job) { if (job.status === "paused") return showPaused(job); paint(job); if (job.status === "completed") { pause.disabled = true; if (job.watermarkStatus === "ready") { startBrowserDownload(); title.textContent = "Downloading…"; status.textContent = "Watermarked movie ready; saving to your device…"; meta.textContent = formatBytes(received) + " received by server · watermark and link included"; return; } if (job.watermarkStatus === "bypassed") { startBrowserDownload(); title.textContent = "Downloading…"; status.textContent = "Movie ready; saving to your device…"; meta.textContent = formatBytes(received) + " received by server · standard movie file"; return; } title.textContent = "Applying watermark"; status.textContent = "Adding the ES TEAMS TV watermark and channel link…"; meta.textContent = formatBytes(received) + " received by server · preparing the protected file"; dockMeta.textContent = "Watermarking"; dockCopy.querySelector(".mv-download-dock-title").textContent = "Applying watermark"; return new Promise(function (resolve, reject) { window.setTimeout(function () { poll().then(resolve).catch(reject); }, 1000); }); } if (["failed", "canceled"].includes(job.status)) return showFailure(job.error || "The server stopped this download."); return new Promise(function (resolve, reject) { window.setTimeout(function () { poll().then(resolve).catch(reject); }, 1000); }); }); }
     function createJob() {
       if (existingJob) return Promise.resolve(existingJob);
-      var parsed = new URL(url, window.location.origin), parts = parsed.pathname.split("/"), body = { subjectId: decodeURIComponent(parts[parts.length - 1]), slug: parsed.searchParams.get("slug") || "", se: parsed.searchParams.get("se") || "1", ep: parsed.searchParams.get("ep") || "1", res: parsed.searchParams.get("res") || "360", filename: filename };
+      var parsed = new URL(url, window.location.origin), parts = parsed.pathname.split("/"), body = { subjectId: decodeURIComponent(parts[parts.length - 1]), slug: parsed.searchParams.get("slug") || "", se: parsed.searchParams.get("se") || "1", ep: parsed.searchParams.get("ep") || "1", res: parsed.searchParams.get("res") || "360", filename: filename, altcha: altchaProof };
       return fetch("/api/movies/download-jobs", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body), signal: controller.signal }).then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.error || "Could not start this download."); return data; }); });
     }
     createJob().then(function (job) { jobId = job.id; if (job.status === "paused") return showPaused(job); paint(job); if (job.status === "failed") return showFailure(job.error); return poll(); }).catch(function (error) { if (error && error.name !== "AbortError") showFailure(error.message); });
@@ -537,6 +591,7 @@
     var title = d.title + (d.kind === "tv" && season && episode ? " · S" + String(season).padStart(2, "0") + "E" + String(episode).padStart(2, "0") : "");
     var video = el("video", { class: "mv-player-video", playsinline: true, preload: "metadata", poster: d.backdrop || d.poster || null, "aria-label": "Play " + title });
     var status = el("p", { class: "mv-player-status", role: "status", text: "Checking stream…" });
+    var retryButton = el("button", { type: "button", class: "mv-player-retry", text: "Reconnect stream", hidden: true });
     var stage = el("div", { class: "mv-player-stage controls-visible" });
     var playButton = el("button", { type: "button", class: "mc-btn mc-play", "aria-label": "Play" });
     var muteButton = el("button", { type: "button", class: "mc-btn mc-vol", "aria-label": "Mute" });
@@ -589,10 +644,24 @@
     };
     var onKeydown = function (event) { if (event.key === "Escape") close(); };
     var hideTimer;
-    var bufferingTimer = null;
+    var bufferingTimer = null, stalledTimer = null;
     var clearBufferingTimer = function () {
       if (bufferingTimer) { window.clearTimeout(bufferingTimer); bufferingTimer = null; }
+      if (stalledTimer) { window.clearTimeout(stalledTimer); stalledTimer = null; }
     };
+    var retryPlayback = function () {
+      if (!overlay.isConnected || retryButton.disabled) return;
+      var resumeAt = Number(video.currentTime) || 0;
+      retryButton.disabled = true; retryButton.hidden = true;
+      status.textContent = "Reconnecting to the stream…";
+      video.pause(); video.removeAttribute("src"); video.load();
+      video.addEventListener("loadedmetadata", function () {
+        if (resumeAt > 0 && Number.isFinite(video.duration) && resumeAt < video.duration) video.currentTime = resumeAt;
+        video.play().catch(function () { status.textContent = "Playback could not resume. Tap Reconnect stream to try again."; retryButton.disabled = false; retryButton.hidden = false; });
+      }, { once: true });
+      video.src = source.playUrl; video.load();
+    };
+    retryButton.addEventListener("click", retryPlayback);
     var revealControls = function () {
       stage.classList.add("controls-visible"); window.clearTimeout(hideTimer);
       if (!video.paused) hideTimer = window.setTimeout(function () { stage.classList.remove("controls-visible"); }, 3000);
@@ -613,9 +682,14 @@
     video.addEventListener("waiting", function () {
       clearBufferingTimer();
       bufferingTimer = window.setTimeout(function () { status.textContent = "Buffering video…"; }, 3000);
+      stalledTimer = window.setTimeout(function () {
+        status.textContent = "The stream has stopped delivering video. Reconnect to try again.";
+        retryButton.disabled = false; retryButton.hidden = false;
+      }, 35000);
     });
-    video.addEventListener("playing", function () { clearBufferingTimer(); status.textContent = ""; });
+    video.addEventListener("playing", function () { clearBufferingTimer(); retryButton.disabled = false; retryButton.hidden = true; status.textContent = ""; });
     video.addEventListener("error", function () {
+      clearBufferingTimer(); retryButton.disabled = false; retryButton.hidden = false;
       var code = video.error && video.error.code;
       status.textContent = code === 2 ? "Network error while loading this video. Try again or choose another quality." : code === 3 ? "This video format could not be decoded by your browser." : "The video could not be played. Try another quality or download it.";
     });
@@ -670,7 +744,7 @@
     document.addEventListener("fullscreenchange", fullscreenHandler);
     card.appendChild(el("div", { class: "mv-download-head" }, [el("div", { class: "mv-download-title", text: title }), el("button", { type: "button", class: "mv-download-close", "aria-label": "Close player", onclick: close }, ["\u00d7"])]));
     card.appendChild(el("p", { class: "mv-download-sub", text: [source.resolution, source.format].filter(Boolean).join(" · ") + " · ES TEAMS TV" }));
-    card.appendChild(stage); card.appendChild(status);
+    card.appendChild(stage); card.appendChild(status); card.appendChild(retryButton);
     overlay.appendChild(card); document.body.appendChild(overlay);
     overlay.addEventListener("click", function (event) { if (event.target === overlay) close(); });
     document.addEventListener("keydown", onKeydown);
@@ -689,42 +763,55 @@
     card.appendChild(el("div", { class: "mv-download-head" }, [el("div", { class: "mv-download-title", text: "Watch or download " + d.title }), el("button", { type: "button", class: "mv-download-close", "aria-label": "Close", onclick: close }, ["\u00d7"]) ]));
     card.appendChild(el("p", { class: "mv-download-sub", text: d.kind === "tv" ? "Season " + season + ", Episode " + episode + " · choose a quality to play or download." : "Choose a quality to play here or download as MP4." }));
     var list = el("div", { class: "mv-download-list" });
+    var playBusy = false;
     (sources || []).forEach(function (source) {
       var locked = source.premium && !source.available;
       var label = [source.resolution, source.format, formatBytes(source.size)].filter(Boolean).join(" \u00b7 ") || "Video";
       var row = el("div", { class: "mv-download-option mv-source-row" + (locked ? " locked" : "") });
       row.appendChild(el("span", { class: "mv-download-option-main" }, [el("b", { text: label }), el("small", { text: locked ? "Premium only" : "Stream or save this quality" })]));
       var actions = el("span", { class: "mv-source-actions" });
-      var playButton = el("button", { type: "button", class: "mv-source-action mv-source-play", disabled: !locked && !source.playUrl, onclick: locked ? accountForPremium : function () {
-        if (!source.playUrl) return;
-        close(); showPlayerPopup(d, source, season, episode);
-      } }, [locked ? "Premium" : (source.playUrl ? "Play" : "Unavailable")]);
+      var playText = locked || source.playUrl ? "Play" : "Unavailable";
+      var playButton = el("button", { type: "button", class: "mv-source-action mv-source-play" + (locked ? " is-locked" : ""), "aria-label": locked ? "Play — get verified for Premium" : playText, title: locked ? "Get verified to play this quality" : playText, disabled: !locked && !source.playUrl, onclick: locked ? accountForPremium : function () {
+        if (!source.playUrl || playBusy) return;
+        playBusy = true;
+        var selection = { subjectId: d.id, slug: d.slug, se: season || 1, ep: episode || 1, res: String(source.resolution || "360").replace(/p$/i, "") };
+        close();
+        askMovieAltcha("Confirm you are not a robot").then(function (altcha) {
+          return fetch("/api/movies/playback-access", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(Object.assign({}, selection, { altcha: altcha })) }).then(function (response) {
+            return response.json().then(function (data) { if (!response.ok || !data.movieAccess) throw new Error(data.error || "Verification failed."); return data; });
+          });
+        }).then(function (data) {
+          var authorizedSource = Object.assign({}, source), playUrl = new URL(source.playUrl, window.location.origin);
+          playUrl.searchParams.set("movieAccess", data.movieAccess);
+          authorizedSource.playUrl = playUrl.pathname + playUrl.search;
+          showPlayerPopup(d, authorizedSource, season, episode);
+        }).catch(function (error) {
+          if (error && error.message !== "Verification cancelled.") toast(error.message || "Could not verify playback.", "error");
+        }).finally(function () { playBusy = false; });
+      } }, [playText, locked ? el("span", { class: "mv-source-lock", "aria-hidden": "true" }, [svg(ICON.lock, 13)]) : null]);
       actions.appendChild(playButton);
-      var readyUrl = null, checkingDownload = false;
-      var downloadButton = el("button", { type: "button", class: "mv-source-action mv-source-download", disabled: !locked && !source.downloadUrl, onclick: locked ? accountForPremium : function () {
-        if (!source.downloadUrl) return;
+      var checkingDownload = false;
+      var downloadText = locked || source.downloadUrl ? "Download" : "Unavailable";
+      var downloadButton = el("button", { type: "button", class: "mv-source-action mv-source-download" + (locked ? " is-locked" : ""), "aria-label": locked ? "Download — get verified for Premium" : downloadText, title: locked ? "Get verified to download this quality" : downloadText, disabled: !locked && !source.downloadUrl, onclick: locked ? accountForPremium : function () {
+        if (!source.downloadUrl || checkingDownload) return;
         var filename = downloadFilename(d, season, episode, source.resolution), url = source.downloadUrl;
         url += (url.indexOf("?") >= 0 ? "&" : "?") + "filename=" + encodeURIComponent(filename);
-        if (readyUrl === url) {
-          readyUrl = null; startSiteDownload(url, filename, downloadButton);
-          return;
-        }
-        if (checkingDownload) return;
         checkingDownload = true;
-        downloadButton.disabled = true; downloadButton.setAttribute("aria-busy", "true"); downloadButton.textContent = "Checking…";
-        verifyDownloadReady(url).then(function () {
-          readyUrl = url;
-          downloadButton.disabled = false; downloadButton.removeAttribute("aria-busy"); downloadButton.textContent = "Start download";
-          if (window.EsUI && typeof window.EsUI.toast === "function") window.EsUI.toast("Download is ready. Tap Start download to save the file.", "success", 5000);
+        downloadButton.disabled = true; downloadButton.setAttribute("aria-busy", "true"); downloadButton.textContent = "Verify…";
+        askMovieAltcha("Verify before starting this download").then(function (altcha) {
+          downloadButton.textContent = "Checking…";
+          return verifyDownloadReady(url).then(function () { return altcha; });
+        }).then(function (altcha) {
+          if (!downloadButton.isConnected) return;
+          startSiteDownload(url, filename, downloadButton, null, altcha);
         }).catch(function (error) {
-          downloadButton.textContent = "Unavailable";
-          if (window.EsUI && typeof window.EsUI.toast === "function") window.EsUI.toast(error.message || "Download check failed. No file was started.", "error", 8000);
+          if (error && error.message !== "Verification cancelled." && window.EsUI && typeof window.EsUI.toast === "function") window.EsUI.toast(error.message || "Download check failed. No file was started.", "error", 8000);
         }).finally(function () {
           checkingDownload = false;
-          if (readyUrl === url) return;
-          window.setTimeout(function () { if (downloadButton.isConnected) { downloadButton.disabled = false; downloadButton.removeAttribute("aria-busy"); downloadButton.textContent = "Download"; } }, 2200);
+          if (!downloadButton.isConnected || downloadButton.textContent === "Queued…") return;
+          downloadButton.disabled = false; downloadButton.removeAttribute("aria-busy"); downloadButton.textContent = downloadText;
         });
-      } }, [locked ? "Premium" : "Download"]);
+      } }, [downloadText, locked ? el("span", { class: "mv-source-lock", "aria-hidden": "true" }, [svg(ICON.lock, 13)]) : null]);
       actions.appendChild(downloadButton);
       row.appendChild(actions);
       list.appendChild(row);

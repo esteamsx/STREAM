@@ -1,6 +1,7 @@
-import { Readable, pipeline } from "node:stream";
 import { getStatus, getHome, getCatalog, getSearch, getSuggest, getDetail, getStreams, proxyStream, MovieError } from "../services/moviebox.js";
 import { createMovieDownload, listMovieDownloads, getMovieDownload, retryMovieDownload, pauseMovieDownload, resumeMovieDownload, cancelMovieDownload, streamMovieDownload } from "../services/movie-download-manager.js";
+import { normalizedSelection, signMoviePlaybackGrant, verifyMoviePlaybackGrant } from "../services/movie-access-grants.js";
+import { streamWithIdleTimeout } from "../services/movie-stream-pipeline.js";
 
 const TEMP_480P_UNLOCK_DATE_NG = "2026-12-17";
 const LAGOS_OFFSET_MS = 60 * 60 * 1000;
@@ -13,9 +14,9 @@ export function isTemporary480pUnlockActive(now = Date.now()) {
   return lagosDate === TEMP_480P_UNLOCK_DATE_NG && lagosMinute >= TEMP_480P_UNLOCK_START_MINUTE;
 }
 
-/* Movies API for the /movies page. Browsing needs a signed-in account, but not verification; verification only gates
-   higher-resolution downloads below. Data comes from the Moviebox-API through services/moviebox.js. */
-export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, isVerificationActive, isAdminEmail, listMovieWatchLater, getMovieWatchLater, saveMovieWatchLater, removeMovieWatchLater }) {
+/* Movies API for the /movies page. Browsing needs a signed-in account; playback and download actions additionally require
+   a server-verified ALTCHA proof. Data comes from the Moviebox-API through services/moviebox.js. */
+export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, SimpleRateLimiter, getUserProfile, isVerificationActive, isAdminEmail, listMovieWatchLater, getMovieWatchLater, saveMovieWatchLater, removeMovieWatchLater, verifyCaptcha, movieAccessKey = process.env.ALTCHA_SECRET }) {
   if (typeof requireSiteOrigin !== "function") throw new TypeError("The Movies routes require the site's origin guard.");
   const limiter = new SimpleRateLimiter(90, 60 * 1000, (req) => req.uid || req.ip).middleware();
   const requireMovieSiteOrigin = (req, res, next) => {
@@ -77,12 +78,40 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
   function temporary480pFor(resolution) {
     return String(resolution || "").replace(/p$/i, "") === "480" && isTemporary480pUnlockActive();
   }
+  async function consumeMovieAltcha(req, res) {
+    if (typeof verifyCaptcha !== "function") {
+      res.status(503).json({ error: "Movie verification is not available right now. Please try again later.", code: "verification_unavailable" });
+      return false;
+    }
+    if (!(await verifyCaptcha(req.body?.altcha))) {
+      res.status(400).json({ error: "Complete the human verification before continuing.", code: "verification_required" });
+      return false;
+    }
+    return true;
+  }
+  function selectionFrom(req, useBody = false) {
+    const source = useBody ? (req.body || {}) : (req.query || {});
+    return normalizedSelection({
+      subjectId: useBody ? source.subjectId : req.params.subjectId,
+      slug: source.slug,
+      season: source.se ?? source.season,
+      episode: source.ep ?? source.episode,
+      resolution: source.res ?? source.resolution,
+    });
+  }
+  function movieGrantValid(req, action) {
+    if (!movieAccessKey) return false;
+    const selection = selectionFrom(req);
+    return !!selection && verifyMoviePlaybackGrant(req.query?.movieAccess, { uid: req.uid, selection, action, key: movieAccessKey });
+  }
   router.post("/api/movies/download-jobs", requireAuth, requireSiteOrigin, limiter, async (req, res) => {
     try {
       const premium = await premiumFor(req);
       const resolution = String(req.body?.res || req.body?.resolution || "").replace(/p$/i, "");
       if (!premium && resolution !== "360" && !temporary480pFor(resolution)) return res.status(403).json({ error: "Higher resolutions require Premium.", code: "premium_required" });
-      const job = await createMovieDownload(req.uid, { ...req.body, resolution });
+      if (!(await consumeMovieAltcha(req, res))) return;
+      const { altcha, ...downloadRequest } = req.body || {};
+      const job = await createMovieDownload(req.uid, { ...downloadRequest, resolution });
       res.status(202).set("Cache-Control", "no-store").json(job);
     } catch (e) {
       const status = Number(e?.status) || (e instanceof MovieError ? e.status : 500);
@@ -95,6 +124,7 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
     return job ? res.set("Cache-Control", "no-store").json(job) : res.status(404).json({ error: "Download job not found.", code: "not_found" });
   });
   router.post("/api/movies/download-jobs/:id/retry", requireAuth, requireSiteOrigin, limiter, async (req, res) => {
+    if (!(await consumeMovieAltcha(req, res))) return;
     const job = await retryMovieDownload(req.uid, req.params.id);
     return job ? res.set("Cache-Control", "no-store").json(job) : res.status(404).json({ error: "Download job not found.", code: "not_found" });
   });
@@ -118,6 +148,42 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
     if (!ok && !res.headersSent) return res.status(409).json({ error: "That download is not ready yet.", code: "download_not_ready" });
   });
   router.get("/api/movies/detail/:slug", requireAuth, requireMovieSiteOrigin, limiter, (req, res) => send(res, () => getDetail(String(req.params.slug))));
+  router.post("/api/movies/playback-access", requireAuth, requireSiteOrigin, limiter, async (req, res) => {
+    const selection = selectionFrom(req, true);
+    if (!selection || !movieAccessKey) return res.status(400).set("Cache-Control", "no-store").json({ error: "That playback selection is not valid.", code: "playback_unavailable" });
+    const premium = await premiumFor(req);
+    if (!premium && selection.resolution !== "360" && !temporary480pFor(selection.resolution)) return res.status(403).set("Cache-Control", "no-store").json({ error: "Higher resolutions require Premium.", code: "premium_required" });
+    if (!(await consumeMovieAltcha(req, res))) return;
+    const movieAccess = signMoviePlaybackGrant({ uid: req.uid, selection, action: "play", key: movieAccessKey });
+    if (!movieAccess) return res.status(400).set("Cache-Control", "no-store").json({ error: "That playback selection is not valid.", code: "playback_unavailable" });
+    return res.set("Cache-Control", "no-store").json({ ok: true, movieAccess });
+  });
+  router.post("/api/movies/download-access", requireAuth, requireSiteOrigin, limiter, async (req, res) => {
+    const selection = selectionFrom(req, true);
+    if (!selection || !movieAccessKey) return res.status(400).set("Cache-Control", "no-store").json({ error: "That download selection is not valid.", code: "download_unavailable" });
+    const premium = await premiumFor(req);
+    if (!premium && selection.resolution !== "360" && !temporary480pFor(selection.resolution)) return res.status(403).set("Cache-Control", "no-store").json({ error: "Higher resolutions require Premium.", code: "premium_required" });
+    if (!(await consumeMovieAltcha(req, res))) return;
+    const movieAccess = signMoviePlaybackGrant({ uid: req.uid, selection, action: "download", key: movieAccessKey });
+    if (!movieAccess) return res.status(400).set("Cache-Control", "no-store").json({ error: "That download selection is not valid.", code: "download_unavailable" });
+    return res.set("Cache-Control", "no-store").json({ ok: true, movieAccess });
+  });
+  router.get("/api/movies/probe/:subjectId", requireAuth, requireMovieSiteOrigin, limiter, async (req, res) => {
+    try {
+      const premium = await premiumFor(req);
+      const resolution = String(req.query.res || "").replace(/p$/i, "");
+      if (!premium && resolution !== "360" && !temporary480pFor(resolution)) return res.status(403).json({ error: "Higher resolutions require Premium.", code: "premium_required" });
+      const response = await proxyStream(String(req.params.subjectId), String(req.query.slug || ""), req.query.se, req.query.ep, resolution, "bytes=0-0");
+      const statusOk = response.status === 200 || response.status === 206;
+      const media = /^(video\/mp4|application\/octet-stream)(?:;|$)/i.test(response.headers.get("content-type") || "") || /\.mp4(?:$|\?)/i.test(String(response.url || ""));
+      if (response.body) await response.body.cancel().catch(() => {});
+      if (!statusOk || !media) return res.status(502).set("Cache-Control", "no-store").json({ error: "The video source is not ready.", code: "playback_unavailable" });
+      return res.set("Cache-Control", "no-store").json({ ok: true });
+    } catch (e) {
+      if (e instanceof MovieError) return res.status(e.status).set("Cache-Control", "no-store").json({ error: e.message, code: e.code });
+      return res.status(502).set("Cache-Control", "no-store").json({ error: "The video source is not ready.", code: "playback_unavailable" });
+    }
+  });
   router.get("/api/movies/streams/:subjectId", requireAuth, requireMovieSiteOrigin, limiter, async (req, res) => {
     try {
       const premium = await premiumFor(req);
@@ -140,6 +206,7 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
   });
   router.get("/api/movies/play/:subjectId", requireAuth, requireMovieSiteOrigin, limiter, async (req, res) => {
     try {
+      if (!movieGrantValid(req, "play")) return res.status(403).json({ error: "Complete verification before playback.", code: "verification_required" });
       const premium = await premiumFor(req);
       const resolution = String(req.query.res || "").replace(/p$/i, "");
       if (!premium && resolution !== "360" && !temporary480pFor(resolution)) return res.status(403).json({ error: "Higher resolutions require Premium.", code: "premium_required" });
@@ -152,7 +219,7 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
       if (!response.body) return res.end();
       // pipeline() (unlike .pipe) stops the Moviebox transfer when the viewer seeks, switches quality or closes the player,
       // so abandoned requests no longer stay open against the Moviebox API/CDN.
-      return pipeline(Readable.fromWeb(response.body), res, () => {});
+      return streamWithIdleTimeout(response, res, "playback");
     } catch (e) {
       if (e instanceof MovieError) {
         if (e.code === "rate_limited") return res.status(429).json({ error: "ES Teams TV is preparing playback. Please try again shortly.", code: "playback_busy" });
@@ -166,6 +233,7 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
   });
   router.get("/api/movies/download/:subjectId", requireAuth, requireMovieSiteOrigin, limiter, async (req, res) => {
     try {
+      if (!movieGrantValid(req, "download")) return res.status(403).json({ error: "Complete verification before downloading.", code: "verification_required" });
       const premium = await premiumFor(req);
       const resolution = String(req.query.res || "").replace(/p$/i, "");
       if (!premium && resolution !== "360" && !temporary480pFor(resolution)) return res.status(403).json({ error: "Higher resolutions require Premium.", code: "premium_required" });
@@ -178,7 +246,7 @@ export function registerMovieRoutes(router, { requireAuth, requireSiteOrigin, Si
       if (!response.body) return res.end();
       // pipeline() (unlike .pipe) stops the Moviebox transfer when the viewer seeks, switches quality or closes the player,
       // so abandoned requests no longer stay open against the Moviebox API/CDN.
-      return pipeline(Readable.fromWeb(response.body), res, () => {});
+      return streamWithIdleTimeout(response, res, "download");
     } catch (e) {
       if (e instanceof MovieError) {
         if (e.code === "rate_limited") return res.status(429).json({ error: "ES Teams TV is preparing your download. Please try again shortly.", code: "download_busy" });
