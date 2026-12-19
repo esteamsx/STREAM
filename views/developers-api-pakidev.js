@@ -32,23 +32,23 @@ function querySuffix(spec) {
 }
 
 export const PAKIDEV_FEATURES = PAKIDEV_EXTRA_ENDPOINTS.map((spec) => ({
-  key: `pakidev-${spec.key}`,
+  key: `additional-${spec.key}`,
   title: spec.title,
   desc: spec.description,
   icon: iconFor(spec),
   category: spec.category,
-  endpoint: `GET /api/v1/dev/pakidev/${spec.key}${querySuffix(spec)}`,
+  endpoint: `GET /api/v1/dev/additional/${spec.key}${querySuffix(spec)}`,
   live: true,
-  example: `GET /api/v1/dev/pakidev/${spec.key}${querySuffix(spec)}`,
+  example: `GET /api/v1/dev/additional/${spec.key}${querySuffix(spec)}`,
 }));
 
 export const PAKIDEV_TRYIT = Object.fromEntries(PAKIDEV_EXTRA_ENDPOINTS.map((spec) => {
   const input = spec.tryit || { param: "params", label: "Provider query fields (JSON)", placeholder: '{"<field>":"<value>"}' };
   const jsonParams = input.param === "params";
-  return [`pakidev-${spec.key}`, {
+  return [`additional-${spec.key}`, {
     title: `Try it - ${spec.title}`,
     method: "GET",
-    path: `/api/v1/dev/pakidev/${spec.key}`,
+    path: `/api/v1/dev/additional/${spec.key}`,
     param: input.param,
     label: input.label || "Provider query fields (JSON)",
     placeholder: input.placeholder || "{}",
@@ -59,13 +59,13 @@ export const PAKIDEV_TRYIT = Object.fromEntries(PAKIDEV_EXTRA_ENDPOINTS.map((spe
 }));
 
 export const PAKIDEV_DOCS_HTML = `
-    <h2 class="doc-h2">PakiDev API catalog</h2>
-    <p class="doc-p">${PAKIDEV_EXTRA_ENDPOINTS.length} additional PakiDev endpoints are available under <code>/api/v1/dev/pakidev/{endpoint}</code>. They use your existing ES TEAMS TV Developer API key and site rate limits. The PakiDev credential remains server-side; results are not cached.</p>
-    <p class="doc-p">The public catalog does not publish full input schemas for every endpoint. Where fields are not listed below by the PakiDev card, pass the exact query fields described by the current PakiDev documentation. Unknown parameter names are intentionally not guessed. JSON inputs in Try it are converted into ordinary query parameters.</p>
+    <h2 class="doc-h2">Additional Developer APIs</h2>
+    <p class="doc-p">${PAKIDEV_EXTRA_ENDPOINTS.length} additional endpoints are available under <code>/api/v1/dev/additional/{endpoint}</code>. They use your existing ES TEAMS TV Developer API key and site rate limits. Upstream credentials remain server-side; results are not cached.</p>
+    <p class="doc-p">The public catalog does not publish full input schemas for every endpoint. Where fields are not listed below, pass the exact query fields described by the current endpoint documentation. Unknown parameter names are intentionally not guessed. JSON inputs in Try it are converted into ordinary query parameters.</p>
     <p class="doc-p"><strong>Scope:</strong> IPTV/live TV, WhatsApp channel-react, duplicate site capabilities, unrestricted HTTP proxying, and inbox-token retrieval are not included. Media URLs must be public HTTP(S) URLs and all returned binary media is size-limited.</p>
 ${PAKIDEV_EXTRA_ENDPOINTS.map((spec) => {
-  const route = `/api/v1/dev/pakidev/${spec.key}`;
-  const fields = spec.knownParams?.length ? ` Documented fields: <code>${spec.knownParams.map(escapeHtml).join(", ")}</code>.` : " Follow the current PakiDev endpoint card for its query field names; the card does not specify them all.";
+  const route = `/api/v1/dev/additional/${spec.key}`;
+  const fields = spec.knownParams?.length ? ` Documented fields: <code>${spec.knownParams.map(escapeHtml).join(", ")}</code>.` : " Follow the current endpoint card for its query field names; the card does not specify them all.";
   const exampleQuery = spec.tryit?.param === "url" ? "?url=https%3A%2F%2Fexample.com%2F" : spec.knownParams?.length ? `?${spec.knownParams.map((name) => `${encodeURIComponent(name)}=`).join("&")}` : "";
   return `    <h3 class="doc-h2">${escapeHtml(spec.title)}</h3>
     <p class="doc-p"><span class="badge badge-get">GET</span> <code>${route}</code></p>

@@ -21,7 +21,7 @@ function configuredKey() {
 function makeRequestUrl(path, params) {
   const cleanPath = String(path || "").replace(/^\/+/, "");
   if (!/^[a-z0-9]+(?:[/-][a-z0-9]+)*$/i.test(cleanPath) || cleanPath.includes("..")) {
-    throw fail("That PakiDev endpoint is not available.", 404);
+    throw fail("That endpoint is not available.", 404);
   }
   const base = String(process.env.PAKIDEV_API_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
   const url = new URL(`${base}/${cleanPath}`);
@@ -38,10 +38,10 @@ function responseError(status) {
   }
   if (status === 401 || status === 403) {
     console.error("pakidev extra endpoint rejected the configured key (check PAKIDEV_API_KEY)");
-    return fail("The PakiDev service is temporarily unavailable.", 503);
+    return fail("The external service is temporarily unavailable.", 503);
   }
-  if (status === 429) return fail("The PakiDev service is busy. Try again shortly.", 503);
-  return fail("The PakiDev service could not process that request.", 502);
+  if (status === 429) return fail("The external service is busy. Try again shortly.", 503);
+  return fail("The external service could not process that request.", 502);
 }
 
 async function readLimited(response, maxBytes) {
@@ -106,7 +106,7 @@ function detectMediaType(contentType, buffer) {
  */
 export async function requestPakidevExtra(path, params = {}, { responseMode = "json", timeoutMs = 30000, maxBytes } = {}) {
   const key = configuredKey();
-  if (!key) throw fail("The PakiDev service is not configured.", 503);
+  if (!key) throw fail("The external service is not configured.", 503);
 
   const url = makeRequestUrl(path, params);
   const controller = new AbortController();
@@ -129,7 +129,7 @@ export async function requestPakidevExtra(path, params = {}, { responseMode = "j
     if (err && err.status) throw err;
     const timedOut = err && (err.name === "AbortError" || err.name === "TimeoutError");
     console.error(`pakidev extra endpoint failed path=${path}: ${timedOut ? "timeout" : "network error"}`);
-    throw fail(timedOut ? "The PakiDev service timed out." : "Could not reach the PakiDev service right now.", 502);
+    throw fail(timedOut ? "The external service timed out." : "Could not reach the external service right now.", 502);
   } finally {
     clearTimeout(timer);
   }

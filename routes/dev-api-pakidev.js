@@ -105,14 +105,14 @@ function validateEndpointParams(spec, params) {
 export function registerPakidevAdditionalRoutes(router, deps = {}) {
   const { requireDevApiKey, SimpleRateLimiter } = deps;
   if (typeof requireDevApiKey !== "function" || typeof SimpleRateLimiter !== "function") {
-    throw new TypeError("PakiDev routes require API-key middleware and a rate limiter.");
+    throw new TypeError("Additional API routes require API-key middleware and a rate limiter.");
   }
   const callProvider = deps.requestPakidevExtra || requestPakidevExtra;
   const checkUrls = deps.validatePakidevUrlInputs || validatePakidevUrlInputs;
 
   for (const spec of PAKIDEV_EXTRA_ENDPOINTS) {
     const limiter = new SimpleRateLimiter(spec.rateLimit, 60 * 1000, (req) => req.apiKeyId || req.ip).middleware();
-    router.get(`/api/v1/dev/pakidev/${spec.key}`, requireDevApiKey, limiter, async (req, res) => {
+    router.get(`/api/v1/dev/additional/${spec.key}`, requireDevApiKey, limiter, async (req, res) => {
       try {
         const params = parseParams(req.query);
         validateEndpointParams(spec, params);
@@ -136,7 +136,7 @@ export function registerPakidevAdditionalRoutes(router, deps = {}) {
         res.set("Cache-Control", "no-store");
         return res.json(result && result.data !== undefined ? result.data : result);
       } catch (err) {
-        return res.status(err.status || 502).json({ error: err.message || "Could not complete that PakiDev request." });
+        return res.status(err.status || 502).json({ error: err.message || "Could not complete that request." });
       }
     });
   }

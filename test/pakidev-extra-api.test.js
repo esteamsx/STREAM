@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PAKIDEV_EXTRA_ENDPOINTS } from "../services/pakidev-extra-endpoints.js";
 import { registerPakidevAdditionalRoutes } from "../routes/dev-api-pakidev.js";
 import { requestPakidevExtra, validatePakidevUrlInputs, __setPakidevExtraUrlCheckForTests } from "../services/pakidev-extra-api.js";
+import { renderDevelopersApi } from "../views/developers-api.js";
 
 const originalFetch = globalThis.fetch;
 const originalKey = process.env.PAKIDEV_API_KEY;
@@ -25,6 +26,13 @@ test("allowlist has unique keys and provider paths and excludes both requested A
   assert.ok(!keys.some((key) => /iptv|channelreact/i.test(key)));
   assert.ok(!paths.some((path) => /iptv|channelreact/i.test(path)));
   assert.ok(!keys.includes("mp3") && !keys.includes("mp4"));
+});
+
+test("rendered Developer API page hides provider branding and uses neutral endpoint paths", () => {
+  const html = renderDevelopersApi({ devToolsBlock: "", paystackPublicKey: "", protectionCSS: "" });
+  assert.doesNotMatch(html, /pakidev/i);
+  assert.match(html, /\/api\/v1\/dev\/additional\//);
+  assert.match(html, /Additional Developer APIs/);
 });
 
 test("client calls a fixed upstream path, sends its credential only as a header, and does not cache responses", async () => {
@@ -104,7 +112,7 @@ function buildRouteHarness(overrides = {}) {
     ...overrides,
   });
   const call = async (key, query = {}) => {
-    const route = routes.get(`/api/v1/dev/pakidev/${key}`);
+    const route = routes.get(`/api/v1/dev/additional/${key}`);
     assert.ok(route, `missing route ${key}`);
     const res = {
       statusCode: 200,
@@ -125,7 +133,7 @@ test("every route is mounted behind site API-key auth and has its own rate limit
   assert.equal(routes.size, PAKIDEV_EXTRA_ENDPOINTS.length);
   assert.equal(limiterDetails.length, PAKIDEV_EXTRA_ENDPOINTS.length);
   for (const spec of PAKIDEV_EXTRA_ENDPOINTS) {
-    const handlers = routes.get(`/api/v1/dev/pakidev/${spec.key}`);
+    const handlers = routes.get(`/api/v1/dev/additional/${spec.key}`);
     assert.equal(handlers[0], requireDevApiKey, `${spec.key} must require the site's API key`);
     assert.equal(limiterDetails.find((item) => item.limit === spec.rateLimit)?.windowMs, 60 * 1000);
   }
