@@ -1,4 +1,4 @@
-export function renderLiveTv({ liveTV, categoryIcon, DOMAIN_LOCK_SCRIPT, siteHeadFor }) {
+export function renderLiveTv({ categoryIcon, DOMAIN_LOCK_SCRIPT, siteHeadFor }) {
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
   return `<!DOCTYPE html>
 <html lang="en">
@@ -149,19 +149,19 @@ button{font-family:inherit;cursor:pointer}
 .layout{display:flex;margin-top:var(--nav-h);height:calc(100vh - var(--nav-h) - var(--bnav-h))}
 
 .sidebar{
-  width:var(--sw);flex-shrink:0;background:var(--dark2);
+  width:var(--sw);flex-shrink:0;background:rgba(15,15,22,.62);backdrop-filter:blur(24px) saturate(1.35);-webkit-backdrop-filter:blur(24px) saturate(1.35);
   border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;
-  box-shadow:1px 0 0 rgba(255,255,255,.03) inset;
+  box-shadow:1px 0 0 rgba(255,255,255,.04) inset,8px 0 30px rgba(0,0,0,.18);
 }
 .sidebar-inner{flex:1;overflow-y:auto;counter-reset:chnum;min-height:0}
 .cat-header{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:11px 14px;font-family:var(--font-mono);font-size:.64rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
-  color:var(--muted);background:var(--dark3);border-bottom:1px solid var(--border);
+  color:var(--muted);background:linear-gradient(155deg,rgba(255,255,255,.10),rgba(255,255,255,.025) 48%,rgba(0,224,255,.025)),rgba(15,15,22,.48);backdrop-filter:blur(18px) saturate(1.25);-webkit-backdrop-filter:blur(18px) saturate(1.25);border-bottom:1px solid var(--border);
   user-select:none;transition:color .2s var(--ease),background .2s var(--ease);position:sticky;top:0;z-index:1;
 }
 .cat-header:hover{color:var(--accent)}
-.cat-header.open{color:var(--accent);background:linear-gradient(90deg,rgba(0,224,255,.08),transparent)}
+.cat-header.open{color:var(--accent);background:linear-gradient(155deg,rgba(0,224,255,.14),rgba(124,92,255,.06) 55%,rgba(255,255,255,.035)),rgba(15,15,22,.48)}
 .cat-label{display:flex;align-items:center;gap:8px;min-width:0}
 .cat-icon{font-size:.85rem;flex-shrink:0;filter:saturate(.85)}
 .cat-meta{display:flex;align-items:center;gap:8px;flex-shrink:0}
@@ -486,7 +486,7 @@ button{font-family:inherit;cursor:pointer}
 
 .more-ch-wrap{
   flex-shrink:0;max-height:38vh;max-height:38dvh;display:flex;flex-direction:column;
-  border-top:1px solid var(--border);background:var(--dark3);
+  border-top:1px solid var(--border);background:rgba(15,15,22,.58);backdrop-filter:blur(24px) saturate(1.35);-webkit-backdrop-filter:blur(24px) saturate(1.35);
 }
 .more-ch-wrap.mc-hidden{display:none}
 .layout.force-landscape .more-ch-wrap,
@@ -524,15 +524,15 @@ button{font-family:inherit;cursor:pointer}
 .more-ch-cat{
   position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;
   min-height:92px;padding:10px 10px;border-radius:14px;overflow:hidden;
-  border:1px solid var(--border-strong);cursor:pointer;color:#fff;
+  background:linear-gradient(155deg,rgba(255,255,255,.13),rgba(255,255,255,.035) 48%,rgba(0,224,255,.045)),rgba(255,255,255,.045);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);border:1px solid rgba(255,255,255,.16);cursor:pointer;color:var(--text);
   transition:transform .15s var(--ease),box-shadow .15s var(--ease);
 }
 .more-ch-cat:hover{box-shadow:0 6px 18px rgba(0,0,0,.35)}
 .more-ch-cat:active{transform:scale(.97)}
-.more-ch-cat::after{content:'';position:absolute;inset:0;background:linear-gradient(165deg,rgba(0,0,0,0),rgba(0,0,0,.4));pointer-events:none}
-.more-ch-cat svg{width:20px;height:20px;color:#fff;opacity:.95;position:relative;z-index:1;margin-bottom:4px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
-.more-ch-cat-name{font-size:.76rem;font-weight:800;line-height:1.2;position:relative;z-index:1;text-shadow:0 1px 3px rgba(0,0,0,.4);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.more-ch-cat-count{font-size:.62rem;color:rgba(255,255,255,.88);font-family:var(--font-mono);position:relative;z-index:1}
+.more-ch-cat::after{content:'';position:absolute;inset:0;background:linear-gradient(165deg,rgba(255,255,255,.08),transparent 55%,rgba(0,224,255,.05));pointer-events:none}
+.more-ch-cat svg{width:20px;height:20px;color:var(--accent);opacity:.95;position:relative;z-index:1;margin-bottom:4px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+.more-ch-cat-name{font-size:.76rem;font-weight:800;line-height:1.2;position:relative;z-index:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.more-ch-cat-count{font-size:.62rem;color:var(--muted);font-family:var(--font-mono);position:relative;z-index:1}
 .more-ch-loading{grid-column:1/-1;padding:16px;text-align:center;font-size:.74rem;color:var(--muted);font-family:var(--font-mono)}
 
 .mc-list{max-height:264px;overflow-y:auto;display:flex;flex-direction:column;margin-top:2px;min-height:40px;overscroll-behavior:contain}
@@ -704,8 +704,8 @@ button{font-family:inherit;cursor:pointer}
 .search-wrap{position:relative}
 .search-dropdown{
   position:absolute;top:calc(100% + 7px);left:0;right:0;z-index:500;
-  background:rgba(15,15,22,.92);border:1.5px solid rgba(0,224,255,.22);
-  border-radius:14px;backdrop-filter:blur(20px) saturate(1.4);
+  background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 45%,rgba(0,224,255,.04)),rgba(15,15,22,.62);border:1.5px solid rgba(255,255,255,.16);
+  border-radius:14px;backdrop-filter:blur(24px) saturate(1.45);-webkit-backdrop-filter:blur(24px) saturate(1.45);
   box-shadow:0 8px 32px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.04) inset;
   overflow:hidden;display:none;
   animation:dropIn .18s var(--ease);
@@ -1266,32 +1266,6 @@ video::cue{display:none!important;visibility:hidden!important;opacity:0!importan
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-inner">
       <div class="fs-loading" id="channelListLoading">Loading channels…</div>
-      ${liveTV.map((cat, ci) => `
-      <div class="cat-group">
-        <div class="cat-header${ci === 0 ? ' open' : ''}" data-ci="${ci}" data-category="${escapeHtml(cat.category)}">
-          <span class="cat-label">
-            <span class="cat-icon" aria-hidden="true">${categoryIcon(cat.category)}</span>
-            <span>${escapeHtml(cat.category)}</span>
-          </span>
-          <span class="cat-meta">
-            <span class="cat-count">${Number(cat.count ?? cat.channels.length) || 0}</span>
-            <svg class="cat-arrow" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
-            </svg>
-          </span>
-        </div>
-        <div class="ch-list${ci === 0 ? ' open' : ''}" id="cl-${ci}" data-category="${escapeHtml(cat.category)}">
-          ${cat.channels.map(ch => ch.redirect ? `
-          <button class="ch-btn ch-btn-redirect" data-id="${escapeHtml(ch.id)}" data-name="${escapeHtml(ch.name)}" data-redirect="${escapeHtml(ch.redirect)}">
-            <span class="ch-dot ch-dot-redirect"></span>
-            <span class="ch-name">${escapeHtml(ch.name)}</span>
-          </button>` : `
-          <button class="ch-btn" data-id="${escapeHtml(ch.id)}" data-name="${escapeHtml(ch.name)}">
-            <span class="ch-dot"></span>
-            <span class="ch-name">${escapeHtml(ch.name)}</span>
-          </button>`).join('')}
-        </div>
-      </div>`).join('')}
       <div class="no-results" id="noResults">No channels found</div>
     </div>
 
@@ -2013,17 +1987,6 @@ video::cue{display:none!important;visibility:hidden!important;opacity:0!importan
     var panelClose= document.getElementById('moreChPanelClose');
     if(!wrap || !grid) return;
 
-    var PALETTE = [
-      'linear-gradient(135deg,#00C2E0,#0072FF)',
-      'linear-gradient(135deg,#7C5CFF,#B26CFF)',
-      'linear-gradient(135deg,#FF3B5C,#FF7A59)',
-      'linear-gradient(135deg,#12C48B,#00E0FF)',
-      'linear-gradient(135deg,#F5A623,#FF3B5C)',
-      'linear-gradient(135deg,#7C5CFF,#00E0FF)',
-      'linear-gradient(135deg,#0EA5A5,#7C5CFF)',
-      'linear-gradient(135deg,#FF7A59,#7C5CFF)',
-    ];
-
     function openPanel(){
       overlay2.classList.add('show');
     }
@@ -2067,8 +2030,8 @@ video::cue{display:none!important;visibility:hidden!important;opacity:0!importan
             grid.innerHTML = '<div class="more-ch-loading">No categories available.</div>';
             return;
           }
-          grid.innerHTML = cats.map(function(cat, i){
-            return '<button type="button" class="more-ch-cat" data-cat="' + escapeHtml(cat.category) + '" style="background:' + PALETTE[i % PALETTE.length] + '">' +
+          grid.innerHTML = cats.map(function(cat){
+            return '<button type="button" class="more-ch-cat" data-cat="' + escapeHtml(cat.category) + '">' +
               cat.icon +
               '<span class="more-ch-cat-name">' + escapeHtml(cat.category) + '</span>' +
               '<span class="more-ch-cat-count">' + cat.count + ' ch</span>' +

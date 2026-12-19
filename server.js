@@ -6,7 +6,6 @@ import path from "path";
 import cookieParser from "cookie-parser";
 import "dotenv/config";
 import { fileURLToPath } from "url";
-import { liveTV } from "./data/channels.js";
 import { getPakidevChannelGroups, getPakidevChannelsForGroup, searchPakidevChannels } from "./services/pakidev-live-tv.js";
 import { renderLogin } from "./views/login.js";
 import { renderVerify } from "./views/verify.js";
@@ -1324,13 +1323,7 @@ app.get("/api/channels/categories", requireAuth, channelApiLimiter, async (req, 
 
 app.get("/api/channels/category/:name", requireAuth, channelApiLimiter, async (req, res) => {
   try {
-    const providerChannels = await getPakidevChannelsForGroup(req.params.name);
-    const redirects = liveTV
-      .filter((category) => String(category.category || "").toLowerCase() === String(req.params.name || "").toLowerCase())
-      .flatMap((category) => category.channels
-        .filter((channel) => channel.redirect)
-        .map((channel) => ({ ...channel, category: category.category })));
-    const channels = [...providerChannels, ...redirects];
+    const channels = await getPakidevChannelsForGroup(req.params.name);
     if (!channels.length) return res.status(404).json({ error: "Category not found." });
     res.set("Cache-Control", "private, max-age=60");
     res.json({
@@ -1385,7 +1378,7 @@ app.get("/", scrapeGate, requireUser, (req, res) => {
 
 app.get("/live", scrapeGate, requireUser, (req, res) => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
-  res.send(renderLiveTv({ liveTV: [], categoryIcon, DOMAIN_LOCK_SCRIPT, siteHeadFor }));
+  res.send(renderLiveTv({ categoryIcon, DOMAIN_LOCK_SCRIPT, siteHeadFor }));
 });
 
 let moviesHtmlCache = null;
