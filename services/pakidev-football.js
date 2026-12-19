@@ -22,10 +22,18 @@ function numberOrNull(...values) {
   return null;
 }
 
+function isoDate(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 function normalizeStatus(match) {
-  const raw = text(first(match.status, match.state, match.fixture?.status?.short, match.fixture?.status?.long)).toLowerCase();
-  if (match.live === true || /live|playing|1h|2h|half|extra|penalty/.test(raw)) return "live";
-  if (/finish|ended|ft|aet|pen/.test(raw)) return "finished";
+  if (match._sourceType === "results") return "finished";
+  if (match._sourceType === "fixtures") return "upcoming";
+  const raw = text(first(match.status, match.state, match.liveStatus, match.fixture?.status?.short, match.fixture?.status?.long)).toLowerCase();
+  if (match.live === true || /live|playing|ongoing|in[- ]?play|1h|2h|half|extra|penalty/.test(raw)) return "live";
+  if (/finish|ended|completed|ft|aet|pen/.test(raw)) return "finished";
   return "upcoming";
 }
 
@@ -35,42 +43,68 @@ function normalizeMatch(match, index) {
   const away = match.away || teams.away || match.awayTeam || match.away_team || {};
   const score = match.score || match.scores || {};
   const fixture = match.fixture || {};
-  const start = first(match.startTime, match.start_time, match.kickoff, match.date, fixture.date, match.datetime);
-  const status = normalizeStatus(match);
-  const id = text(first(match.id, match.matchId, match.match_id, fixture.id), `pakidev-${index}`);
+  const start = first(match.startTime, match.start_time, match.kickoff, match.date, match.time, match.start, fixture.date, match.datetime);
   return {
-    id,
+    id: text(first(match.id, match.matchId, match.match_id, fixture.id), `pakidev-${index}`),
     league: text(first(match.league?.name, match.competition?.name, match.league, match.competition, match.tournament), "Football"),
-    status,
+    status: normalizeStatus(match),
     homeTeam: text(first(home.name, home.team?.name, match.home_name, match.home), "Home"),
     awayTeam: text(first(away.name, away.team?.name, match.away_name, match.away), "Away"),
     homeTeamLogo: text(first(home.logo, home.image, home.team?.logo, match.home_logo)),
     awayTeamLogo: text(first(away.logo, away.image, away.team?.logo, match.away_logo)),
     homeScore: numberOrNull(score.home, score.fulltime?.home, match.homeScore, match.home_score, match.goals?.home),
     awayScore: numberOrNull(score.away, score.fulltime?.away, match.awayScore, match.away_score, match.goals?.away),
-    startTime: start ? new Date(start).toISOString() : null,
+    startTime: isoDate(start),
     matchRound: text(first(match.round, match.matchRound, fixture.round)),
   };
 }
 
 function extractMatches(data) {
-  if (Array.isArray(data)) return data;
-  for (const key of ["matches", "fixtures", "results", "events", "games"]) {
-    if (Array.isArray(data?.[key])) return data[key];
-  }
-  for (const key of ["live", "upcoming", "finished", "data"]) {
-    if (Array.isArray(data?.[key])) return data[key];
-  }
-  return [];
+  const matches = [];
+  const seen = new Set();
+  const matchLike = (value) => value && typeof value === "object" && (
+    value.home || value.away || value.homeTeam || value.awayTeam || value.home_team || value.away_team || value.teams || value.fixture
+  );
+  const walk = (value, leagueHint = "") => {
+    if (Array.isArray(value)) return value.forEach((item) => walk(item, leagueHint));
+    if (!value || typeof value !== "object") return;
+    if (matchLike(value)) {
+      const item = { ...value };
+      if (!item.league && leagueHint) item.league = leagueHint;
+      const key = JSON.stringify([item.id, item.matchId, item.home, item.away, item.home_team, item.away_team, item.date, item.time]);
+      if (!seen.has(key)) { seen.add(key); matches.push(item); }
+      return;
+    }
+    for (const [key, child] of Object.entries(value)) {
+      const lower = key.toLowerCase();
+      if (["matches", "fixtures", "results", "events", "games", "live", "upcoming", "ongoing", "finished", "past", "data", "leagues", "competitions"].includes(lower)) {
+        walk(child, leagueHint);
+      } else if (Array.isArray(child) && child.some(matchLike)) {
+        walk(child, leagueHint || key);
+      } else if (child && typeof child === "object" && (child.matches || child.fixtures || child.results || child.events)) {
+        walk(child, leagueHint || key);
+      }
+    }
+  };
+  walk(data);
+  return matches;
 }
 
 export async function getFootballMatches() {
   if (cache.data && Date.now() - cache.at < CACHE_TTL_MS) return cache.data;
   if (inFlight) return inFlight;
-  inFlight = requestPakidevExtra("football", { live: 1 }, { timeoutMs: 12000 })
-    .then((result) => {
-      const matches = extractMatches(result?.data ?? result).map(normalizeMatch).filter((m) => m.homeTeam && m.awayTeam);
-      const data = { matches, provider: "pakidev", updatedAt: new Date().toISOString() };
+  const queries = [{ live: 1 }, { type: "fixtures" }, { type: "results" }];
+  inFlight = Promise.allSettled(queries.map((params) => requestPakidevExtra("football", params, { timeoutMs: 12000 })))
+    .then((responses) => {
+      if (responses.every((response) => response.status !== "fulfilled")) {
+        throw Object.assign(new Error("PakiDev football endpoints are unavailable."), { status: 503 });
+      }
+      const rawMatches = responses.flatMap((response, index) => response.status === "fulfilled"
+        ? extractMatches(response.value?.data ?? response.value).map((match) => ({ ...match, _sourceType: index === 0 ? "live" : queries[index].type }))
+        : []);
+      const matches = rawMatches.map(normalizeMatch).filter((m) => m.homeTeam && m.awayTeam);
+      const unique = [...new Map(matches.map((match) => [match.id + "|" + match.homeTeam + "|" + match.awayTeam, match])).values()];
+      const data = { matches: unique, provider: "pakidev", highlightsSupported: false, updatedAt: new Date().toISOString() };
       cache = { at: Date.now(), data };
       return data;
     })
