@@ -223,12 +223,7 @@ button{cursor:pointer}
 .mv-download-open{padding:9px 15px}.mv-download-open:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
 .mv-download-popup{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(10,10,15,.72);backdrop-filter:blur(18px) saturate(135%);-webkit-backdrop-filter:blur(18px) saturate(135%)}
 .mv-altcha-overlay{z-index:1300}
-#esSiteUiOverlays .overlay-card.mv-altcha-card{max-width:430px;max-height:90dvh;overflow:auto}
-#esSiteUiOverlays .mv-altcha-card .overlay-title{margin:0 0 7px;text-align:center}
-#esSiteUiOverlays .mv-altcha-card .overlay-sub{margin:0 0 14px;text-align:center}
-#esSiteUiOverlays .mv-altcha-card altcha-widget{display:block;margin:12px auto 0;max-width:100%}
-.mv-altcha-actions{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:14px}
-.mv-altcha-message{min-height:1.2em;margin-top:9px!important;text-align:center;color:var(--red)!important}
+#esSiteUiOverlays .overlay-card.account-glass-card.mv-altcha-card{max-height:90dvh;overflow:auto}
 .mv-download-card{width:min(100%,480px);max-height:min(82vh,620px);overflow:auto;background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.05) 100%),rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.22);border-radius:20px;box-shadow:0 24px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.24);padding:18px;backdrop-filter:blur(22px) saturate(135%);-webkit-backdrop-filter:blur(22px) saturate(135%)}
 :root[data-theme="light"] .mv-download-card{background:linear-gradient(155deg,rgba(255,255,255,.62),rgba(255,255,255,.22) 40%,rgba(255,255,255,.34) 100%);border-color:rgba(255,255,255,.68);box-shadow:0 24px 70px rgba(20,20,28,.16),inset 0 1px 0 rgba(255,255,255,.7)}
 .mv-download-head{display:flex;align-items:center;gap:12px}.mv-download-title{font-family:var(--font-display);font-size:1.05rem;font-weight:700;flex:1}.mv-download-close{border:0;background:var(--surface-tint);color:var(--text);width:30px;height:30px;border-radius:50%;font-size:1.25rem;line-height:1}

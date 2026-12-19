@@ -7,11 +7,17 @@ const SITE_UI_CSS = "@keyframes skWave{0%{background-position:100% 0}100%{backgr
 const ES_EXTRA_CSS = `
 #esSiteUiOverlays .mpv-avatar{position:relative}
 #esSiteUiOverlays .mpv-avatar-stats-hitarea{position:absolute;inset:0;z-index:1;border:0;border-radius:50%;padding:0;background:transparent;cursor:pointer}
-#esSiteUiOverlays .overlay-action{width:100%;min-height:42px;padding:11px 14px;border:1px solid rgba(0,224,255,.3);border-radius:11px;background:linear-gradient(155deg,rgba(255,255,255,.16),rgba(255,255,255,.05) 55%),rgba(255,255,255,.04);color:var(--text);font:700 .86rem var(--font-body);cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:background .18s,border-color .18s,transform .18s,opacity .18s}
-#esSiteUiOverlays .overlay-action:hover:not(:disabled){background:linear-gradient(135deg,rgba(0,224,255,.18),rgba(124,92,255,.14));border-color:rgba(0,224,255,.52);transform:translateY(-1px)}
-#esSiteUiOverlays .overlay-action:disabled{opacity:.48;cursor:not-allowed;transform:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
-:root[data-theme="light"] #esSiteUiOverlays .overlay-action{background:linear-gradient(155deg,rgba(255,255,255,.78),rgba(255,255,255,.3) 55%),rgba(255,255,255,.36);border-color:rgba(0,120,145,.25);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
-:root[data-theme="light"] #esSiteUiOverlays .overlay-action:hover:not(:disabled){background:linear-gradient(135deg,rgba(0,160,190,.15),rgba(124,92,255,.1));border-color:rgba(0,120,145,.45)}
+/* Account-page glass treatment, shared by the Movies and Football verification dialogs. */
+#esSiteUiOverlays .overlay-card.account-glass-card{width:100%;max-width:360px;padding:26px 22px;box-shadow:0 20px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.3),inset 0 -18px 36px rgba(0,0,0,.08);backdrop-filter:blur(18px) saturate(1.18);-webkit-backdrop-filter:blur(18px) saturate(1.18)}
+:root[data-theme="light"] #esSiteUiOverlays .overlay-card.account-glass-card{background:linear-gradient(155deg,rgba(255,255,255,.6),rgba(255,255,255,.2) 40%,rgba(255,255,255,.3) 100%);border:1px solid rgba(255,255,255,.65);box-shadow:0 20px 60px rgba(20,20,28,.16),inset 0 1px 0 rgba(255,255,255,.7),inset 0 -18px 36px rgba(25,35,65,.05)}
+@media(prefers-reduced-motion:reduce){#esSiteUiOverlays .overlay-card.account-glass-card{backdrop-filter:none;-webkit-backdrop-filter:none}}
+#esSiteUiOverlays .acc-btn{background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;color:#04141a;font-weight:700;font-size:.85rem;padding:11px 16px;border-radius:10px;transition:transform .15s var(--ease),box-shadow .15s var(--ease);cursor:pointer}
+#esSiteUiOverlays .acc-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 20px rgba(0,224,255,.25)}
+#esSiteUiOverlays .acc-btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+#esSiteUiOverlays .overlay-cancel{padding:0}
+#esSiteUiOverlays .acc-msg{font-size:.78rem;padding:9px 12px;border-radius:8px;margin-top:12px;display:none}
+#esSiteUiOverlays .acc-msg.show{display:block}
+#esSiteUiOverlays .acc-msg.err{background:rgba(255,59,92,.1);border:1px solid rgba(255,59,92,.3);color:var(--red)}
 .es-nav-hidden{display:none!important}
 #esBottomNav{transition:transform .22s var(--ease)}
 .es-menu-fab{transition:opacity .2s var(--ease),transform .15s var(--ease)}

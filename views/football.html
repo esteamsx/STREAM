@@ -277,12 +277,7 @@
             color:var(--muted2);
         }
         .fb-verify-overlay.show{animation:fbFadeIn .18s ease-out}
-        #esSiteUiOverlays .overlay-card.fb-verify-card{position:relative;width:min(100%,420px);max-width:420px;max-height:90dvh;overflow:auto;text-align:center}
-        #esSiteUiOverlays .fb-verify-card h2{margin:0 0 7px;text-align:center}
-        #esSiteUiOverlays .fb-verify-card p{text-align:center;color:var(--muted);font-size:.8rem;line-height:1.5;margin:0}
-        #esSiteUiOverlays .fb-verify-card altcha-widget{display:block;margin:12px auto 0;max-width:100%}
-        .fb-verify-close{position:absolute;right:12px;top:10px;z-index:1}
-        .fb-verify-msg{text-align:center;min-height:1.1em;margin-top:9px;font-size:.75rem;color:var(--red)}
+        #esSiteUiOverlays .overlay-card.account-glass-card.fb-verify-card{max-height:90dvh;overflow:auto}
         @keyframes fbFadeIn{from{opacity:0}to{opacity:1}}
 
         .idle-overlay {
@@ -1071,13 +1066,13 @@
 </div>
 
     <div class="page-overlay fb-verify-overlay" id="fbVerifyOverlay" aria-hidden="true">
-        <div class="overlay-card fb-verify-card" role="dialog" aria-modal="true" aria-labelledby="fbVerifyTitle">
-            <button class="flist-close fb-verify-close" id="fbVerifyClose" type="button" aria-label="Close">×</button>
-            <h2 class="overlay-title" id="fbVerifyTitle">Confirm you are not a robot</h2>
-            <p class="overlay-sub">Complete the check, then select Verify and continue to open the stream.</p>
+        <div class="overlay-card account-glass-card fb-verify-card" role="dialog" aria-modal="true" aria-labelledby="fbVerifyTitle">
+            <div class="overlay-title" id="fbVerifyTitle">Confirm you are not a robot</div>
+            <div class="overlay-sub">Complete the check below to continue.</div>
             <altcha-widget id="fbAltcha" challengeurl="/api/captcha/challenge" workers="4"></altcha-widget>
-            <button class="overlay-action fb-verify-btn" id="fbVerifyBtn" type="button" disabled>Verify and continue</button>
-            <div class="fb-verify-msg" id="fbVerifyMsg"></div>
+            <div class="acc-msg" id="fbVerifyMsg"></div>
+            <button class="acc-btn fb-verify-btn" id="fbVerifyBtn" type="button" style="width:100%" disabled>Verify and continue</button>
+            <button class="overlay-cancel" id="fbVerifyClose" type="button">Cancel</button>
         </div>
     </div>
 
@@ -1564,6 +1559,7 @@
         fbVerifyOverlay.style.zIndex = '1300';
         pendingStream = url;
         fbVerifyMsg.textContent = '';
+        fbVerifyMsg.classList.remove('show', 'err');
         if (fbVerifyOverlay.classList.contains('show')) return;
         fbVerifyOverlay.classList.add('show');
         fbVerifyOverlay.setAttribute('aria-hidden', 'false');
@@ -1587,7 +1583,10 @@
         const verified = event.detail.state === 'verified';
         fbAltchaValue = verified ? event.detail.payload : '';
         fbVerifyBtn.disabled = !verified || fbVerificationBusy;
-        if (verified) fbVerifyMsg.textContent = '';
+        if (verified) {
+            fbVerifyMsg.textContent = '';
+            fbVerifyMsg.classList.remove('show', 'err');
+        }
     });
     fbVerifyBtn.addEventListener('click', async () => {
         if (!fbAltchaValue || fbVerificationBusy || !pendingStream) return;
@@ -1607,6 +1606,7 @@
         } catch (error) {
             streamAccess = false;
             fbVerifyMsg.textContent = error.message || 'Verification failed. Please try again.';
+            fbVerifyMsg.classList.add('show', 'err');
             if (fbAltcha.reset) fbAltcha.reset();
             fbAltchaValue = '';
             fbVerifyBtn.disabled = true;

@@ -89,11 +89,11 @@
     return new Promise(function (resolve, reject) {
       if (activeMovieVerification) { reject(new Error("A verification is already open.")); return; }
       var overlay = el("div", { class: "page-overlay show mv-altcha-overlay" });
-      var card = el("section", { class: "overlay-card mv-altcha-card", role: "dialog", "aria-modal": "true", "aria-labelledby": "mvAltchaTitle" });
+      var card = el("section", { class: "overlay-card account-glass-card mv-altcha-card", role: "dialog", "aria-modal": "true", "aria-labelledby": "mvAltchaTitle" });
       var widget = el("altcha-widget", { challengeurl: "/api/captcha/challenge", workers: "4" });
-      var message = el("p", { class: "mv-altcha-message", role: "status", "aria-live": "polite" });
       var closeButton = el("button", { type: "button", class: "overlay-cancel", text: "Cancel" });
-      var continueButton = el("button", { type: "button", class: "overlay-action mv-altcha-continue", text: "Verify and continue", disabled: true });
+      var continueButton = el("button", { type: "button", class: "acc-btn mv-altcha-continue", text: "Verify and continue", disabled: true });
+      continueButton.style.width = "100%";
       var proof = null, settled = false;
       function finish(error, value) {
         if (settled) return;
@@ -107,7 +107,6 @@
       widget.addEventListener("statechange", function (event) {
         proof = event.detail && event.detail.state === "verified" ? event.detail.payload : null;
         continueButton.disabled = !proof;
-        if (proof) message.textContent = "";
       });
       continueButton.addEventListener("click", function () {
         if (!proof || continueButton.disabled) return;
@@ -117,7 +116,7 @@
       });
       closeButton.addEventListener("click", function () { finish(new Error("Verification cancelled.")); });
       overlay.addEventListener("click", function (event) { if (event.target === overlay) finish(new Error("Verification cancelled.")); });
-      card.append(el("h2", { id: "mvAltchaTitle", class: "overlay-title", text: title || "Confirm you are not a robot" }), el("p", { class: "overlay-sub", text: "Complete the check, then select Verify and continue." }), widget, el("div", { class: "mv-altcha-actions" }, [continueButton, closeButton]), message);
+      card.append(el("div", { id: "mvAltchaTitle", class: "overlay-title", text: title || "Confirm you are not a robot" }), el("div", { class: "overlay-sub", text: "Complete the check below to continue." }), widget, continueButton, closeButton);
       overlay.appendChild(card);
       activeMovieVerification = overlay;
       overlay.style.zIndex = "1300";
