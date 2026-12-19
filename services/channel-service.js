@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { db } from "../config/firebase.js";
+import { requestPakidevExtra } from "./pakidev-extra-api.js";
 /* WhatsApp channel reactions and poll votes.
 
    The provider's base URL and the account tokens are NOT in the code or in env variables. They live in
@@ -372,6 +373,24 @@ export async function getChannelPreview(channelId) {
   let data = { channelId, name: "", description: "", imageUrl: "" };
   let fetched = false;
   try {
+    const result = await requestPakidevExtra("wachannel", { url: `https://whatsapp.com/channel/${channelId}` }, { timeoutMs: 10000 });
+    const source = result?.data || result || {};
+    const imageUrl = String(source.imageUrl || source.image_url || source.picture || source.avatar || source.photo || "").trim();
+    data = {
+      channelId,
+      name: String(source.name || source.channelName || source.title || "").trim().slice(0, 100),
+      description: String(source.description || source.about || "").trim().slice(0, 200),
+      imageUrl: imageHostOk(imageUrl) ? imageUrl : "",
+    };
+    fetched = true;
+  } catch (err) {
+    console.warn("PakiDev channel lookup unavailable; using public metadata fallback:", err?.message || err);
+  }
+  try {
+    if (fetched && data.name && (data.description || data.imageUrl)) {
+      previewCache.set(channelId, { at: Date.now(), data });
+      return data;
+    }
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 10000);
     const res = await fetch(`https://whatsapp.com/channel/${channelId}`, { headers: { "User-Agent": PREVIEW_UA, "Accept-Language": "en" }, redirect: "follow", signal: ctrl.signal });
@@ -379,7 +398,8 @@ export async function getChannelPreview(channelId) {
     clearTimeout(t);
     fetched = true;
     const img = metaTag(html, "og:image") || metaTag(html, "twitter:image");
-    data = { channelId, name: metaTag(html, "og:title").replace(/\s*\|\s*WhatsApp.*$/i, "").slice(0, 100), description: metaTag(html, "og:description").slice(0, 200), imageUrl: imageHostOk(img) ? img : "" };
+    const fallback = { channelId, name: metaTag(html, "og:title").replace(/\s*\|\s*WhatsApp.*$/i, "").slice(0, 100), description: metaTag(html, "og:description").slice(0, 200), imageUrl: imageHostOk(img) ? img : "" };
+    data = { channelId, name: data.name || fallback.name, description: data.description || fallback.description, imageUrl: data.imageUrl || fallback.imageUrl };
   } catch { /* an empty preview is fine: the page shows its default picture */ }
   if (fetched) previewCache.set(channelId, { at: Date.now(), data });
   if (previewCache.size > 500) previewCache.delete(previewCache.keys().next().value);

@@ -1048,8 +1048,8 @@
 </div>
 
 <script nonce="__CSP_NONCE__">
-    const API_URL = 'https://sportstreamer.live/api/matches';
-    const HIGHLIGHTS_URL = 'https://sportstreamer.live/api/highlights';
+    const API_URL = '/api/football/matches';
+    const HIGHLIGHTS_URL = '';
     let allMatches = [];
     let currentMatch = null;
     let hlsInstance = null;
@@ -1115,6 +1115,7 @@
     }
 
     async function fetchHighlights() {
+        if (!HIGHLIGHTS_URL) return [];
         try {
             const res = await fetch(HIGHLIGHTS_URL);
             if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1599,7 +1600,7 @@
     (function(){
         var btn    = document.getElementById('waBtn');
         if (!btn) return;
-        var parent = btn.parentElement; 
+        var parent = btn.parentElement;
         var holdTimer = null;
         var dragging  = false;
         var startX, startY, btnStartX, btnStartY;
@@ -1658,4 +1659,4 @@
 </script>
 </body>
 </html>
-    
+

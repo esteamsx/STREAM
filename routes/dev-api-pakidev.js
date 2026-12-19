@@ -83,6 +83,9 @@ function validateEndpointParams(spec, params) {
   if (spec.key === "fakedata" && params.country !== undefined && !/^[a-z]{2}$/i.test(params.country)) {
     throw bad("country must be a two-letter country code.");
   }
+  if (spec.mode === "bancheck" && !/^\+?[1-9]\d{7,14}$/.test(String(params.number || ""))) {
+    throw bad("number must include a country code and contain 8 to 15 digits.");
+  }
   if (spec.key === "image") {
     const allowed = new Set(["op", "format", "quality", "width", "url", "image_url"]);
     for (const name of Object.keys(params)) if (!allowed.has(name)) throw bad(`Unsupported image field: ${name}.`);
@@ -134,7 +137,13 @@ export function registerPakidevAdditionalRoutes(router, deps = {}) {
           return res.send(result.buffer);
         }
         res.set("Cache-Control", "no-store");
-        return res.json(result && result.data !== undefined ? result.data : result);
+        const data = result && result.data !== undefined ? result.data : result;
+        if (spec.mode === "bancheck") {
+          const reason = String(data?.reason || data?.status || "").toLowerCase();
+          const verdict = reason === "blocked" ? "banned" : reason === "incorrect" ? "active" : reason === "not_found" ? "not_found" : "unknown";
+          return res.json({ ...data, reason: reason || null, verdict, conclusive: verdict !== "unknown" });
+        }
+        return res.json(data);
       } catch (err) {
         return res.status(err.status || 502).json({ error: err.message || "Could not complete that request." });
       }

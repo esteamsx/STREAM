@@ -61,6 +61,7 @@ import { apiRouter } from "./routes/api.js";
 import { devApiRouter } from "./routes/dev-api.js";
 import { renderDeployBot } from "./views/deploy-bot.js";
 import { renderChannelReact } from "./views/channel-react.js";
+import { registerFootballRoutes } from "./routes/football.js";
 import { renderToolsIndex } from "./views/tools/index.js";
 import { wrapWithGuestBlur } from "./views/partials/guest-blur.js";
 import { renderDnsLookup } from "./views/tools/dns-lookup.js";
@@ -3643,6 +3644,10 @@ registerChannelRoutes(channelToolsRouter, {
   isAdminEmail, isVerificationActive, isEmailVerifiedForUser, maskEmailAddress, reactPrice: CHANNEL_REACT_COIN_COST,
 });
 app.use(channelToolsRouter);
+
+const footballRouter = express.Router();
+registerFootballRoutes(footballRouter);
+app.use(footballRouter);
 
 app.get("/api/channel-react/history", requireAuth, botStatusLimiter, async (req, res) => {
   try {
