@@ -7,7 +7,7 @@ import cookieParser from "cookie-parser";
 import "dotenv/config";
 import { fileURLToPath } from "url";
 import { liveTV } from "./data/channels.js";
-import { getCinexoraChannelGroups, getCinexoraChannelsForGroup, searchCinexoraChannels } from "./services/cinexora-live-tv.js";
+import { getPakidevChannelGroups, getPakidevChannelsForGroup, searchPakidevChannels } from "./services/pakidev-live-tv.js";
 import { renderLogin } from "./views/login.js";
 import { renderVerify } from "./views/verify.js";
 import { renderAccount } from "./views/account.js";
@@ -1310,21 +1310,21 @@ function categoryIcon(name) {
 
 app.get("/api/channels/categories", requireAuth, channelApiLimiter, async (req, res) => {
   try {
-    const categories = (await getCinexoraChannelGroups()).map((cat) => ({
+    const categories = (await getPakidevChannelGroups()).map((cat) => ({
       ...cat,
       icon: categoryIcon(cat.category),
     }));
     res.set("Cache-Control", "private, max-age=60");
     res.json({ categories, total: categories.reduce((sum, cat) => sum + cat.count, 0) });
   } catch (err) {
-    console.error("Cinexora channel categories error:", err.message);
+    console.error("PakiDev channel categories error:", err.message);
     res.status(503).json({ error: "Could not load channel categories. Please try again." });
   }
 });
 
 app.get("/api/channels/category/:name", requireAuth, channelApiLimiter, async (req, res) => {
   try {
-    const providerChannels = await getCinexoraChannelsForGroup(req.params.name);
+    const providerChannels = await getPakidevChannelsForGroup(req.params.name);
     const redirects = liveTV
       .filter((category) => String(category.category || "").toLowerCase() === String(req.params.name || "").toLowerCase())
       .flatMap((category) => category.channels
@@ -1338,7 +1338,7 @@ app.get("/api/channels/category/:name", requireAuth, channelApiLimiter, async (r
       channels,
     });
   } catch (err) {
-    console.error("Cinexora category channels error:", err.message);
+    console.error("PakiDev category channels error:", err.message);
     res.status(503).json({ error: "Could not load channels for this category." });
   }
 });
@@ -1347,11 +1347,11 @@ app.get("/api/channels/search", requireAuth, channelApiLimiter, async (req, res)
   const query = String(req.query.q || "").trim();
   if (query.length > 120) return res.status(400).json({ error: "Search query is too long." });
   try {
-    const channels = await searchCinexoraChannels(query, req.query.limit);
+    const channels = await searchPakidevChannels(query, req.query.limit);
     res.set("Cache-Control", "private, max-age=30");
     res.json({ channels });
   } catch (err) {
-    console.error("Cinexora channel search error:", err.message);
+    console.error("PakiDev channel search error:", err.message);
     res.status(503).json({ error: "Could not search channels. Please try again." });
   }
 });

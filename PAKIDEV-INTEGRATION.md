@@ -1,4 +1,4 @@
-# PakiDev integration (YouTube MP3 / MP4 and verified Developer API replacements)
+# PakiDev integration (YouTube, Developer API, and Live TV)
 
 Provider reference: https://api.pakidev.com/endpoints. API base: `https://api.pakidev.com/v1`; requests use the backend-only `x-api-key` header and return an `{ ok, data }` envelope.
 
@@ -11,6 +11,14 @@ Provider reference: https://api.pakidev.com/endpoints. API base: `https://api.pa
 | `PAKIDEV_API_BASE_URL` | no | Optional base URL override for tests. |
 
 No new environment variables were added for this Developer API migration.
+
+## Verified Live TV migration
+
+The official PakiDev endpoint catalog documents `GET /v1/iptv` with the backend-only `x-api-key` header. The adapter uses `mode=categories` for the existing category menu and `mode=channels` with category/search filters for channel grids. It normalizes channel IDs, names, countries, HTTPS logos, and the provider's ordered `streams[].url` list without exposing the provider key to the browser.
+
+The existing Live TV page, route names, HLS player, signed site tokens, playlist rewriting, channel search, category browsing, and playback error states were preserved. The HLS proxy now resolves PakiDev streams and tries alternate URLs returned for a channel when the first source is unavailable. `cinexora-live-tv.js` remains in the repository untouched for non-Live-TV compatibility, but it is no longer imported by the Live TV routes.
+
+Focused live verification with the supplied backend credential retrieved 30 categories, 448 channels in the News category, and valid names/logos/countries. Sports, News, and Pakistan samples returned HLS URLs; multiple independent URLs returned HTTP 200 HLS playlists with `#EXTM3U`/`#EXT-X` content, including a follow-up media response. Stream availability is provider-controlled and can change, so the player continues to handle alternate URLs and playback errors.
 
 ## Verified Developer API changes
 

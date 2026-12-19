@@ -4,7 +4,7 @@ import fs from "fs";
 import path from "path";
 import { Readable } from "stream";
 import { SimpleRateLimiter } from "../middleware/security-middleware.js";
-import { getCinexoraChannelById, getCinexoraChannels, getCinexoraStreamUrl } from "../services/cinexora-live-tv.js";
+import { getPakidevChannelById, getPakidevChannels, getPakidevStreamUrls, getPakidevStreamUrl } from "../services/pakidev-live-tv.js";
 import {
   requireAuth,
   createApiKey,
@@ -28,8 +28,6 @@ const router = express.Router();
 
 const UPSTREAM_HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-  Referer: "https://cinexora.name.ng/",
-  Origin: "https://cinexora.name.ng",
 };
 
 const PUBLIC_BASE = "https://esteamstv.devs.surf";
@@ -157,7 +155,7 @@ function recordIssuedLink(uid, entry) {
 }
 
 async function channelDisplayName(channel) {
-  const meta = await getCinexoraChannelById(channel).catch(() => null);
+  const meta = await getPakidevChannelById(channel).catch(() => null);
   return meta ? meta.name : channel;
 }
 
@@ -196,15 +194,25 @@ router.get("/api/v1/hls/:channel/master.m3u8", hlsLimiter, async (req, res) => {
   if (!check.valid) return res.status(403).type("text/plain").send("Invalid or expired stream token.");
 
   try {
-    const upstream = await fetchUpstream(getCinexoraStreamUrl(channel));
-    const text = await upstream.text();
-    if (!text.trimStart().startsWith("#EXTM3U")) {
-      return res.status(502).type("text/plain").send("The channel source did not return a playable HLS playlist.");
+    const urls = await getPakidevStreamUrls(channel);
+    let lastError = null;
+    for (const url of urls) {
+      try {
+        const upstream = await fetchUpstream(url);
+        const text = await upstream.text();
+        if (!text.trimStart().startsWith("#EXTM3U")) {
+          lastError = new Error("The channel source did not return a playable HLS playlist.");
+          continue;
+        }
+        const body = rewritePlaylist(text, upstream.url, token, channel, check.exp);
+        res.set("Content-Type", "application/vnd.apple.mpegurl");
+        res.set("Cache-Control", "no-store");
+        return res.send(body);
+      } catch (err) {
+        lastError = err;
+      }
     }
-    const body = rewritePlaylist(text, upstream.url, token, channel, check.exp);
-    res.set("Content-Type", "application/vnd.apple.mpegurl");
-    res.set("Cache-Control", "no-store");
-    res.send(body);
+    throw lastError || new Error("PakiDev returned no playable stream URLs.");
   } catch (err) {
     console.error("hls master proxy error:", err.message);
     res.status(502).type("text/plain").send("Could not reach the stream source.");
@@ -274,7 +282,7 @@ const STATUS_CACHE_MS = 30 * 1000;
 
 router.get("/api/channel-status/:channel", statusLimiter, async (req, res) => {
   const { channel } = req.params;
-  if (!(await getCinexoraChannelById(channel).catch(() => null))) return res.status(404).json({ error: "Unknown channel." });
+  if (!(await getPakidevChannelById(channel).catch(() => null))) return res.status(404).json({ error: "Unknown channel." });
 
   const cached = statusCache.get(channel);
   if (cached && Date.now() - cached.checkedAt < STATUS_CACHE_MS) {
@@ -282,7 +290,7 @@ router.get("/api/channel-status/:channel", statusLimiter, async (req, res) => {
   }
 
   try {
-    const upstream = await fetch(getCinexoraStreamUrl(channel), {
+    const upstream = await fetch(getPakidevStreamUrl(channel), {
       method: "HEAD",
       headers: UPSTREAM_HEADERS,
       redirect: "follow",
@@ -299,7 +307,7 @@ router.get("/api/channel-status/:channel", statusLimiter, async (req, res) => {
 const internalTokenLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.uid).middleware();
 router.get("/api/stream-token/:channel", requireAuth, internalTokenLimiter, async (req, res) => {
   const { channel } = req.params;
-  if (!(await getCinexoraChannelById(channel).catch(() => null))) return res.status(404).json({ error: "Unknown channel." });
+  if (!(await getPakidevChannelById(channel).catch(() => null))) return res.status(404).json({ error: "Unknown channel." });
   const ttlMs = 30 * 60 * 1000;
   const token = signStreamToken(channel, ttlMs, "");
   res.json({ url: `/api/v1/hls/${channel}/master.m3u8?token=${encodeURIComponent(token)}` });
@@ -336,17 +344,17 @@ export async function requireApiKey(req, res, next) {
 const devApiLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.apiKeyId || req.ip).middleware();
 router.get("/api/v1/channels", devApiLimiter, async (req, res) => {
   try {
-    const channels = await getCinexoraChannels();
+    const channels = await getPakidevChannels();
     res.json({ total: channels.length, channels: channels.map(({ id, name, group }) => ({ id, name, category: group })) });
   } catch (err) {
-    console.error("Cinexora developer channel list error:", err.message);
+    console.error("PakiDev developer channel list error:", err.message);
     res.status(503).json({ error: "Could not load channels right now." });
   }
 });
 
 router.get("/api/v1/stream/:channel", requireApiKey, devApiLimiter, async (req, res) => {
   const { channel } = req.params;
-  if (!(await getCinexoraChannelById(channel).catch(() => null))) return res.status(404).json({ error: "Unknown channel id. See /api/v1/channels." });
+  if (!(await getPakidevChannelById(channel).catch(() => null))) return res.status(404).json({ error: "Unknown channel id. See /api/v1/channels." });
 
   const ownerProfile = await getUserProfile(req.apiKeyUid).catch(() => null);
   const plan = getApiPlanConfig(ownerProfile);

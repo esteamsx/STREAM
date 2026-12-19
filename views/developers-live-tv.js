@@ -505,7 +505,7 @@ ${musicPlayerStyle()}
 
     <h2 class="doc-h2">Get a stream link</h2>
     <p class="doc-p"><span class="badge badge-get">GET</span> <code>/api/v1/stream/:channel</code></p>
-    <p class="doc-p">Give it a channel id returned by <code>/api/v1/channels</code> and get back a signed, time-limited HLS stream URL. The stream is delivered through this site using the same Cinxeora-backed HLS path as the Live TV page.</p>
+    <p class="doc-p">Give it a channel id returned by <code>/api/v1/channels</code> and get back a signed, time-limited HLS stream URL. The stream is delivered through this site using the same PakiDev-backed HLS path as the Live TV page.</p>
     <pre>curl -H "x-api-key: estv_your_key_here" \\
   https://esteamstv.devs.surf/api/v1/stream/6c00b1b4bbfb06</pre>
     <pre>{
