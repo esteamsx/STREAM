@@ -2,6 +2,7 @@ import { siteHeadFor, ASSET_VERSION } from "../config/site.js";
 import { musicPlayerStyle, musicPlayerHtml, musicPlayerScript } from "./music-player.js";
 import { renderSiteFooter } from "./site-footer.js";
 import { EMMY_FEATURES, EMMY_TRYIT, EMMY_DOCS_HTML } from "./developers-api-emmy.js";
+import { PAKIDEV_FEATURES, PAKIDEV_TRYIT, PAKIDEV_DOCS_HTML } from "./developers-api-pakidev.js";
 
 const FEATURES = [
   {
@@ -608,6 +609,7 @@ const FEATURES = [
 
 
 FEATURES.push(...EMMY_FEATURES);
+FEATURES.push(...PAKIDEV_FEATURES);
 
 const CATEGORIES = [];
 FEATURES.forEach((f) => {
@@ -1667,6 +1669,7 @@ ${musicPlayerStyle()}
 }</pre>
 
 ${EMMY_DOCS_HTML}
+${PAKIDEV_DOCS_HTML}
 
     <h2 class="doc-h2">Rate limits &amp; monthly usage</h2>
     <p class="doc-p">20 requests per minute per API key on each endpoint (15 for AI, 15 for Temp Mail, 2 per hour for AI Video Generation). On top of that, every account has a monthly allowance shared across <strong>all</strong> your Developer Api keys, separate from the Live Tv Api's own allowance. Requests past the monthly limit get a <code>429</code> until it resets the following month. Track it on your <a href="#" id="docsToDashLink3">API Dashboard</a>.</p>
@@ -2288,8 +2291,14 @@ ${musicPlayerHtml()}
     caption: { title: 'Try it - Caption Meme', method: 'GET', path: '/api/v1/dev/caption', label: 'Image URL | Caption text', placeholder: 'https://example.com/pic.jpg | hello', parts: ['image', 'text'], splitOn: ' | ', isImage: true },
   };
   Object.assign(TRYIT_ENDPOINTS, ${JSON.stringify(EMMY_TRYIT)});
+  Object.assign(TRYIT_ENDPOINTS, ${JSON.stringify(PAKIDEV_TRYIT)});
 
   function buildQueryParams(ep, val){
+    if(ep.jsonParams){
+      var parsed = JSON.parse(val || '{}');
+      if(!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Use a JSON object.');
+      return parsed;
+    }
     if(ep.parts){
       var pieces = val.split(ep.splitOn);
       var out = {};
@@ -2351,11 +2360,14 @@ ${musicPlayerHtml()}
     if(ep.body){
       var bodyObj = {}; bodyObj[ep.param] = val;
       var bodyJson = JSON.stringify(bodyObj);
-      tryitCurlEl.textContent = 'curl -X POST -H "x-api-key: ' + key + '" -H "Content-Type: application/json" \\\\\\n  -d \\'' + bodyJson + '\\' \\\\\\n  "' + origin + ep.path + '"';
+      var shellBody = "'" + bodyJson.replace(/'/g, "'\\''") + "'";
+      tryitCurlEl.textContent = 'curl -X POST -H "x-api-key: ' + key + '" -H "Content-Type: application/json" --data-raw ' + shellBody + ' "' + origin + ep.path + '"';
     } else {
-      var params = buildQueryParams(ep, val);
+      var params;
+      try { params = buildQueryParams(ep, val); }
+      catch { tryitCurlEl.textContent = 'Enter a valid JSON object to build the request.'; return; }
       var qs = Object.keys(params).map(function(k){ return k + '=' + encodeURIComponent(params[k]); }).join('&');
-      tryitCurlEl.textContent = 'curl -H "x-api-key: ' + key + '" \\\\\\n  "' + origin + ep.path + '?' + qs + '"';
+      tryitCurlEl.textContent = 'curl -H "x-api-key: ' + key + '" "' + origin + ep.path + (qs ? '?' + qs : '') + '"';
     }
   }
   tryitKeyInput.addEventListener('input', updateTryitCurl);
@@ -2390,12 +2402,16 @@ ${musicPlayerHtml()}
       url = ep.path;
       opts.method = 'POST';
       opts.headers['Content-Type'] = 'application/json';
-      var b = buildQueryParams(ep, val);
+      var b;
+      try { b = buildQueryParams(ep, val); }
+      catch { tryitResultBox.style.display = 'block'; tryitResultStatus.innerHTML = '<span class="status-pill bad">-</span>'; tryitResultBody.textContent = 'Enter a valid JSON object.'; return; }
       opts.body = JSON.stringify(b);
     } else {
-      var params = buildQueryParams(ep, val);
+      var params;
+      try { params = buildQueryParams(ep, val); }
+      catch { tryitResultBox.style.display = 'block'; tryitResultStatus.innerHTML = '<span class="status-pill bad">-</span>'; tryitResultBody.textContent = 'Enter a valid JSON object.'; return; }
       var qs = Object.keys(params).map(function(k){ return k + '=' + encodeURIComponent(params[k]); }).join('&');
-      url = ep.path + '?' + qs;
+      url = ep.path + (qs ? '?' + qs : '');
     }
     var start = performance.now();
     var originalHtml = btn.innerHTML;
@@ -2404,12 +2420,17 @@ ${musicPlayerHtml()}
     fetch(url, opts).then(function(res){
       var ms = Math.round(performance.now() - start);
       var statusHtml = '<span class="status-pill ' + (res.ok ? 'ok' : 'bad') + '">' + res.status + '</span><span class="result-time">' + ms + 'ms</span>';
-      if(ep.isImage && res.ok){
+      var responseType = res.headers.get('content-type') || '';
+      if(ep.isImage && res.ok && (/^(image|video|audio)\//i.test(responseType))){
         return res.blob().then(function(blob){
           var objUrl = URL.createObjectURL(blob);
           tryitResultBox.style.display = 'block';
           tryitResultStatus.innerHTML = statusHtml;
-          tryitResultBody.innerHTML = '<img src="' + objUrl + '" style="max-width:100%;border-radius:8px;display:block">';
+          tryitResultBody.innerHTML = /^video\//i.test(responseType)
+            ? '<video src="' + objUrl + '" controls playsinline style="max-width:100%;border-radius:8px;display:block"></video>'
+            : /^audio\//i.test(responseType)
+              ? '<audio src="' + objUrl + '" controls style="width:100%;display:block"></audio>'
+              : '<img src="' + objUrl + '" style="max-width:100%;border-radius:8px;display:block">';
         });
       }
       return res.json().catch(function(){ return {}; }).then(function(data){
