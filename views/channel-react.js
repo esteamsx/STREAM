@@ -784,7 +784,7 @@ body:has(.cr-premium-overlay.show){overflow:hidden}
       const p = await getJSON('/api/wa/preview?link=' + encodeURIComponent(link));
       if (my !== previewSeq) return;
       crPrevImg.onerror = function(){ crPrevImg.onerror = null; crPrevImg.src = DEFAULT_IMG; };
-      crPrevImg.src = p.image || DEFAULT_IMG;
+      crPrevImg.src = p.image ? p.image + (p.image.includes('?') ? '&' : '?') + 'v=' + Date.now() : DEFAULT_IMG;
       crPrevName.textContent = p.name || 'WhatsApp Channel';
       crPrevPost.textContent = 'Post #' + p.postId;
     } catch (err) { crPrev.classList.add('cr-hide'); }

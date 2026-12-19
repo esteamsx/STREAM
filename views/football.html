@@ -7,6 +7,7 @@
     <title>ES TEAMS TV</title>
     <script nonce="__CSP_NONCE__">(function(){var m=document.getElementById("themeColorMeta");if(m)m.setAttribute("content",document.documentElement.getAttribute("data-theme")==="light"?"#F5F6FA":"#0A0A0F");})();</script>
     <script nonce="__CSP_NONCE__" src="/interactive.js" defer></script>
+    <script nonce="__CSP_NONCE__" async defer src="https://cdn.jsdelivr.net/npm/altcha/dist/altcha.min.js" type="module"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -263,6 +264,12 @@
             font-size:0.75rem;
             color:var(--muted2);
         }
+        .fb-verify-overlay{position:fixed;inset:0;z-index:250;display:none;align-items:center;justify-content:center;padding:22px;background:rgba(5,7,16,.72);backdrop-filter:blur(12px)}
+        .fb-verify-overlay.show{display:flex;animation:fbFadeIn .18s ease-out}
+        .fb-verify-overlay::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 42%,rgba(0,224,255,.14),transparent 38%);animation:fbOverlayPulse 2.6s ease-in-out infinite}
+        .fb-verify-card{position:relative;width:min(100%,420px);padding:25px 21px;border:1px solid rgba(255,255,255,.2);border-radius:18px;background:linear-gradient(155deg,rgba(255,255,255,.15),rgba(255,255,255,.04) 46%),var(--card);box-shadow:0 24px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.25)}
+        .fb-verify-card h2{text-align:center;font-family:var(--font-display);font-size:1.15rem;margin-bottom:7px}.fb-verify-card p{text-align:center;color:var(--muted);font-size:.8rem;line-height:1.5;margin-bottom:15px}.fb-verify-close{position:absolute;right:12px;top:10px;border:0;background:transparent;color:var(--muted);font-size:1.4rem;cursor:pointer}.fb-verify-btn{width:100%;margin-top:15px;border:0;border-radius:11px;padding:12px;background:linear-gradient(90deg,var(--accent),var(--accent2));color:#04121a;font-weight:800;cursor:pointer}.fb-verify-btn:disabled{opacity:.42;cursor:not-allowed}.fb-verify-msg{text-align:center;min-height:1.1em;margin-top:9px;font-size:.75rem;color:var(--red)}
+        @keyframes fbFadeIn{from{opacity:0}to{opacity:1}}@keyframes fbOverlayPulse{0%,100%{opacity:.45;transform:scale(.98)}50%{opacity:1;transform:scale(1.04)}}
 
         .idle-overlay {
             position:absolute;
@@ -1047,6 +1054,17 @@
     </div>
 </div>
 
+<div class="fb-verify-overlay" id="fbVerifyOverlay" aria-hidden="true">
+    <div class="fb-verify-card" role="dialog" aria-modal="true" aria-labelledby="fbVerifyTitle">
+        <button class="fb-verify-close" id="fbVerifyClose" type="button" aria-label="Close">×</button>
+        <h2 id="fbVerifyTitle">Confirm you are not a robot</h2>
+        <p>Complete the verification below before opening the stream.</p>
+        <altcha-widget id="fbAltcha" challengeurl="/api/captcha/challenge" workers="4"></altcha-widget>
+        <button class="fb-verify-btn" id="fbVerifyBtn" type="button" disabled>Verify and continue</button>
+        <div class="fb-verify-msg" id="fbVerifyMsg"></div>
+    </div>
+</div>
+
 <script nonce="__CSP_NONCE__">
     const API_URL = '/api/football/matches';
     const HIGHLIGHTS_URL = '';
@@ -1057,6 +1075,8 @@
     let currentStreams = [];
     let currentStreamIndex = 0;
     let currentCategory = 'all';
+    let streamAccess = false;
+    let pendingStream = '';
 
     const featuredContainer = document.getElementById('featuredContainer');
     const playerSticky = document.getElementById('playerSticky');
@@ -1079,6 +1099,10 @@
     const miniInfo = document.getElementById('miniInfo');
     const highlightsContainer = document.getElementById('highlightsContainer');
     const highlightsList = document.getElementById('highlightsList');
+    const fbVerifyOverlay = document.getElementById('fbVerifyOverlay');
+    const fbAltcha = document.getElementById('fbAltcha');
+    const fbVerifyBtn = document.getElementById('fbVerifyBtn');
+    const fbVerifyMsg = document.getElementById('fbVerifyMsg');
     const fbGrids = {
         live: document.getElementById('gridLive'),
         upcoming: document.getElementById('gridUpcoming'),
@@ -1129,7 +1153,7 @@
 
     function renderHighlights(highlights) {
         if (!highlights.length) {
-            highlightsList.innerHTML = `<div style="color:var(--muted2); text-align:center; padding:20px;">PakiDev does not provide a football highlights feed.</div>`;
+            highlightsList.innerHTML = `<div style="color:var(--muted2); text-align:center; padding:20px;">Highlights are not available right now.</div>`;
             highlightsContainer.style.display = 'block';
             return;
         }
@@ -1429,8 +1453,8 @@
             if (countdownInterval) clearInterval(countdownInterval);
             idleOverlay.classList.add('active');
             document.querySelectorAll('.stream-options .chip').forEach(c => c.disabled = false);
-            if (match.status === 'live' && streams.length) {
-                setTimeout(() => playStream(streams[0].url), 500);
+                if (match.status === 'live' && streams.length) {
+                setTimeout(() => requestStreamPlayback(streams[0].url), 500);
             }
         }
 
@@ -1488,18 +1512,85 @@
         }
     }
 
+    let fbVerificationBusy = false;
+    let fbAltchaValue = '';
+    function requestStreamPlayback(url) {
+        if (!url) return;
+        if (streamAccess) return playStream(url);
+        pendingStream = url;
+        fbVerifyMsg.textContent = '';
+        fbVerifyOverlay.classList.add('show');
+        fbVerifyOverlay.setAttribute('aria-hidden', 'false');
+        fbVerifyBtn.disabled = !fbAltchaValue;
+    }
+    function closeVerification() {
+        if (!fbVerificationBusy) {
+            fbVerifyOverlay.classList.remove('show');
+            fbVerifyOverlay.setAttribute('aria-hidden', 'true');
+            pendingStream = '';
+        }
+    }
+    fbAltcha.addEventListener('statechange', (event) => {
+        const verified = event.detail.state === 'verified';
+        fbAltchaValue = verified ? event.detail.payload : '';
+        fbVerifyBtn.disabled = !verified || fbVerificationBusy;
+        if (!verified) fbVerifyMsg.textContent = '';
+    });
+    fbVerifyBtn.addEventListener('click', async () => {
+        if (!fbAltchaValue || fbVerificationBusy || !pendingStream) return;
+        fbVerificationBusy = true;
+        fbVerifyBtn.disabled = true;
+        fbVerifyBtn.textContent = 'Checking…';
+        try {
+            const response = await fetch('/api/football/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ altcha: fbAltchaValue }) });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok || !body.ok) throw new Error(body.error || 'Verification failed.');
+            streamAccess = true;
+            const next = pendingStream;
+            pendingStream = '';
+            fbVerifyOverlay.classList.remove('show');
+            fbVerifyOverlay.setAttribute('aria-hidden', 'true');
+            playStream(next);
+        } catch (error) {
+            streamAccess = false;
+            fbVerifyMsg.textContent = error.message || 'Verification failed. Please try again.';
+            if (fbAltcha.reset) fbAltcha.reset();
+            fbAltchaValue = '';
+            fbVerifyBtn.disabled = true;
+        } finally {
+            fbVerificationBusy = false;
+            fbVerifyBtn.textContent = 'Verify and continue';
+            if (!fbAltchaValue) fbVerifyBtn.disabled = true;
+        }
+    });
+    document.getElementById('fbVerifyClose').addEventListener('click', closeVerification);
+
     function selectStream(index) {
         if (index < 0 || index >= currentStreams.length) return;
         const chips = streamOptions.querySelectorAll('.chip');
         if (chips[0] && chips[0].disabled) return;
         currentStreamIndex = index;
         chips.forEach((c, i) => c.classList.toggle('active', i === index));
-        playStream(currentStreams[index].url);
+        requestStreamPlayback(currentStreams[index].url);
     }
 
     function startCountdown(startTime) {
         if (countdownInterval) clearInterval(countdownInterval);
         const target = new Date(startTime).getTime();
+        if (!Number.isFinite(target)) {
+            cdTime.textContent = 'Time unavailable';
+            return;
+        }
+        const updateCountdown = () => {
+            const diff = target - Date.now();
+            if (diff <= 0) return false;
+            const h = Math.floor(diff / 3600000);
+            const m = Math.floor((diff % 3600000) / 60000);
+            const s = Math.floor((diff % 60000) / 1000);
+            cdTime.textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+            return true;
+        };
+        updateCountdown();
         countdownInterval = setInterval(() => {
             const now = Date.now();
             const diff = target - now;
@@ -1509,14 +1600,11 @@
                 idleOverlay.classList.add('active');
                 document.querySelectorAll('.stream-options .chip').forEach(c => c.disabled = false);
                 if (currentMatch && currentMatch.status === 'live' && currentStreams.length) {
-                    playStream(currentStreams[0].url);
+                    requestStreamPlayback(currentStreams[0].url);
                 }
                 return;
             }
-            const h = Math.floor(diff / 3600000);
-            const m = Math.floor((diff % 3600000) / 60000);
-            const s = Math.floor((diff % 60000) / 1000);
-            cdTime.textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+            updateCountdown();
         }, 1000);
     }
 
@@ -1545,13 +1633,13 @@
     function playVideo() {
         idleOverlay.classList.remove('active');
         if (currentMatch && currentStreams.length) {
-            playStream(currentStreams[currentStreamIndex].url);
+            requestStreamPlayback(currentStreams[currentStreamIndex].url);
         }
     }
 
     function refreshStream() {
         if (currentStreams.length) {
-            playStream(currentStreams[currentStreamIndex].url);
+            requestStreamPlayback(currentStreams[currentStreamIndex].url);
         }
     }
 

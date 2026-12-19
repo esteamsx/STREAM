@@ -73,12 +73,15 @@ export function registerChannelRoutes(router, deps) {
     const p = ch.parseLink(req.query.link);
     if (!p) return fail(res, 400, "REQUEST", "Paste a full channel post link.");
     const prev = await ch.getChannelPreview(p.channelId);
-    res.json({
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate, private").json({
       ok: true, postId: p.postId, name: (prev && prev.name) || "",
       image: prev && (prev.imageUrl || prev.imageData) ? `/api/wa/preview-img?c=${p.channelId}` : null,
     });
   });
-  router.get("/api/wa/preview-img", requireAuth, readLimiter, (req, res) => ch.pipeChannelImage(String(req.query.c || ""), res));
+  router.get("/api/wa/preview-img", requireAuth, readLimiter, (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    return ch.pipeChannelImage(String(req.query.c || ""), res);
+  });
 
   /* ---- poll options (free) ---- */
   router.post("/api/wa/poll-info", requireAuth, requireSiteOrigin, readLimiter, async (req, res) => {

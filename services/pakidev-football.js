@@ -36,6 +36,10 @@ function numberOrNull(...values) {
 
 function isoDate(value) {
   if (!value) return null;
+  if (typeof value === "object") {
+    const combined = value.date && value.time ? `${value.date}T${value.time}` : first(value.iso, value.datetime, value.startTime, value.start_time, value.date, value.timestamp, value.time);
+    return isoDate(combined);
+  }
   const numeric = typeof value === "number" || (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value.trim()));
   const n = numeric ? Number(value) : NaN;
   const date = Number.isFinite(n) ? new Date(n < 100000000000 ? n * 1000 : n) : new Date(value);
@@ -57,8 +61,9 @@ function normalizeMatch(match, index) {
   const away = match.away || teams.away || match.awayTeam || match.away_team || {};
   const score = match.score || match.scores || {};
   const fixture = match.fixture || {};
+  const combinedDateTime = match.date && match.time && typeof match.date === "string" && !/[T ]\d{1,2}:\d{2}/.test(match.date) ? `${match.date}T${match.time}` : null;
   const start = first(
-    match.startTime, match.start_time, match.kickoff, match.kickoffTime, match.date, match.time, match.start,
+    match.startTime, match.start_time, match.kickoff, match.kickoffTime, combinedDateTime, match.date, match.time, match.start,
     match.timestamp, match.kickoff_timestamp, match.startTimestamp, fixture.date, fixture.timestamp, match.datetime
   );
   return {
@@ -121,7 +126,7 @@ export async function getFootballMatches() {
         : []);
       const matches = rawMatches.map(normalizeMatch).filter((m) => m.homeTeam && m.awayTeam);
       const unique = [...new Map(matches.map((match) => [match.id + "|" + match.homeTeam + "|" + match.awayTeam, match])).values()];
-      const data = { matches: unique, provider: "pakidev", highlightsSupported: false, updatedAt: new Date().toISOString() };
+      const data = { matches: unique, updatedAt: new Date().toISOString() };
       cache = { at: Date.now(), data };
       return data;
     })

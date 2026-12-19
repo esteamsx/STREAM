@@ -369,6 +369,9 @@ const imageHostOk = (u) => { try { const x = new URL(u); return x.protocol === "
 function imagePayload(value, typeHint = "") {
   if (!value) return null;
   if (typeof value === "object") {
+    if (value.type === "Buffer" && Array.isArray(value.data)) {
+      return { kind: "data", type: typeHint || "image/png", value: Buffer.from(value.data).toString("base64") };
+    }
     const type = value.mime || value.mimeType || value.contentType || value.type || typeHint;
     for (const key of ["url", "src", "href", "imageUrl", "image_url", "data", "base64", "content", "img", "image"]) {
       const found = imagePayload(value[key], type);

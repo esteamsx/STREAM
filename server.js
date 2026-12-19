@@ -1275,6 +1275,8 @@ const cachedFootballHtml = (() => {
     const raw = fs.readFileSync(path.join(__dirname, "views", "football.html"), "utf8");
     return raw
       .replace("</title>", `</title>\n${siteHeadFor("football")}`)
+      .replace('<meta charset="UTF-8">', `<meta charset="UTF-8">\n${authPageConfig.devToolsBlock}`)
+      .replace("<style>", `<style>\n${authPageConfig.protectionCSS}`)
       .replace('<meta charset="UTF-8">', `<meta charset="UTF-8">\n${DOMAIN_LOCK_SCRIPT}`);
   } catch (err) {
     console.error("Could not load the football page:", err.message);
@@ -3646,7 +3648,7 @@ registerChannelRoutes(channelToolsRouter, {
 app.use(channelToolsRouter);
 
 const footballRouter = express.Router();
-registerFootballRoutes(footballRouter);
+registerFootballRoutes(footballRouter, { requireSiteOrigin, verifyCaptcha });
 app.use(footballRouter);
 
 app.get("/api/channel-react/history", requireAuth, botStatusLimiter, async (req, res) => {
