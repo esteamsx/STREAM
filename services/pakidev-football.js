@@ -112,26 +112,42 @@ function extractMatches(data) {
   return matches;
 }
 
+async function fetchFootballMatches(queries) {
+  const responses = await Promise.allSettled(queries.map((params) => requestPakidevExtra("football", params, { timeoutMs: 12000 })));
+  if (responses.every((response) => response.status !== "fulfilled")) {
+    throw Object.assign(new Error("PakiDev football endpoints are unavailable."), { status: 503 });
+  }
+  const rawMatches = responses.flatMap((response, index) => response.status === "fulfilled"
+    ? extractMatches(response.value?.data ?? response.value).map((match) => ({ ...match, _sourceType: index === 0 ? "live" : queries[index].type }))
+    : []);
+  const matches = rawMatches.map(normalizeMatch).filter((match) => match.homeTeam && match.awayTeam);
+  const unique = [...new Map(matches.map((match) => [match.id + "|" + match.homeTeam + "|" + match.awayTeam, match])).values()];
+  return { matches: unique, updatedAt: new Date().toISOString() };
+}
+
 export async function getFootballMatches() {
   if (cache.data && Date.now() - cache.at < CACHE_TTL_MS) return cache.data;
   if (inFlight) return inFlight;
   const queries = [{ live: 1 }, { type: "fixtures" }, { type: "results" }];
-  inFlight = Promise.allSettled(queries.map((params) => requestPakidevExtra("football", params, { timeoutMs: 12000 })))
-    .then((responses) => {
-      if (responses.every((response) => response.status !== "fulfilled")) {
-        throw Object.assign(new Error("PakiDev football endpoints are unavailable."), { status: 503 });
-      }
-      const rawMatches = responses.flatMap((response, index) => response.status === "fulfilled"
-        ? extractMatches(response.value?.data ?? response.value).map((match) => ({ ...match, _sourceType: index === 0 ? "live" : queries[index].type }))
-        : []);
-      const matches = rawMatches.map(normalizeMatch).filter((m) => m.homeTeam && m.awayTeam);
-      const unique = [...new Map(matches.map((match) => [match.id + "|" + match.homeTeam + "|" + match.awayTeam, match])).values()];
-      const data = { matches: unique, updatedAt: new Date().toISOString() };
+  inFlight = fetchFootballMatches(queries)
+    .then((data) => {
       cache = { at: Date.now(), data };
       return data;
     })
     .finally(() => { inFlight = null; });
   return inFlight;
+}
+
+export async function getFootballMatchesForLeague(league) {
+  const normalizedLeague = String(league || "").trim().toLowerCase();
+  if (!/^[a-z0-9-]{2,30}$/.test(normalizedLeague)) {
+    throw Object.assign(new Error("Invalid football league."), { status: 400 });
+  }
+  return fetchFootballMatches([
+    { live: 1, league: normalizedLeague },
+    { type: "fixtures", league: normalizedLeague },
+    { type: "results", league: normalizedLeague },
+  ]);
 }
 
 export function __resetFootballCacheForTests() {

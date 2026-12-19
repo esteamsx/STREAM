@@ -1,10 +1,19 @@
 import { emmyGet, pickMediaUrl, pickText, deepFind, parseDuration, TITLE_KEYS, DURATION_KEYS } from "../services/emmy-api.js";
 import { fetchYoutubeMp3, fetchYoutubeMp4, normalizeVideoQuality } from "../services/youtube-downloader.js";
 import { pakidevRequest, assertSafeMediaUrl } from "../services/pakidev-api.js";
-import { getFootballMatches } from "../services/pakidev-football.js";
+import { getFootballMatches, getFootballMatchesForLeague } from "../services/pakidev-football.js";
 
 const YT_HOST = /(^|\.)(youtube\.com|youtu\.be)$/i;
 const EXAMS = new Set(["jamb", "waec", "neco"]);
+const PAKIDEV_LEAGUES = new Map([
+  ["epl", "epl"], ["premier league", "epl"], ["english premier league", "epl"],
+]);
+
+function pakidevLeagueForEdition(edition) {
+  const normalized = String(edition || "").toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  if (normalized === "all") return "";
+  return PAKIDEV_LEAGUES.get(normalized) || null;
+}
 
 function bad(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -211,7 +220,18 @@ export function registerEmmyDevRoutes(router, deps) {
 
   route("livescore", 20, async (req, res) => {
     const edition = param(req, "edition", { required: false, max: 20 });
-    if (edition) return res.json({ matches: await emmyGet("livescore", { edition }) });
+    if (edition) {
+      const league = pakidevLeagueForEdition(edition);
+      if (league !== null) {
+        try {
+          const result = league ? await getFootballMatchesForLeague(league) : await getFootballMatches();
+          return res.json({ matches: result.matches });
+        } catch {
+          console.error("Developer API PakiDev filtered football request failed; retaining Emmy fallback for this edition.");
+        }
+      }
+      return res.json({ matches: await emmyGet("livescore", { edition }) });
+    }
     const { matches } = await getFootballMatches();
     res.json({ matches });
   });

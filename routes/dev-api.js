@@ -48,6 +48,8 @@ import {
   getAnimeInfo,
 } from "../services/lookup.js";
 import { signDownloadToken, inspectDownloadToken, streamProxiedFile, sanitizeFilename } from "../services/download-proxy.js";
+import { pakidevRequest, assertSafeMediaUrl } from "../services/pakidev-api.js";
+import { collectUrls, deepFind, parseCount, parseDuration, pickAvatarUrl, pickMediaUrl, pickText, TITLE_KEYS, AUTHOR_KEYS, DURATION_KEYS } from "../services/media-extract.js";
 import { registerEmmyDevRoutes } from "./dev-api-emmy.js";
 import { registerPakidevAdditionalRoutes } from "./dev-api-pakidev.js";
 import { watermarkImageBuffer } from "../services/image-watermark.js";
@@ -76,6 +78,95 @@ const router = express.Router();
 
 const PUBLIC_BASE = "https://esteamstv.devs.surf";
 const DL_TTL_MS = 6 * 60 * 60 * 1000;
+
+function pakiImageUrls(result, input) {
+  return [...new Set(collectUrls(result)
+    .filter(({ url, path }) => url !== input && /(images?|photos?|pictures?|slides?)/i.test(path) && !/(thumbnail|thumb|cover|poster|avatar)/i.test(path))
+    .map(({ url }) => url))];
+}
+
+async function resolvePakiTikTokMedia(url) {
+  const result = await pakidevRequest("tiktok", { url });
+  const mediaType = String(result?.mediaType || "").toLowerCase();
+  const imagePost = /photo|image|carousel/.test(mediaType);
+  const videoUrl = imagePost ? null : pickMediaUrl(result, "video", url);
+  const images = imagePost ? pakiImageUrls(result, url) : [];
+  if (!videoUrl && !images.length) throw Object.assign(new Error("PakiDev returned no downloadable TikTok media."), { status: 502 });
+  return {
+    type: images.length ? "images" : "video",
+    title: pickText(result, TITLE_KEYS) || "tiktok-media",
+    author: pickText(result, AUTHOR_KEYS),
+    cover: pickMediaUrl(result, "thumb", url),
+    duration: parseDuration(deepFind(result, DURATION_KEYS)) || null,
+    videoUrl,
+    images,
+  };
+}
+
+async function resolvePakiInstagramMedia(url) {
+  const result = await pakidevRequest("instagram", { url });
+  const mediaType = String(result?.mediaType || "").toLowerCase();
+  const videoUrl = /photo|image|carousel/.test(mediaType) ? null : pickMediaUrl(result, "video", url);
+  const imageUrl = videoUrl ? null : (pakiImageUrls(result, url)[0] || pickMediaUrl(result, "image", url));
+  if (!videoUrl && !imageUrl) throw Object.assign(new Error("PakiDev returned no downloadable Instagram media."), { status: 502 });
+  return {
+    type: videoUrl ? "video" : "image",
+    videoUrl,
+    imageUrl,
+    title: (pickText(result, ["title", "caption", "description", "text"]) || "instagram-media").replace(/\s*•.*$/, "").trim().slice(0, 120),
+    caption: pickText(result, ["caption", "description", "text", ...TITLE_KEYS]) || null,
+  };
+}
+
+async function resolvePakiFacebookVideo(url) {
+  const result = await pakidevRequest("facebook", { url });
+  const formats = (Array.isArray(result?.formats) ? result.formats : [])
+    .map((format) => ({
+      url: pickMediaUrl(format, "video", url),
+      quality: pickText(format, ["quality", "resolution", "label", "name", "format"]) || "",
+    }))
+    .filter((format) => format.url);
+  const rank = (quality) => {
+    const pixels = Number((String(quality).match(/\d{3,4}/) || [])[0]) || 0;
+    return pixels || (/\bhd\b|high|best/i.test(quality) ? 1 : 0);
+  };
+  formats.sort((a, b) => rank(b.quality) - rank(a.quality));
+  const hd = formats[0]?.url || pickMediaUrl(result, "video", url);
+  const sd = formats[1]?.url || null;
+  if (!hd) throw Object.assign(new Error("PakiDev returned no downloadable Facebook video."), { status: 502 });
+  return { hd, sd, title: pickText(result, TITLE_KEYS) || "facebook-video" };
+}
+
+async function resolvePakiTikTokProfile(username) {
+  const handle = String(username || "").trim().replace(/^@/, "");
+  if (!handle) throw Object.assign(new Error("Missing username."), { status: 400 });
+  const result = await pakidevRequest("ttinfo", { username: handle });
+  const profileName = pickText(result, ["uniqueId", "unique_id", "username", "handle", "nickname", "name", "displayName"]);
+  const followers = parseCount(deepFind(result, ["followerCount", "followers", "fans"]));
+  if (!profileName && followers === null) throw Object.assign(new Error("PakiDev returned no TikTok profile data."), { status: 502 });
+  const uniqueId = pickText(result, ["uniqueId", "unique_id", "username", "handle"]) || handle;
+  const nickname = pickText(result, ["nickname", "name", "displayName"]) || uniqueId;
+  return {
+    uniqueId,
+    nickname,
+    verified: deepFind(result, ["verified", "isVerified"]) === true,
+    bio: pickText(result, ["signature", "bio", "description"]) || "",
+    avatar: pickAvatarUrl(result),
+    followers,
+    following: parseCount(deepFind(result, ["followingCount", "following"])),
+    likes: parseCount(deepFind(result, ["heartCount", "likeCount", "likes", "hearts", "heart"])),
+    videos: parseCount(deepFind(result, ["videoCount", "videos", "posts"])),
+  };
+}
+
+async function pakiFirst(label, primary, fallback) {
+  try {
+    return await primary();
+  } catch {
+    console.error(`Developer API PakiDev ${label} failed; using the existing provider fallback.`);
+    return fallback();
+  }
+}
 
 const DEFAULT_PROMO_NOTICE = "Visit our Channel: https://whatsapp.com/channel/0029VatAyCwFy72JdZXFPm29";
 const WHATSAPP_CHANNEL_URL = "https://whatsapp.com/channel/0029VatAyCwFy72JdZXFPm29";
@@ -387,7 +478,12 @@ router.get("/api/v1/dev/facebook", requireDevApiKey, facebookLimiter, async (req
   if (!url) return res.status(400).json({ error: "Missing url query parameter." });
 
   try {
-    const video = await resolveFacebookVideo(url);
+    const video = await pakiFirst("Facebook", async () => {
+      const result = await resolvePakiFacebookVideo(url);
+      await assertSafeMediaUrl(result.hd);
+      if (result.sd) await assertSafeMediaUrl(result.sd);
+      return result;
+    }, () => resolveFacebookVideo(url));
     const filename = sanitizeFilename(video.title);
     const out = { title: video.title };
     if (video.hd) {
@@ -408,7 +504,11 @@ router.get("/api/v1/dev/instagram", requireDevApiKey, instagramLimiter, async (r
   if (!url) return res.status(400).json({ error: "Missing url query parameter." });
 
   try {
-    const media = await resolveInstagramMedia(url);
+    const media = await pakiFirst("Instagram", async () => {
+      const result = await resolvePakiInstagramMedia(url);
+      await assertSafeMediaUrl(result.videoUrl || result.imageUrl);
+      return result;
+    }, () => resolveInstagramMedia(url));
     const filename = sanitizeFilename(media.title || "instagram-media");
     const out = { type: media.type, title: media.title, caption: media.caption };
     if (media.videoUrl) {
@@ -428,7 +528,12 @@ router.get("/api/v1/dev/tiktok", requireDevApiKey, tiktokLimiter, async (req, re
   if (!url) return res.status(400).json({ error: "Missing url query parameter." });
 
   try {
-    const media = await resolveTikTokMedia(url);
+    const media = await pakiFirst("TikTok", async () => {
+      const result = await resolvePakiTikTokMedia(url);
+      if (result.videoUrl) await assertSafeMediaUrl(result.videoUrl);
+      for (const imageUrl of result.images) await assertSafeMediaUrl(imageUrl);
+      return result;
+    }, () => resolveTikTokMedia(url));
     const filename = sanitizeFilename(media.title || "tiktok-media");
     const out = { type: media.type, title: media.title, author: media.author };
     if (media.videoUrl) {
@@ -451,7 +556,7 @@ router.get("/api/v1/dev/tiktokstalk", requireDevApiKey, tiktokstalkLimiter, asyn
   const username = String(req.query.username || "").trim();
   if (!username) return res.status(400).json({ error: "Missing username query parameter." });
   try {
-    res.json(await getTikTokProfile(username));
+    res.json(await pakiFirst("TikTok profile", () => resolvePakiTikTokProfile(username), () => getTikTokProfile(username)));
   } catch (err) {
     res.status(err.status || 502).json({ error: err.message || "Could not find that TikTok user." });
   }

@@ -1,41 +1,49 @@
-# PakiDev integration (YouTube MP3 / MP4 and selected Developer APIs)
+# PakiDev integration (YouTube MP3 / MP4 and verified Developer API replacements)
 
-Provider: https://api.pakidev.com (base `https://api.pakidev.com/v1`, header `x-api-key`, responses `{ ok, data }`).
+Provider reference: https://api.pakidev.com/endpoints. API base: `https://api.pakidev.com/v1`; requests use the backend-only `x-api-key` header and return an `{ ok, data }` envelope.
 
 ## Environment variables
+
 | Variable | Required | Purpose |
 |---|---|---|
-| `PAKIDEV_API_KEY` | yes | Provider key. Backend only. Never logged, never in a URL, never in a response. |
-| `PAKIDEV_YT_PATHS` | no | Comma list of PakiDev endpoint names to try for YouTube, in order. Default `youtube`. |
-| `PAKIDEV_API_BASE_URL` | no | Override the base URL (tests). |
+| `PAKIDEV_API_KEY` | yes | Provider key; backend only and never returned to clients. |
+| `PAKIDEV_YT_PATHS` | no | Ordered list of PakiDev endpoint names for YouTube. Defaults to `youtube`. |
+| `PAKIDEV_API_BASE_URL` | no | Optional base URL override for tests. |
 
-Without `PAKIDEV_API_KEY` the downloaders skip PakiDev and use the direct ytdl-core resolver, and callers see a clean error if that fails too.
+No new environment variables were added for this Developer API migration.
 
-## What changed
-- `services/pakidev-api.js` (new): the only code that talks to PakiDev. Safe error messages, 5 min cache, duplicate-request merging, circuit breaker (5 failures -> 30 s pause), public-address check on every returned media link.
-- `services/media-extract.js` (new): the provider-neutral link/title/duration helpers, moved out of `emmy-api.js` (which re-exports them, so TikTok/Instagram/Facebook are untouched).
-- `services/youtube-downloader.js`: Emmy and OmegaTech removed. Same exports and return shapes. Order: PakiDev, then direct ytdl-core.
-- `services/omegatech-api.js`: deleted.
-- `services/song.js`: title search now uses the existing `yt-search` package only.
-- `views/developers-api.js`, `views/developers-api-emmy.js`: documentation text no longer mentions Emmy/OmegaTech.
-- `services/auth.js`: API-key lookup cached 60 s (cleared on revoke), invalid keys cached 30 s, `lastUsedAt` written at most every 10 min.
-- `routes/dev-api.js`: any `sk_live_...` pattern is redacted from error bodies as a safety net.
-- `app.json`: documents `PAKIDEV_API_KEY`.
-- `routes/dev-api-emmy.js`: the existing Developer API Pinterest endpoint now calls PakiDev `/v1/pinterest`; the default Developer API live-score listing uses the existing PakiDev football adapter. Both keep their existing public route and response shape.
+## Verified Developer API changes
 
-Unchanged: all `/api/v1/dev/*` URLs, response shapes, key auth, plans, promo handling, usage counting, `/api/v1/dev/dl/:token`.
+All public `/api/v1/dev/*` paths, authentication, plan limits, promotional handling, usage tracking, response contracts, and the signed `/api/v1/dev/dl/:token` proxy remain in place. No dashboard layout or frontend design was changed.
 
-## Verify on your server (required before relying on it)
-    PAKIDEV_API_KEY=sk_live_... node scripts/pakidev-live-check.mjs
-    node --test test/pakidev-api.test.js
+| Existing Developer API route | PakiDev provider | Live verification and compatibility handling |
+|---|---|---|
+| `ytdl` | Existing `/v1/youtube` integration | Existing YouTube download adapter remains unchanged. |
+| `pinterest` | `/v1/pinterest` | HTTP 200 with a public photo result and `i.pinimg.com` image URL. The route validates and signs its download as before. |
+| `livescore` (no edition) | `/v1/football` | Existing adapter normalizes live, fixture, and result data to `{ matches }`; a prior live check returned 523 fixtures across 128 leagues. `live=1` returned zero games while none were in play at test time. |
+| `livescore` (`edition=epl` / Premier League aliases) | `/v1/football?league=epl` | `league=epl&type=fixtures` returned five EPL fixtures. Only the tested EPL edition and its Premier League aliases use the PakiDev adapter; other edition values and provider failures retain the existing Emmy path pending verification. |
+| `tiktok` | `/v1/tiktok` | HTTP 200, `ok:true`, video result with one direct media format. The route adapts the PakiDev result to the existing JSON fields and signed-download URL; existing resolver remains as a fallback. |
+| `tiktokstalk` | `/v1/ttinfo` | HTTP 200 with public TikTok profile fields; normalized to the existing profile response. Existing resolver remains as a fallback. |
+| `instagram` | `/v1/instagram` | HTTP 200 with video URL and MP4 formats (1280p and 1920p) for the public sample. Existing JSON contract and signed-download flow remain; previous resolver is the fallback. |
+| `facebook` | `/v1/facebook` | HTTP 200 with video URL and 720p/1080p MP4 formats. Formats are ranked into the existing HD/SD download fields; previous resolver is the fallback. |
 
-## Developer API migration checks
-- Pinterest: `GET /v1/pinterest?url=...` returned a photo for a public sample pin; the returned `pinimg.com` JPEG URL responded as an image. The site route validates Pinterest hosts and checks the upstream media URL before signing it.
-- Football live scores: `GET /v1/football?type=fixtures` returned 523 fixtures across 128 leagues. The existing adapter normalizes these into the Developer API's `{ matches }` response. Emmy remains for `edition`-filtered calls because the PakiDev `league` filter has not been verified as equivalent.
-- Spotify: `GET /v1/spotify?url=...` returned a matched track but no full downloadable formats; it exposed only a preview. The Developer API Spotify route therefore stays on Emmy.
-- No new environment variables were added; these routes use the existing backend-only `PAKIDEV_API_KEY`.
+PakiDev-first adapters are implemented only in the Developer API routes. Shared existing services are not globally reconfigured, so unrelated consumers keep their previous provider behavior.
 
-## Emmy integrations retained
-Within the Developer API, Spotify (full-track download), SoundCloud, web/image/YouTube/TikTok/Pinterest/GitHub search, YouTube channel analysis, 10-day forecast, exam past questions, compatible Edge TTS, and YouTube summarization remain on Emmy because the documented PakiDev endpoints were absent, insufficiently equivalent, or returned no full Spotify download. See `EMMY-API-INTEGRATION.md` for the per-route audit.
+## Tested candidates retained on Emmy
 
-Outside Developer API scope, the existing TikTok, Instagram, and Facebook site integrations remain unchanged.
+- Spotify: `/v1/spotify` succeeded for the tested track but returned `formats: []` with preview-only fields, so the full-track MP3 feature remains on Emmy.
+- SoundCloud: no equivalent download endpoint is listed in the current PakiDev catalog.
+- Web, image, YouTube, TikTok, Pinterest, and GitHub search: PakiDev's download, profile, transcript, and trending features are not equivalent keyword-search replacements.
+- YouTube channel analysis: `/v1/ytinfo` returns profile metrics but not the recent-video analysis requested by the existing endpoint.
+- Ten-day forecast: `/v1/weather` returned five forecast entries plus current conditions, not ten days.
+- Past questions: no JAMB/WAEC/NECO question-bank equivalent was documented.
+- Text to speech: `/v1/tts` returned HTTP 502 in the live check and uses a different POST/WAV/voice-ID contract; keep Emmy until a compatible endpoint succeeds.
+- YouTube summarization: `/v1/yttranscript` returned transcript text and segments, not a summary.
+
+## Full Emmy Developer API inventory
+
+The repository currently wires 27 distinct Emmy upstream endpoint names into this Developer API surface. Emmy's public provider catalog reported 198 total upstream endpoints, which should not be confused with endpoints implemented in this application. See [EMMY-API-INTEGRATION.md](EMMY-API-INTEGRATION.md) for the route-by-route audit and exact identifier groups.
+
+## Testing
+
+Live PakiDev checks were run against documented candidate endpoints using the existing backend key; no key was written to this repository. `node --check` and `git diff --check` are run before push. The full site suite is not run, per user instruction.
