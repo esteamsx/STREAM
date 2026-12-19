@@ -41,6 +41,40 @@ function streamValue(...values) {
   return "";
 }
 
+const STREAM_KEY_RE = /stream|hls|m3u8|playlist|broadcast/i;
+const MEDIA_URL_RE = /^https?:\/\/[^\s"']+\.(?:m3u8|mpd|mp4)(?:[?#][^\s"']*)?$/i;
+const NOT_STREAM_KEY_RE = /logo|image|img|icon|badge|flag|thumb|avatar|poster|photo/i;
+// Fallback when the provider names its stream fields differently: collect media URLs from the raw match.
+function scanStreamUrls(root) {
+  const found = [];
+  const seen = new Set();
+  const walk = (value, key, depth) => {
+    if (depth > 6 || found.length >= 8 || value == null) return;
+    if (typeof value === "string") {
+      const v = value.trim();
+      if (!/^https?:\/\//i.test(v) || NOT_STREAM_KEY_RE.test(key)) return;
+      if ((MEDIA_URL_RE.test(v) || STREAM_KEY_RE.test(key)) && !seen.has(v)) { seen.add(v); found.push(v); }
+      return;
+    }
+    if (typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
+    for (const [k, child] of Object.entries(value)) walk(child, STREAM_KEY_RE.test(k) ? k : (key && STREAM_KEY_RE.test(key) ? key : k), depth + 1);
+  };
+  walk(root, "", 0);
+  return found;
+}
+
+let lastMissingStreamLog = 0;
+function logMissingStreams(rawMatches) {
+  const missing = rawMatches.filter((raw, i) => {
+    const m = normalizeMatch(raw, i);
+    return m.status === "live" && !m.proxyStreamUrl && !m.streamUrl && !m.alternateStreams.length;
+  });
+  if (!missing.length || Date.now() - lastMissingStreamLog < 10 * 60 * 1000) return;
+  lastMissingStreamLog = Date.now();
+  console.warn(`[football] ${missing.length} live match(es) have no stream URL in the provider data. Field names on one of them: ${Object.keys(missing[0]).filter((k) => !k.startsWith("_")).join(", ")}`);
+}
+
 function numberOrNull(...values) {
   for (const value of values) {
     if (value === null || value === undefined || value === "") continue;
@@ -91,6 +125,11 @@ function normalizeMatch(match, index) {
     match.startTime, match.start_time, match.kickoff, match.kickoffTime, combinedDateTime, match.date, match.time, match.start,
     match.timestamp, match.kickoff_timestamp, match.startTimestamp, fixture.date, fixture.timestamp, match.datetime
   );
+  const scanned = scanStreamUrls(match);
+  const explicitProxy = streamValue(match.proxyStreamUrl, match.proxy_stream_url, match.stream, fixture.streamUrl, fixture.stream_url);
+  const explicitStream = streamValue(match.streamUrl, match.stream_url, match.m3u8, match.playUrl, match.play_url);
+  const proxyStreamUrl = explicitProxy || scanned.find((u) => u !== explicitStream) || "";
+  const streamUrl = explicitStream || scanned.find((u) => u !== proxyStreamUrl) || "";
   return {
     id: text(first(match.id, match.matchId, match.match_id, fixture.id), `pakidev-${index}`),
     league: text(first(match.league?.name, match.competition?.name, match.league, match.competition, match.tournament), "Football"),
@@ -104,8 +143,8 @@ function normalizeMatch(match, index) {
     startTime: isoDate(start),
     matchRound: text(first(match.round, match.matchRound, fixture.round)),
     _sourceType: match._sourceType,
-    proxyStreamUrl: streamValue(match.proxyStreamUrl, match.proxy_stream_url, match.stream, fixture.streamUrl, fixture.stream_url),
-    streamUrl: streamValue(match.streamUrl, match.stream_url, match.m3u8, match.playUrl, match.play_url),
+    proxyStreamUrl,
+    streamUrl,
     alternateStreams: (Array.isArray(match.alternateStreams) ? match.alternateStreams : Array.isArray(match.streams) ? match.streams : [])
       .map((stream) => ({ title: text(first(stream?.title, stream?.name, stream?.label)), url: streamValue(stream) }))
       .filter((stream) => stream.url),
@@ -152,6 +191,7 @@ async function fetchFootballMatches(queries) {
     ? extractMatches(response.value?.data ?? response.value).map((match) => ({ ...match, _sourceType: index === 0 ? "live" : queries[index].type }))
     : []);
   const matches = rawMatches.map(normalizeMatch).filter((match) => match.homeTeam && match.awayTeam);
+  logMissingStreams(rawMatches);
   const priority = { live: 3, fixtures: 2, results: 1 };
   const unique = [...matches.reduce((map, match) => {
     const key = match.id + "|" + match.homeTeam + "|" + match.awayTeam;
