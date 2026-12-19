@@ -107,7 +107,7 @@ input{font-family:inherit}
 .cr-prev{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:var(--card2);border:1px solid var(--border);margin-top:12px}
 .cr-prev img{width:48px;height:48px;border-radius:50%;object-fit:cover;flex-shrink:0;background:var(--card)}
 .cr-prev b{display:block;font-family:var(--font-display);font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cr-prev small{display:block;color:var(--muted);font-size:.74rem;margin-top:2px}.cr-prev .cr-prev-desc{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted2)}
+.cr-prev small{display:block;color:var(--muted);font-size:.74rem;margin-top:2px}
 .cr-emojis{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .cr-emoji{width:46px;height:46px;border-radius:13px;border:1px solid var(--border-strong);background:var(--card2);font-size:1.4rem;line-height:1;display:flex;align-items:center;justify-content:center;transition:transform .15s var(--ease),border-color .2s var(--ease),background .2s var(--ease)}
 .cr-emoji:active{transform:scale(.92)}
@@ -351,7 +351,7 @@ body:has(.cr-premium-overlay.show){overflow:hidden}
       </div>
       <div class="cr-prev cr-hide" id="crPrev">
         <img id="crPrevImg" alt="" referrerpolicy="no-referrer">
-        <div><b id="crPrevName"></b><small id="crPrevPost"></small><small class="cr-prev-desc" id="crPrevDesc"></small></div>
+        <div><b id="crPrevName"></b><small id="crPrevPost"></small></div>
       </div>
 
       <div id="reactBox" class="cr-field" style="margin-top:14px">
@@ -491,7 +491,6 @@ body:has(.cr-premium-overlay.show){overflow:hidden}
   const crPrevImg = document.getElementById('crPrevImg');
   const crPrevName = document.getElementById('crPrevName');
   const crPrevPost = document.getElementById('crPrevPost');
-  const crPrevDesc = document.getElementById('crPrevDesc');
   const reactBox = document.getElementById('reactBox');
   const pollBox = document.getElementById('pollBox');
   const crPollQ = document.getElementById('crPollQ');
@@ -780,7 +779,6 @@ body:has(.cr-premium-overlay.show){overflow:hidden}
     if (!LINK_RE.test(link)) return;
     crPrevName.textContent = 'Loading channel…';
     crPrevPost.textContent = 'Looking up channel information…';
-    crPrevDesc.textContent = '';
     crPrev.classList.remove('cr-hide');
     try {
       const p = await getJSON('/api/wa/preview?link=' + encodeURIComponent(link));
@@ -789,7 +787,6 @@ body:has(.cr-premium-overlay.show){overflow:hidden}
       crPrevImg.src = p.image || DEFAULT_IMG;
       crPrevName.textContent = p.name || 'WhatsApp Channel';
       crPrevPost.textContent = 'Post #' + p.postId;
-      crPrevDesc.textContent = p.description || '';
     } catch (err) { crPrev.classList.add('cr-hide'); }
     if (state.mode === 'vote') loadPoll(link);
   }

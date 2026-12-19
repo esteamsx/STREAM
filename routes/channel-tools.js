@@ -75,8 +75,7 @@ export function registerChannelRoutes(router, deps) {
     const prev = await ch.getChannelPreview(p.channelId);
     res.json({
       ok: true, postId: p.postId, name: (prev && prev.name) || "",
-      description: (prev && prev.description) || "",
-      image: prev && prev.imageUrl ? `/api/wa/preview-img?c=${p.channelId}` : null,
+      image: prev && (prev.imageUrl || prev.imageData) ? `/api/wa/preview-img?c=${p.channelId}` : null,
     });
   });
   router.get("/api/wa/preview-img", requireAuth, readLimiter, (req, res) => ch.pipeChannelImage(String(req.query.c || ""), res));
