@@ -7,6 +7,11 @@ const SITE_UI_CSS = "@keyframes skWave{0%{background-position:100% 0}100%{backgr
 const ES_EXTRA_CSS = `
 #esSiteUiOverlays .mpv-avatar{position:relative}
 #esSiteUiOverlays .mpv-avatar-stats-hitarea{position:absolute;inset:0;z-index:1;border:0;border-radius:50%;padding:0;background:transparent;cursor:pointer}
+#esSiteUiOverlays .overlay-action{width:100%;min-height:42px;padding:11px 14px;border:1px solid rgba(0,224,255,.3);border-radius:11px;background:linear-gradient(155deg,rgba(255,255,255,.16),rgba(255,255,255,.05) 55%),rgba(255,255,255,.04);color:var(--text);font:700 .86rem var(--font-body);cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:background .18s,border-color .18s,transform .18s,opacity .18s}
+#esSiteUiOverlays .overlay-action:hover:not(:disabled){background:linear-gradient(135deg,rgba(0,224,255,.18),rgba(124,92,255,.14));border-color:rgba(0,224,255,.52);transform:translateY(-1px)}
+#esSiteUiOverlays .overlay-action:disabled{opacity:.48;cursor:not-allowed;transform:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+:root[data-theme="light"] #esSiteUiOverlays .overlay-action{background:linear-gradient(155deg,rgba(255,255,255,.78),rgba(255,255,255,.3) 55%),rgba(255,255,255,.36);border-color:rgba(0,120,145,.25);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
+:root[data-theme="light"] #esSiteUiOverlays .overlay-action:hover:not(:disabled){background:linear-gradient(135deg,rgba(0,160,190,.15),rgba(124,92,255,.1));border-color:rgba(0,120,145,.45)}
 .es-nav-hidden{display:none!important}
 #esBottomNav{transition:transform .22s var(--ease)}
 .es-menu-fab{transition:opacity .2s var(--ease),transform .15s var(--ease)}

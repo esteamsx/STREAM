@@ -276,12 +276,14 @@
             font-size:0.75rem;
             color:var(--muted2);
         }
-        .fb-verify-overlay{position:fixed;inset:0;z-index:250;display:none;align-items:center;justify-content:center;padding:22px;background:rgba(5,7,16,.72);backdrop-filter:blur(12px)}
-        .fb-verify-overlay.show{display:flex;animation:fbFadeIn .18s ease-out}
-        .fb-verify-overlay::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 42%,rgba(0,224,255,.14),transparent 38%);animation:fbOverlayPulse 2.6s ease-in-out infinite}
-        .fb-verify-card{position:relative;width:min(100%,420px);padding:25px 21px;border:1px solid rgba(255,255,255,.2);border-radius:18px;background:linear-gradient(155deg,rgba(255,255,255,.15),rgba(255,255,255,.04) 46%),var(--card);box-shadow:0 24px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.25)}
-        .fb-verify-card h2{text-align:center;font-family:var(--font-display);font-size:1.15rem;margin-bottom:7px}.fb-verify-card p{text-align:center;color:var(--muted);font-size:.8rem;line-height:1.5;margin-bottom:15px}.fb-verify-close{position:absolute;right:12px;top:10px;border:0;background:transparent;color:var(--muted);font-size:1.4rem;cursor:pointer}.fb-verify-btn{width:100%;margin-top:15px;border:0;border-radius:11px;padding:12px;background:linear-gradient(90deg,var(--accent),var(--accent2));color:#04121a;font-weight:800;cursor:pointer}.fb-verify-btn:disabled{opacity:.42;cursor:not-allowed}.fb-verify-msg{text-align:center;min-height:1.1em;margin-top:9px;font-size:.75rem;color:var(--red)}
-        @keyframes fbFadeIn{from{opacity:0}to{opacity:1}}@keyframes fbOverlayPulse{0%,100%{opacity:.45;transform:scale(.98)}50%{opacity:1;transform:scale(1.04)}}
+        .fb-verify-overlay.show{animation:fbFadeIn .18s ease-out}
+        #esSiteUiOverlays .overlay-card.fb-verify-card{position:relative;width:min(100%,420px);max-width:420px;max-height:90dvh;overflow:auto;text-align:center}
+        #esSiteUiOverlays .fb-verify-card h2{margin:0 0 7px;text-align:center}
+        #esSiteUiOverlays .fb-verify-card p{text-align:center;color:var(--muted);font-size:.8rem;line-height:1.5;margin:0}
+        #esSiteUiOverlays .fb-verify-card altcha-widget{display:block;margin:12px auto 0;max-width:100%}
+        .fb-verify-close{position:absolute;right:12px;top:10px;z-index:1}
+        .fb-verify-msg{text-align:center;min-height:1.1em;margin-top:9px;font-size:.75rem;color:var(--red)}
+        @keyframes fbFadeIn{from{opacity:0}to{opacity:1}}
 
         .idle-overlay {
             position:absolute;
@@ -1068,16 +1070,16 @@
     </div>
 </div>
 
-<div class="fb-verify-overlay" id="fbVerifyOverlay" aria-hidden="true">
-    <div class="fb-verify-card" role="dialog" aria-modal="true" aria-labelledby="fbVerifyTitle">
-        <button class="fb-verify-close" id="fbVerifyClose" type="button" aria-label="Close">×</button>
-        <h2 id="fbVerifyTitle">Confirm you are not a robot</h2>
-        <p>Complete the verification below before opening the stream.</p>
-        <altcha-widget id="fbAltcha" challengeurl="/api/captcha/challenge" workers="4"></altcha-widget>
-        <button class="fb-verify-btn" id="fbVerifyBtn" type="button" disabled>Verify and continue</button>
-        <div class="fb-verify-msg" id="fbVerifyMsg"></div>
+    <div class="page-overlay fb-verify-overlay" id="fbVerifyOverlay" aria-hidden="true">
+        <div class="overlay-card fb-verify-card" role="dialog" aria-modal="true" aria-labelledby="fbVerifyTitle">
+            <button class="flist-close fb-verify-close" id="fbVerifyClose" type="button" aria-label="Close">×</button>
+            <h2 class="overlay-title" id="fbVerifyTitle">Confirm you are not a robot</h2>
+            <p class="overlay-sub">Complete the check, then select Verify and continue to open the stream.</p>
+            <altcha-widget id="fbAltcha" challengeurl="/api/captcha/challenge" workers="4"></altcha-widget>
+            <button class="overlay-action fb-verify-btn" id="fbVerifyBtn" type="button" disabled>Verify and continue</button>
+            <div class="fb-verify-msg" id="fbVerifyMsg"></div>
+        </div>
     </div>
-</div>
 
 <script nonce="__CSP_NONCE__">
     const API_URL = '/api/football/matches';
@@ -1557,6 +1559,9 @@
     let fbVerificationBusy = false;
     let fbAltchaValue = '';
     function showVerification(url) {
+        const sharedOverlayRoot = document.getElementById('esSiteUiOverlays');
+        if (sharedOverlayRoot && fbVerifyOverlay.parentElement !== sharedOverlayRoot) sharedOverlayRoot.appendChild(fbVerifyOverlay);
+        fbVerifyOverlay.style.zIndex = '1300';
         pendingStream = url;
         fbVerifyMsg.textContent = '';
         if (fbVerifyOverlay.classList.contains('show')) return;
