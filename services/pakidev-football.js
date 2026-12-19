@@ -13,6 +13,18 @@ function first(...values) {
   return values.find((value) => value !== undefined && value !== null && String(value).trim() !== "");
 }
 
+function imageValue(...values) {
+  for (const value of values) {
+    if (!value) continue;
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "object") {
+      const nested = imageValue(value.url, value.src, value.href, value.logo, value.image, value.imageUrl, value.image_url);
+      if (nested) return nested;
+    }
+  }
+  return "";
+}
+
 function numberOrNull(...values) {
   for (const value of values) {
     if (value === null || value === undefined || value === "") continue;
@@ -24,7 +36,9 @@ function numberOrNull(...values) {
 
 function isoDate(value) {
   if (!value) return null;
-  const date = new Date(value);
+  const numeric = typeof value === "number" || (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value.trim()));
+  const n = numeric ? Number(value) : NaN;
+  const date = Number.isFinite(n) ? new Date(n < 100000000000 ? n * 1000 : n) : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
@@ -43,15 +57,18 @@ function normalizeMatch(match, index) {
   const away = match.away || teams.away || match.awayTeam || match.away_team || {};
   const score = match.score || match.scores || {};
   const fixture = match.fixture || {};
-  const start = first(match.startTime, match.start_time, match.kickoff, match.date, match.time, match.start, fixture.date, match.datetime);
+  const start = first(
+    match.startTime, match.start_time, match.kickoff, match.kickoffTime, match.date, match.time, match.start,
+    match.timestamp, match.kickoff_timestamp, match.startTimestamp, fixture.date, fixture.timestamp, match.datetime
+  );
   return {
     id: text(first(match.id, match.matchId, match.match_id, fixture.id), `pakidev-${index}`),
     league: text(first(match.league?.name, match.competition?.name, match.league, match.competition, match.tournament), "Football"),
     status: normalizeStatus(match),
-    homeTeam: text(first(home.name, home.team?.name, match.home_name, match.home), "Home"),
-    awayTeam: text(first(away.name, away.team?.name, match.away_name, match.away), "Away"),
-    homeTeamLogo: text(first(home.logo, home.image, home.team?.logo, match.home_logo)),
-    awayTeamLogo: text(first(away.logo, away.image, away.team?.logo, match.away_logo)),
+    homeTeam: text(first(home.name, home.team?.name, match.home_name, match.homeTeamName, match.home), "Home"),
+    awayTeam: text(first(away.name, away.team?.name, match.away_name, match.awayTeamName, match.away), "Away"),
+    homeTeamLogo: imageValue(home.logo, home.image, home.icon, home.badge, home.team?.logo, home.team?.image, match.home_logo, match.homeLogo, match.home_image, match.homeImage),
+    awayTeamLogo: imageValue(away.logo, away.image, away.icon, away.badge, away.team?.logo, away.team?.image, match.away_logo, match.awayLogo, match.away_image, match.awayImage),
     homeScore: numberOrNull(score.home, score.fulltime?.home, match.homeScore, match.home_score, match.goals?.home),
     awayScore: numberOrNull(score.away, score.fulltime?.away, match.awayScore, match.away_score, match.goals?.away),
     startTime: isoDate(start),

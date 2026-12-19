@@ -1194,11 +1194,17 @@
         fbLoading.textContent = text;
     }
 
+    function logoSrc(value) {
+        if (!value) return '';
+        if (/^data:image\//i.test(value)) return value;
+        return /^https?:\/\//i.test(value) ? `/api/football/logo?url=${encodeURIComponent(value)}` : value;
+    }
+
     function matchCardHtml(m) {
         const status = m.status || 'upcoming';
         const hasStream = !!(m.proxyStreamUrl || m.streamUrl || (m.alternateStreams && m.alternateStreams.length));
-        const homeLogo = m.homeTeamLogo || '';
-        const awayLogo = m.awayTeamLogo || '';
+        const homeLogo = logoSrc(m.homeTeamLogo);
+        const awayLogo = logoSrc(m.awayTeamLogo);
         const homeScore = m.homeScore ?? '-';
         const awayScore = m.awayScore ?? '-';
         const time = m.startTime ? new Date(m.startTime).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
@@ -1210,12 +1216,12 @@
                     </div>
                     <div class="teams">
                         <div class="team">
-                            ${homeLogo ? `<img src="${homeLogo}" alt="${m.homeTeam}" loading="lazy">` : ''}
+                            ${homeLogo ? `<img src="${homeLogo}" alt="${m.homeTeam}" loading="lazy" onerror="this.style.display='none'">` : ''}
                             <span class="name">${m.homeTeam || '?'}</span>
                         </div>
                         <div class="score">${homeScore} - ${awayScore}</div>
                         <div class="team">
-                            ${awayLogo ? `<img src="${awayLogo}" alt="${m.awayTeam}" loading="lazy">` : ''}
+                            ${awayLogo ? `<img src="${awayLogo}" alt="${m.awayTeam}" loading="lazy" onerror="this.style.display='none'">` : ''}
                             <span class="name">${m.awayTeam || '?'}</span>
                         </div>
                     </div>
@@ -1284,8 +1290,8 @@
             const m = featuredMatch;
             const status = m.status || 'upcoming';
             const hasStream = !!(m.proxyStreamUrl || m.streamUrl || (m.alternateStreams && m.alternateStreams.length));
-            const homeLogo = m.homeTeamLogo || '';
-            const awayLogo = m.awayTeamLogo || '';
+            const homeLogo = logoSrc(m.homeTeamLogo);
+            const awayLogo = logoSrc(m.awayTeamLogo);
             const homeScore = m.homeScore ?? '-';
             const awayScore = m.awayScore ?? '-';
             const time = m.startTime ? new Date(m.startTime).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
@@ -1300,12 +1306,12 @@
                     </div>
                     <div class="teams">
                         <div class="team">
-                            ${homeLogo ? `<img src="${homeLogo}" alt="${m.homeTeam}">` : ''}
+                            ${homeLogo ? `<img src="${homeLogo}" alt="${m.homeTeam}" onerror="this.style.display='none'">` : ''}
                             <span class="name">${m.homeTeam || '?'}</span>
                         </div>
                         <div class="score">${homeScore} - ${awayScore}</div>
                         <div class="team">
-                            ${awayLogo ? `<img src="${awayLogo}" alt="${m.awayTeam}">` : ''}
+                            ${awayLogo ? `<img src="${awayLogo}" alt="${m.awayTeam}" onerror="this.style.display='none'">` : ''}
                             <span class="name">${m.awayTeam || '?'}</span>
                         </div>
                     </div>
@@ -1343,9 +1349,9 @@
         const detail = document.getElementById('matchDetail');
         detail.style.display = 'block';
         document.getElementById('detailLeague').textContent = match.league || 'Unknown';
-        document.getElementById('detailHomeLogo').src = match.homeTeamLogo || '';
+        document.getElementById('detailHomeLogo').src = logoSrc(match.homeTeamLogo);
         document.getElementById('detailHomeName').textContent = match.homeTeam || '?';
-        document.getElementById('detailAwayLogo').src = match.awayTeamLogo || '';
+        document.getElementById('detailAwayLogo').src = logoSrc(match.awayTeamLogo);
         document.getElementById('detailAwayName').textContent = match.awayTeam || '?';
         document.getElementById('detailScore').textContent = `${match.homeScore ?? '-'} - ${match.awayScore ?? '-'}`;
         document.getElementById('detailStatus').textContent = match.status || 'Unknown';
@@ -1391,9 +1397,9 @@
         liveBadge.textContent = match.status === 'live' ? 'LIVE' : match.status === 'upcoming' ? 'UPCOMING' : 'FINISHED';
         liveBadge.style.background = match.status === 'live' ? 'var(--red)' : match.status === 'upcoming' ? 'var(--amber)' : 'var(--muted2)';
 
-        homeLogo.src = match.homeTeamLogo || '';
+        homeLogo.src = logoSrc(match.homeTeamLogo);
         homeLogo.alt = match.homeTeam;
-        awayLogo.src = match.awayTeamLogo || '';
+        awayLogo.src = logoSrc(match.awayTeamLogo);
         awayLogo.alt = match.awayTeam;
         matchTime.textContent = match.startTime ? new Date(match.startTime).toLocaleString() : '';
 

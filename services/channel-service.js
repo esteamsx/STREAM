@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { db } from "../config/firebase.js";
 import { requestPakidevExtra } from "./pakidev-extra-api.js";
+import { assertPublicHttpUrl } from "./url-safety.js";
 /* WhatsApp channel reactions and poll votes.
 
    The provider's base URL and the account tokens are NOT in the code or in env variables. They live in
@@ -365,6 +366,27 @@ function metaTag(html, prop) {
   return m ? decodeHtml(m[1]) : "";
 }
 const imageHostOk = (u) => { try { const x = new URL(u); return x.protocol === "https:" && /(^|\.)(whatsapp\.net|whatsapp\.com|fbcdn\.net|facebook\.com)$/i.test(x.hostname); } catch { return false; } };
+function imagePayload(value, typeHint = "") {
+  if (!value) return null;
+  if (typeof value === "object") {
+    const type = value.mime || value.mimeType || value.contentType || value.type || typeHint;
+    for (const key of ["url", "src", "href", "imageUrl", "image_url", "data", "base64", "content", "img", "image"]) {
+      const found = imagePayload(value[key], type);
+      if (found) return found;
+    }
+    return null;
+  }
+  const raw = String(value).trim();
+  if (!raw) return null;
+  const inline = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i.exec(raw);
+  if (inline) return { kind: "data", type: inline[1].toLowerCase(), value: inline[2].replace(/\s+/g, "") };
+  if (/^https?:\/\//i.test(raw)) return { kind: "url", value: raw };
+  if (/^[a-z0-9+/=\s]{100,}$/i.test(raw)) {
+    const type = /^iVBOR/i.test(raw) ? "image/png" : /^\/9j\//.test(raw) ? "image/jpeg" : /^R0lGOD/i.test(raw) ? "image/gif" : typeHint;
+    if (type && /^image\//i.test(type)) return { kind: "data", type: type.toLowerCase(), value: raw.replace(/\s+/g, "") };
+  }
+  return null;
+}
 
 export async function getChannelPreview(channelId) {
   if (!/^[A-Za-z0-9]{10,40}$/.test(channelId)) return null;
@@ -375,14 +397,20 @@ export async function getChannelPreview(channelId) {
   try {
     const result = await requestPakidevExtra("wachannel", { url: `https://whatsapp.com/channel/${channelId}` }, { timeoutMs: 10000 });
     const source = result?.data || result || {};
-    const rawImage = String(source.img || source.image || source.imageUrl || source.image_url || source.picture || source.avatar || source.photo || "").trim();
-    const inlineImage = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i.exec(rawImage);
+    const payload = imagePayload(source.img || source.image || source.imageUrl || source.image_url || source.picture || source.avatar || source.photo || source.channel?.img || source.channel?.image || source.data?.img);
+    let imageUrl = "", imageData = null, imageType = "";
+    if (payload?.kind === "url") {
+      try { imageUrl = (await assertPublicHttpUrl(payload.value)).toString(); } catch { imageUrl = ""; }
+    } else if (payload?.kind === "data" && payload.value.length * 0.75 <= MAX_IMG) {
+      imageData = Buffer.from(payload.value, "base64");
+      imageType = payload.type;
+    }
     data = {
       channelId,
       name: String(source.name || source.channelName || source.title || "").trim().slice(0, 100),
-      imageUrl: inlineImage ? "" : (imageHostOk(rawImage) ? rawImage : ""),
-      imageData: inlineImage ? Buffer.from(inlineImage[2].replace(/\s+/g, ""), "base64") : null,
-      imageType: inlineImage ? inlineImage[1].toLowerCase() : "",
+      imageUrl,
+      imageData,
+      imageType,
     };
     fetched = true;
   } catch (err) {
