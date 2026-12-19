@@ -1,5 +1,7 @@
 import { emmyGet, pickMediaUrl, pickText, deepFind, parseDuration, TITLE_KEYS, DURATION_KEYS } from "../services/emmy-api.js";
 import { fetchYoutubeMp3, fetchYoutubeMp4, normalizeVideoQuality } from "../services/youtube-downloader.js";
+import { pakidevRequest, assertSafeMediaUrl } from "../services/pakidev-api.js";
+import { getFootballMatches } from "../services/pakidev-football.js";
 
 const YT_HOST = /(^|\.)(youtube\.com|youtu\.be)$/i;
 const EXAMS = new Set(["jamb", "waec", "neco"]);
@@ -136,12 +138,16 @@ export function registerEmmyDevRoutes(router, deps) {
 
   route("pinterest", 15, async (req, res) => {
     const url = param(req, "url");
-    requireHttpUrl(url);
-    const result = await emmyGet("pinterest-dl", { pinUrl: url });
+    const parsed = requireHttpUrl(url);
+    if (!/(^|\.)pinterest\.com$|(^|\.)pin\.it$/i.test(parsed.hostname)) {
+      throw bad("url must be a Pinterest pin or pin.it link.");
+    }
+    const result = await pakidevRequest("pinterest", { url });
     const video = pickMediaUrl(result, "video", url);
     const image = video ? null : pickMediaUrl(result, "image", url);
     const media = video || image;
     if (!media) throw bad("No downloadable media found on that pin.", 404);
+    await assertSafeMediaUrl(media);
     const title = pickText(result, TITLE_KEYS) || "pinterest-media";
     const mime = mimeFor(media, video ? "video/mp4" : "image/jpeg");
     const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/gif" ? "gif" : video ? "mp4" : "jpg";
@@ -205,7 +211,9 @@ export function registerEmmyDevRoutes(router, deps) {
 
   route("livescore", 20, async (req, res) => {
     const edition = param(req, "edition", { required: false, max: 20 });
-    res.json({ matches: await emmyGet("livescore", { edition }) });
+    if (edition) return res.json({ matches: await emmyGet("livescore", { edition }) });
+    const { matches } = await getFootballMatches();
+    res.json({ matches });
   });
 
   route("forecast", 20, async (req, res) => {

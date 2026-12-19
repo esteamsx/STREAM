@@ -20,11 +20,23 @@ No key or secret is stored in the code.
 | Instagram download | snapsave, igexport, aio-rapidapi | page scrape |
 | Facebook download | fbdown | page scrape |
 
-## New Developer API endpoints (16)
-ytdl, spotify, soundcloud, pinterest (downloaders); websearch, imagesearch, ytsearch, tiktoksearch,
-pinterestsearch, githubsearch, ytchannel, livescore, forecast, pastquestions (lookup); tts (tools); ytsummary (AI).
-They use the existing API-key auth, plan limits, promo handling and the signed `/api/v1/dev/dl/:token` proxy,
-and appear automatically on the Developer API page (cards, docs, Try it).
+## Developer API provider audit
+The Developer API keeps all existing `/api/v1/dev/*` paths, API-key auth, plan limits, promo handling, response shapes, and the signed `/api/v1/dev/dl/:token` proxy. Its 16 listings remain on the same dashboard and documentation cards.
+
+| Developer API | Provider status | Verification / reason |
+|---|---|---|
+| `ytdl` | PakiDev (existing) | Already uses the PakiDev YouTube integration. |
+| `pinterest` | Migrated to PakiDev `/v1/pinterest` | Live request returned a Pinterest photo; its `pinimg.com` JPEG URL was reachable. The existing signed-download response is preserved. |
+| `livescore` | PakiDev by default; Emmy retained for `edition` requests | PakiDev's live/fixture endpoint returned 523 fixtures across 128 leagues and the existing `{ matches }` response is preserved. Its `league` filter was not verified as equivalent to Emmy's `edition` filter, so edition-specific requests still use Emmy. |
+| `spotify` | Retained on Emmy | PakiDev `/v1/spotify` returned no downloadable formats (`formats: []`) for the tested track and only a preview, so it is not equivalent to the full-track MP3 route. |
+| `soundcloud` | Retained on Emmy | No equivalent SoundCloud downloader was documented in PakiDev's current endpoint catalog. |
+| `websearch`, `imagesearch`, `ytsearch`, `tiktoksearch`, `pinterestsearch`, `githubsearch`, `ytchannel` | Retained on Emmy | No matching search/channel-analysis endpoints were documented in PakiDev's current endpoint catalog. |
+| `forecast` | Retained on Emmy | PakiDev documents a five-day city forecast; this route promises a 10-day forecast. |
+| `pastquestions` | Retained on Emmy | No JAMB/WAEC/NECO question-bank equivalent was documented. |
+| `tts` | Retained on Emmy | PakiDev's documented TTS is POST/WAV with a different voice contract; no compatible response path was verified. |
+| `ytsummary` | Retained on Emmy | PakiDev's YouTube transcript endpoint is not a video summarizer. |
+
+Outside this Developer API scope, the TikTok, Instagram, and Facebook site integrations remain unchanged on their existing Emmy/fallback paths.
 
 ## Verify on your server
     node --test                         # unit/integration tests (mock Emmy server)
