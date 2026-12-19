@@ -391,6 +391,22 @@ function imagePayload(value, typeHint = "") {
   return null;
 }
 
+function channelImagePayload(source) {
+  const candidates = [
+    source?.img, source?.image, source?.imageUrl, source?.image_url, source?.picture, source?.avatar,
+    source?.photo, source?.profilePicture, source?.profile_picture, source?.thumbnail, source?.logo, source?.icon,
+    source?.channel?.img, source?.channel?.image, source?.channel?.imageUrl, source?.channel?.image_url,
+    source?.channel?.picture, source?.channel?.avatar, source?.channel?.photo,
+    source?.channelInfo?.img, source?.channelInfo?.image, source?.channelInfo?.imageUrl,
+    source?.channel_data?.img, source?.channel_data?.image, source?.data?.img, source?.data?.image, source?.data,
+  ];
+  for (const candidate of candidates) {
+    const payload = imagePayload(candidate);
+    if (payload) return payload;
+  }
+  return null;
+}
+
 export async function getChannelPreview(channelId) {
   if (!/^[A-Za-z0-9]{10,40}$/.test(channelId)) return null;
   const hit = previewCache.get(channelId);
@@ -399,8 +415,9 @@ export async function getChannelPreview(channelId) {
   let fetched = false;
   try {
     const result = await requestPakidevExtra("wachannel", { url: `https://whatsapp.com/channel/${channelId}` }, { timeoutMs: 10000 });
-    const source = result?.data || result || {};
-    const payload = imagePayload(source.img || source.image || source.imageUrl || source.image_url || source.picture || source.avatar || source.photo || source.channel?.img || source.channel?.image || source.data?.img);
+    const sourceValue = result?.data || result || {};
+    const source = Array.isArray(sourceValue) ? (sourceValue[0] || {}) : sourceValue;
+    const payload = channelImagePayload(source);
     let imageUrl = "", imageData = null, imageType = "";
     if (payload?.kind === "url") {
       try { imageUrl = (await assertPublicHttpUrl(payload.value)).toString(); } catch { imageUrl = ""; }

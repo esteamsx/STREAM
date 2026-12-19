@@ -1516,12 +1516,7 @@
     let fbAltchaValue = '';
     function requestStreamPlayback(url) {
         if (!url) return;
-        if (streamAccess) return playStream(url);
-        pendingStream = url;
-        fbVerifyMsg.textContent = '';
-        fbVerifyOverlay.classList.add('show');
-        fbVerifyOverlay.setAttribute('aria-hidden', 'false');
-        fbVerifyBtn.disabled = !fbAltchaValue;
+        playStream(url);
     }
     function closeVerification() {
         if (!fbVerificationBusy) {

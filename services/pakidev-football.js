@@ -25,6 +25,22 @@ function imageValue(...values) {
   return "";
 }
 
+function streamValue(...values) {
+  for (const value of values) {
+    if (!value) continue;
+    if (typeof value === "string" && /^https?:\/\//i.test(value.trim())) return value.trim();
+    if (Array.isArray(value)) {
+      const nested = value.map((item) => streamValue(item)).find(Boolean);
+      if (nested) return nested;
+    }
+    if (typeof value === "object") {
+      const nested = streamValue(value.url, value.src, value.href, value.stream, value.streamUrl, value.stream_url, value.m3u8);
+      if (nested) return nested;
+    }
+  }
+  return "";
+}
+
 function numberOrNull(...values) {
   for (const value of values) {
     if (value === null || value === undefined || value === "") continue;
@@ -37,11 +53,20 @@ function numberOrNull(...values) {
 function isoDate(value) {
   if (!value) return null;
   if (typeof value === "object") {
-    const combined = value.date && value.time ? `${value.date}T${value.time}` : first(value.iso, value.datetime, value.startTime, value.start_time, value.date, value.timestamp, value.time);
+    const combined = value.date && value.time ? `${value.date}T${value.time}` : first(value.iso, value.datetime, value.startTime, value.start_time, value.kickoff, value.date, value.timestamp, value.time);
     return isoDate(combined);
   }
   const numeric = typeof value === "number" || (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value.trim()));
   const n = numeric ? Number(value) : NaN;
+  if (!Number.isFinite(n)) {
+    const raw = String(value).trim();
+    const dayFirst = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[ T](.+))?$/.exec(raw);
+    if (dayFirst) {
+      const [, day, month, year, time = "00:00"] = dayFirst;
+      const parsed = new Date(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}T${time}`);
+      if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+    }
+  }
   const date = Number.isFinite(n) ? new Date(n < 100000000000 ? n * 1000 : n) : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
@@ -78,6 +103,12 @@ function normalizeMatch(match, index) {
     awayScore: numberOrNull(score.away, score.fulltime?.away, match.awayScore, match.away_score, match.goals?.away),
     startTime: isoDate(start),
     matchRound: text(first(match.round, match.matchRound, fixture.round)),
+    _sourceType: match._sourceType,
+    proxyStreamUrl: streamValue(match.proxyStreamUrl, match.proxy_stream_url, match.stream, fixture.streamUrl, fixture.stream_url),
+    streamUrl: streamValue(match.streamUrl, match.stream_url, match.m3u8, match.playUrl, match.play_url),
+    alternateStreams: (Array.isArray(match.alternateStreams) ? match.alternateStreams : Array.isArray(match.streams) ? match.streams : [])
+      .map((stream) => ({ title: text(first(stream?.title, stream?.name, stream?.label)), url: streamValue(stream) }))
+      .filter((stream) => stream.url),
   };
 }
 
@@ -121,7 +152,13 @@ async function fetchFootballMatches(queries) {
     ? extractMatches(response.value?.data ?? response.value).map((match) => ({ ...match, _sourceType: index === 0 ? "live" : queries[index].type }))
     : []);
   const matches = rawMatches.map(normalizeMatch).filter((match) => match.homeTeam && match.awayTeam);
-  const unique = [...new Map(matches.map((match) => [match.id + "|" + match.homeTeam + "|" + match.awayTeam, match])).values()];
+  const priority = { live: 3, fixtures: 2, results: 1 };
+  const unique = [...matches.reduce((map, match) => {
+    const key = match.id + "|" + match.homeTeam + "|" + match.awayTeam;
+    const previous = map.get(key);
+    if (!previous || priority[match._sourceType] > priority[previous._sourceType]) map.set(key, match);
+    return map;
+  }, new Map()).values()].map(({ _sourceType, ...match }) => match);
   return { matches: unique, updatedAt: new Date().toISOString() };
 }
 
