@@ -48,6 +48,7 @@ ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS last_rollover_at bigint;
 ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS source_version_id text;
 ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS source_version_no integer;
 ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS user_config jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS duration_days integer;
 CREATE INDEX IF NOT EXISTS bot_deployments_expiry_idx ON bot_deployments (expires_at) WHERE expires_at IS NOT NULL;
 CREATE TABLE IF NOT EXISTS bot_source_versions (
   id             text PRIMARY KEY,
@@ -111,7 +112,7 @@ const COLUMNS = {
   repairCount: "repair_count", autoRestartDisabled: "auto_restart_disabled", phaseStartedAt: "phase_started_at",
   nextCheckAt: "next_check_at", updatedAt: "updated_at",
   planTier: "plan_tier", planSyncedAt: "plan_synced_at", activatedAt: "activated_at", expiresAt: "expires_at", expiredAt: "expired_at",
-  rolloverCount: "rollover_count", lastRolloverAt: "last_rollover_at", sourceVersionId: "source_version_id", sourceVersionNo: "source_version_no", userConfig: "user_config",
+  rolloverCount: "rollover_count", lastRolloverAt: "last_rollover_at", durationDays: "duration_days", sourceVersionId: "source_version_id", sourceVersionNo: "source_version_no", userConfig: "user_config",
 };
 
 export function rowToBot(row) {
@@ -124,7 +125,7 @@ export function rowToBot(row) {
     repairCount: row.repair_count, autoRestartDisabled: row.auto_restart_disabled, phaseStartedAt: row.phase_started_at,
     nextCheckAt: row.next_check_at, createdAt: row.created_at, updatedAt: row.updated_at,
     planTier: row.plan_tier, planSyncedAt: row.plan_synced_at, activatedAt: row.activated_at, expiresAt: row.expires_at, expiredAt: row.expired_at,
-    rolloverCount: row.rollover_count, lastRolloverAt: row.last_rollover_at, sourceVersionId: row.source_version_id, sourceVersionNo: row.source_version_no, userConfig: row.user_config || {},
+  rolloverCount: row.rollover_count, lastRolloverAt: row.last_rollover_at, durationDays: row.duration_days == null ? null : Number(row.duration_days), sourceVersionId: row.source_version_id, sourceVersionNo: row.source_version_no, userConfig: row.user_config || {},
   };
 }
 
@@ -137,7 +138,7 @@ export function publicBot(bot, { admin = false, extra = {} } = {}) {
     id: bot.id, label: bot.label, phoneNumber: bot.phoneNumber, status: bot.status,
     pairingCode: bot.pairingCode ?? null, pairingCodeAt: bot.pairingCodeAt ?? null, connectedAt: bot.connectedAt ?? null,
     lastError: bot.lastError ?? null, stoppedByUser: !!bot.stoppedByUser, createdAt: bot.createdAt, updatedAt: bot.updatedAt,
-    plan: bot.planTier, expiresAt: bot.expiresAt ?? null, rolloverCount: bot.rolloverCount || 0,
+    plan: bot.planTier, durationDays: bot.durationDays ?? null, expiresAt: bot.expiresAt ?? null, rolloverCount: bot.rolloverCount || 0,
     sourceVersion: bot.sourceVersionNo ?? null, ...extra,
   };
   if (admin) Object.assign(base, { uid: bot.uid, appName: bot.appName, appUrl: bot.appUrl, phase: bot.phase, sourceSha: bot.sourceSha, attempts: bot.attempts, sourceVersionId: bot.sourceVersionId });
@@ -224,7 +225,7 @@ export class BotStore {
    * creation, so concurrent requests can never push an account past its plan. Every record the user still has counts
    * (running, stopped, failed or expired); deleting a server is what frees its slot.
    */
-  async createDeployment({ id, uid, label, phoneNumber, plan, limit, maxActive, sourceVersion = null }) {
+  async createDeployment({ id, uid, label, phoneNumber, plan, limit, maxActive, sourceVersion = null, durationDays = null }) {
     const client = await this.pool.connect();
     const now = Date.now();
     try {
@@ -239,9 +240,9 @@ export class BotStore {
       const dup = await client.query("SELECT 1 FROM bot_deployments WHERE phone_number = $1", [phoneNumber]);
       if (dup.rowCount) throw Object.assign(new Error("That number already has a server. Delete it first to create another."), { code: "duplicate" });
       const { rows } = await client.query(
-        `INSERT INTO bot_deployments (id, uid, label, phone_number, status, phase, phase_started_at, next_check_at, created_at, updated_at, plan_tier, plan_synced_at, source_version_id, source_version_no)
-         VALUES ($1,$2,$3,$4,'downloading','prepare',$5,$5,$5,$5,$6,$5,$7,$8) RETURNING *`,
-        [id, uid, label, phoneNumber, now, plan, sourceVersion ? sourceVersion.id : null, sourceVersion ? sourceVersion.versionNo : null],
+        `INSERT INTO bot_deployments (id, uid, label, phone_number, status, phase, phase_started_at, next_check_at, created_at, updated_at, plan_tier, plan_synced_at, source_version_id, source_version_no, duration_days)
+         VALUES ($1,$2,$3,$4,'downloading','prepare',$5,$5,$5,$5,$6,$5,$7,$8,$9) RETURNING *`,
+        [id, uid, label, phoneNumber, now, plan, sourceVersion ? sourceVersion.id : null, sourceVersion ? sourceVersion.versionNo : null, durationDays],
       );
       await client.query("COMMIT");
       return rowToBot(rows[0]);

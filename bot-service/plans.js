@@ -15,17 +15,23 @@ export function normalizePlan(plan) {
   return Object.prototype.hasOwnProperty.call(PLAN_LIMITS, p) ? p : "free";
 }
 export const serverLimitFor = (plan) => PLAN_LIMITS[normalizePlan(plan)];
-/** Only free-plan servers run on the five-day rollover clock. */
-export const planHasExpiry = (plan) => normalizePlan(plan) === "free";
+/** Free servers keep the legacy five-day rollover clock; paid claims carry an explicit duration. */
+export const planHasExpiry = (plan) => typeof plan === "object" && plan !== null
+  ? Number(plan.durationDays) > 0 || normalizePlan(plan.planTier) === "free"
+  : normalizePlan(plan) === "free";
 
 export function freeExpiryFrom(activatedAt) { return Number(activatedAt) + FREE_SERVER_DAYS * DAY_MS; }
+export function expiryFrom(server, activatedAt) {
+  const days = Number(server?.durationDays) > 0 ? Number(server.durationDays) : FREE_SERVER_DAYS;
+  return Number(activatedAt) + days * DAY_MS;
+}
 
 /**
  * Lifecycle (running/stopped/...) is separate from subscription/expiry status. This describes only the latter.
  * state: exempt | pending | active | expired
  */
 export function expiryInfo(server, now, { retentionMs = 7 * DAY_MS } = {}) {
-  if (!planHasExpiry(server.planTier)) return { state: "exempt", expiresAt: null, remainingMs: null, level: "none", label: null, rolloverEligible: false };
+  if (!planHasExpiry(server)) return { state: "exempt", expiresAt: null, remainingMs: null, level: "none", label: null, rolloverEligible: false };
   if (!server.expiresAt) return { state: "pending", expiresAt: null, remainingMs: null, level: "none", label: "Starts counting once the server is live", rolloverEligible: false };
   const remainingMs = Number(server.expiresAt) - now;
   if (remainingMs <= 0) {
@@ -47,7 +53,8 @@ export function expiryInfo(server, now, { retentionMs = 7 * DAY_MS } = {}) {
 
 /** Decides whether a rollover may be committed right now. Never stacks: the result is always now + 5 days. */
 export function rolloverDecision(server, now, opts = {}) {
-  if (!planHasExpiry(server.planTier)) return { ok: false, code: "exempt", message: "Premium and Business Premium servers do not expire." };
+  if (Number(server?.durationDays) > 0) return { ok: false, code: "paid_expiry", message: "Paid servers do not auto-renew. Create a new claim before this term ends." };
+  if (!planHasExpiry(server)) return { ok: false, code: "exempt", message: "Premium and Business Premium servers do not expire." };
   const info = expiryInfo(server, now, opts);
   if (info.state === "pending") return { ok: false, code: "not_started", message: "This server has not started counting down yet." };
   if (info.state === "expired" && !info.rolloverEligible) return { ok: false, code: "expired_removed", message: "This server expired too long ago to be reactivated." };
@@ -57,7 +64,7 @@ export function rolloverDecision(server, now, opts = {}) {
 
 /** What the sweeper should do with this server right now. */
 export function sweepAction(server, now, { retentionMs = 7 * DAY_MS } = {}) {
-  if (!planHasExpiry(server.planTier) || !server.expiresAt) return "none";
+  if (!planHasExpiry(server) || !server.expiresAt) return "none";
   const remaining = Number(server.expiresAt) - now;
   if (remaining > 0) return remaining <= REMINDER_BEFORE_MS ? "remind" : "none";
   if (!server.expiredAt) return "expire";

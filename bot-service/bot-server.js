@@ -103,8 +103,8 @@ app.get("/internal/bots", async (req, res) => {
 
 app.post("/internal/bots/deploy", async (req, res) => {
   try {
-    const { uid, isAdmin, label, phoneNumber, plan } = req.body || {};
-    res.json(await bots.deployBot(uid, { label, phoneNumber }, { plan, isAdmin: isAdmin === true }));
+    const { uid, isAdmin, label, phoneNumber, plan, durationDays } = req.body || {};
+    res.json(await bots.deployBot(uid, { label, phoneNumber }, { plan, durationDays, isAdmin: isAdmin === true }));
   } catch (err) { fail(res, err, 400, "Could not create the server."); }
 });
 

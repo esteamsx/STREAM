@@ -98,13 +98,8 @@ input{font-family:inherit}
 .db-link-go svg{width:16px;height:16px}
 
 .db-field{margin-bottom:12px}
-.db-provider-grid,.db-plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:10px 0 14px}
-.db-provider,.db-plan{width:100%;text-align:left;border:1px solid var(--border);border-radius:12px;background:var(--card2);color:var(--text);padding:12px;transition:border-color .2s var(--ease),transform .2s var(--ease)}
-.db-provider:hover,.db-plan:hover{border-color:rgba(0,224,255,.42);transform:translateY(-1px)}
-.db-provider.active,.db-plan.active{border-color:var(--accent);box-shadow:0 0 0 1px rgba(0,224,255,.22),0 8px 24px rgba(0,224,255,.08)}
-.db-provider-title,.db-plan-title{font-weight:800;font-size:.88rem}.db-provider-sub,.db-plan-sub{font-size:.72rem;color:var(--muted);margin-top:4px;line-height:1.4}
-.db-plan-specs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.db-plan-spec{font-size:.68rem;color:var(--muted)}.db-plan-spec b{display:block;color:var(--text);font-size:.75rem;margin-top:2px}
-.db-plan-cost{margin-top:10px;color:var(--accent);font-size:.76rem;font-weight:800}.db-plan-unavailable{opacity:.55;cursor:not-allowed}.db-selection-note{font-size:.74rem;color:var(--muted);margin:-4px 0 12px;line-height:1.4}
+.db-plan-select{width:100%;appearance:none;background:var(--card2);border:1px solid var(--border-strong);border-radius:11px;color:var(--text);padding:12px 38px 12px 13px;font:600 .86rem var(--font-body);background-image:linear-gradient(45deg,transparent 50%,var(--accent) 50%),linear-gradient(135deg,var(--accent) 50%,transparent 50%);background-position:calc(100% - 18px) 17px,calc(100% - 13px) 17px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+.db-plan-select:focus{border-color:var(--accent);outline:none}.db-plan-panel{border:1px solid var(--border);border-radius:12px;background:linear-gradient(145deg,rgba(0,224,255,.08),rgba(124,92,255,.07)),var(--card2);padding:13px;margin-top:10px}.db-plan-title{font-weight:800;font-size:.92rem}.db-plan-sub{font-size:.73rem;color:var(--muted);margin-top:4px;line-height:1.4}.db-plan-specs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:11px}.db-plan-spec{font-size:.67rem;color:var(--muted)}.db-plan-spec b{display:block;color:var(--text);font-size:.76rem;margin-top:2px}.db-plan-cost{margin-top:11px;color:var(--accent);font-size:.78rem;font-weight:800}.db-selection-note{font-size:.74rem;color:var(--muted);margin:9px 0 0;line-height:1.4}
 .db-label{display:block;font-size:.76rem;font-weight:600;color:var(--muted);margin-bottom:6px}
 .db-input{
   width:100%;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);
@@ -296,15 +291,12 @@ input{font-family:inherit}
 
     <div class="db-card">
       <div class="db-card-title">Create a server</div>
-      <div class="db-card-sub">Choose an automated provider and a plan. Free plans use no coins; premium plans are charged only after the server claim is validated.</div>
+      <div class="db-card-sub">Choose how long you want the server to run. Premium servers stop when their term ends and never renew automatically.</div>
       <form id="deployForm">
         <div class="db-field">
-          <label class="db-label">Hosting provider</label>
-          <div class="db-provider-grid" id="providerGrid"><div class="db-skel"></div><div class="db-skel"></div></div>
-        </div>
-        <div class="db-field">
-          <label class="db-label">Server plan</label>
-          <div class="db-plan-grid" id="planGrid"><div class="db-skel"></div></div>
+          <label class="db-label" for="planSelect">Server duration</label>
+          <select class="db-plan-select" id="planSelect"><option value="">Loading plans…</option></select>
+          <div class="db-plan-panel" id="planPanel"></div>
           <div class="db-selection-note" id="planNote">Loading verified provider plans…</div>
         </div>
         <div class="db-field">
@@ -393,7 +385,7 @@ input{font-family:inherit}
   var STAGES = [['downloading','Prepare'],['installing','Deploy'],['starting','Start'],['pairing','Pair']];
   var DAY = 86400000, HOUR = 3600000;
 
-  var state = { bots: [], cap: null, current: null, tab: 'overview', logTimer: null, tickTimer: null, listTimer: null, rolloverBot: null, catalog: null, provider: 'heroku', planId: null };
+  var state = { bots: [], cap: null, current: null, tab: 'overview', logTimer: null, tickTimer: null, listTimer: null, rolloverBot: null, catalog: null, planId: null };
 
   function $(id){ return document.getElementById(id); }
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -427,33 +419,27 @@ input{font-family:inherit}
 
   function renderCatalog(){
     if (!state.catalog) return;
-    var providers = state.catalog.providers || [], plans = state.catalog.plans || [];
-    var pg = $('providerGrid'); pg.innerHTML = '';
-    providers.forEach(function(p){
-      var b = el('button', 'db-provider' + (state.provider === p.id ? ' active' : '') , null); b.type = 'button';
-      b.appendChild(el('div', 'db-provider-title', p.name)); b.appendChild(el('div', 'db-provider-sub', p.available ? p.note : p.note + '. Plans are display-only.'));
-      if (!p.available) b.classList.add('db-plan-unavailable');
-      b.addEventListener('click', function(){ if (!p.available) return; state.provider = p.id; state.planId = null; renderCatalog(); }); pg.appendChild(b);
-    });
-    var grid = $('planGrid'); grid.innerHTML = '';
-    plans.filter(function(p){ return p.provider === state.provider; }).forEach(function(p){
-      var b = el('button', 'db-plan' + (state.planId === p.id ? ' active' : '') + (!p.available ? ' db-plan-unavailable' : ''), null); b.type = 'button';
-      b.appendChild(el('div', 'db-plan-title', p.name)); b.appendChild(el('div', 'db-plan-sub', p.description));
-      var specs = el('div', 'db-plan-specs'); [['RAM',p.ram],['Storage',p.storage],['CPU',p.cpu]].forEach(function(x){ var s=el('div','db-plan-spec',x[0]); s.appendChild(el('b',null,x[1])); specs.appendChild(s); }); b.appendChild(specs);
-      b.appendChild(el('div','db-plan-cost',p.coinCost ? p.coinCost + ' coins' : 'Free · no coins'));
-      b.addEventListener('click', function(){ if (!p.available) return; state.planId = p.id; renderCatalog(); }); grid.appendChild(b);
-    });
+    var plans = state.catalog.plans || [];
+    var select = $('planSelect'); select.innerHTML = '';
+    plans.filter(function(p){ return p.available; }).forEach(function(p){ var o = document.createElement('option'); o.value = p.id; o.textContent = p.coinCost ? p.durationDays + ' days · ' + p.coinCost + ' coins' : 'Free server'; select.appendChild(o); });
+    if (!state.planId || !plans.some(function(p){ return p.id === state.planId && p.available; })) state.planId = plans.find(function(p){ return p.available; })?.id || null;
+    select.value = state.planId || '';
+    select.onchange = function(){ state.planId = select.value; renderCatalog(); };
     var selected = plans.find(function(p){ return p.id === state.planId; });
-    $('planNote').textContent = selected ? (selected.coinCost ? 'This premium claim will charge ' + selected.coinCost + ' coins. The server is reserved and the charge is refunded if automated deployment cannot start.' : 'This free claim does not spend coins.') : 'Select an available plan to continue.';
+    var panel = $('planPanel'); panel.innerHTML = '';
+    if (selected) {
+      panel.appendChild(el('div','db-plan-title',selected.name)); panel.appendChild(el('div','db-plan-sub',selected.description));
+      var specs = el('div','db-plan-specs'); [['Term',selected.durationDays + ' days'],['RAM',selected.ram],['Storage',selected.storage],['CPU',selected.cpu]].forEach(function(x){ var s=el('div','db-plan-spec',x[0]); s.appendChild(el('b',null,x[1])); specs.appendChild(s); }); panel.appendChild(specs); panel.appendChild(el('div','db-plan-cost',selected.coinCost ? selected.coinCost + ' coins · no automatic renewal' : 'Free · no coins')); }
+    $('planNote').textContent = selected ? (selected.coinCost ? 'Coins are charged once. Renew manually with a new claim before the term ends if you want to keep the server.' : 'This free claim does not spend coins.') : 'Select an available plan to continue.';
     var btn = $('deployBtn'); btn.disabled = !selected || !selected.available;
   }
-  function loadCatalog(){ return api('GET','/api/server-plans').then(function(d){ state.catalog=d; if (!state.planId && d.plans && d.plans.some(function(p){return p.id==='heroku-free' && p.available;})) state.planId='heroku-free'; renderCatalog(); }).catch(function(){ $('planNote').textContent='Provider plans are unavailable right now.'; $('deployBtn').disabled=true; }); }
+  function loadCatalog(){ return api('GET','/api/server-plans').then(function(d){ state.catalog=d; renderCatalog(); }).catch(function(){ $('planNote').textContent='Server plans are unavailable right now.'; $('deployBtn').disabled=true; }); }
 
   /* The countdown is computed in the browser from the server's UTC expiry timestamp; it never changes the expiry itself. */
   function expiryView(b){
     var e = b.expiry || {};
     if (e.state === 'exempt') return null;
-    if (e.state === 'pending') return { level: 'none', text: 'Free server · 5-day timer starts when it goes live' };
+    if (e.state === 'pending') return { level: 'none', text: b.durationDays ? b.durationDays + '-day term starts when it goes live' : 'Free server · 5-day timer starts when it goes live' };
     if (!b.expiresAt) return null;
     var rem = b.expiresAt - Date.now();
     if (rem <= 0) return { level: 'expired', text: 'Expired ' + fmtDateTime(b.expiresAt), expired: true };
@@ -540,9 +526,10 @@ input{font-family:inherit}
     var ev = expiryView(b); if (!ev || ev.level === 'none') return;
     var cls = ev.level === 'amber' ? 'amber' : ev.level === 'strong' ? 'strong' : 'red';
     var d = el('div', 'db-banner db-exp-' + (ev.expired ? 'expired' : ev.level));
-    var msg = ev.expired ? 'This free server expired and was stopped. Roll it over to bring it back.' : ev.level === 'urgent' ? 'Urgent: this free server expires in ' + ev.text.replace(' remaining', '') + '.' : 'This free server has ' + ev.text + '.';
+    var paid = Number(b.durationDays) > 0;
+    var msg = ev.expired ? (paid ? 'This paid server term expired and the deployment was stopped. Create a new claim to renew it.' : 'This free server expired and was stopped. Roll it over to bring it back.') : ev.level === 'urgent' ? 'Urgent: this server expires in ' + ev.text.replace(' remaining', '') + '.' : 'This server has ' + ev.text + '.';
     d.appendChild(el('span', null, msg));
-    if (b.expiry && b.expiry.rolloverEligible) { var r = el('button', 'db-btn', ev.expired ? 'Reactivate' : 'Roll over'); r.type = 'button'; r.addEventListener('click', openRollover); d.appendChild(r); }
+    if (!paid && b.expiry && b.expiry.rolloverEligible) { var r = el('button', 'db-btn', ev.expired ? 'Reactivate' : 'Roll over'); r.type = 'button'; r.addEventListener('click', openRollover); d.appendChild(r); }
     box.appendChild(d);
   }
   function kvList(rows){
@@ -592,7 +579,7 @@ input{font-family:inherit}
     else if (b.expiresAt) { rows.push(['Expires', fmtDateTime(b.expiresAt)]); rows.push(['Time left', exp]); }
     card.appendChild(kvList(rows));
     var ev = expiryView(b); if (ev) { exp.className = 'db-exp db-exp-' + ev.level; exp.textContent = ev.text; }
-    if (b.expiry && b.expiry.rolloverEligible && e.state !== 'exempt') {
+    if (!b.durationDays && b.expiry && b.expiry.rolloverEligible && e.state !== 'exempt') {
       var rb = el('button', 'db-btn', e.state === 'expired' ? 'Reactivate for 5 days' : 'Roll over for 5 days'); rb.type = 'button'; rb.style.marginTop = '16px'; rb.addEventListener('click', openRollover); card.appendChild(rb);
     } else if (e.state === 'active') {
       card.appendChild(el('div', 'db-hint', 'Rollover opens when 3 days or less remain.'));

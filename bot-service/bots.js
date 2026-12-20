@@ -8,7 +8,7 @@ import { FirebaseSourceStore } from "./firebase-source-store.js";
 import { BotStore, ACTIVE_STATUSES, publicBot } from "./bot-store.js";
 import { deriveBotState, makeRedactor, toDisplayLines, toUserLines, userSafeError, scrubForUser, summarizeBuildFailure } from "./log-status.js";
 import { clearSession } from "./session-store.js";
-import { normalizePlan, serverLimitFor, planHasExpiry, freeExpiryFrom, expiryInfo, rolloverDecision, sweepAction, PLAN_LABELS, DAY_MS } from "./plans.js";
+import { normalizePlan, serverLimitFor, planHasExpiry, freeExpiryFrom, expiryFrom, expiryInfo, rolloverDecision, sweepAction, PLAN_LABELS, DAY_MS } from "./plans.js";
 
 const SERVICE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const COMMAND_BRIDGE_SOURCE = path.join(SERVICE_DIR, "command-bridge.cjs");
@@ -112,7 +112,7 @@ export class BotOrchestrator {
 
   #cleanLabel(label) { return (label || "My Bot").toString().replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) || "My Bot"; }
 
-  async deployBot(uid, { label, phoneNumber } = {}, { plan = "free", isAdmin = false } = {}) {
+  async deployBot(uid, { label, phoneNumber } = {}, { plan = "free", isAdmin = false, durationDays = null } = {}) {
     const cleanNumber = isValidPhoneNumber(phoneNumber);
     if (!cleanNumber) throw userError("Enter a valid phone number, digits only (with country code, no + or spaces).");
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(String(uid || ""))) throw userError("Invalid account.", 400);
@@ -132,7 +132,7 @@ export class BotOrchestrator {
 
     const id = crypto.randomBytes(12).toString("base64url");
     try {
-      await this.store.createDeployment({ id, uid, label: this.#cleanLabel(label), phoneNumber: cleanNumber, plan: effectivePlan, limit: serverLimitFor(effectivePlan), maxActive: this.config.maxActiveBots, sourceVersion: active });
+      await this.store.createDeployment({ id, uid, label: this.#cleanLabel(label), phoneNumber: cleanNumber, plan: effectivePlan, limit: serverLimitFor(effectivePlan), maxActive: this.config.maxActiveBots, sourceVersion: active, durationDays: effectivePlan === "premium" ? durationDays : null });
     } catch (err) {
       if (err.code) throw userError(err.message, err.code === "global_cap" ? 503 : 400);
       this.log.error("Could not record deployment:", err.message);
@@ -202,7 +202,7 @@ export class BotOrchestrator {
   }
 
   #assertUsable(bot) {
-    if (bot.expiredAt && planHasExpiry(bot.planTier)) throw userError("This server has expired. Roll it over to bring it back.", 403);
+    if (bot.expiredAt && planHasExpiry(bot)) throw userError("This server has expired. Create a new claim to provision it again.", 403);
   }
 
   stopBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#stop(b.id, uid, "user"))); }
@@ -349,6 +349,7 @@ export class BotOrchestrator {
     const bots = await this.store.listForUid(uid);
     let changed = 0;
     for (const bot of bots) {
+      if (Number(bot.durationDays) > 0) continue;
       if (bot.planTier === effective) { continue; }
       await this.store.withBotLock(bot.id, async (client, locked) => {
         if (locked.planTier === effective) return;
@@ -661,7 +662,7 @@ export class BotOrchestrator {
     const patch = { status: "starting", phase: "running", attempts: 0, phaseStartedAt: this.now(), nextCheckAt: this.#later(8000) };
     if (!bot.activatedAt) {
       patch.activatedAt = this.now();
-      if (planHasExpiry(bot.planTier) && !bot.expiresAt) patch.expiresAt = freeExpiryFrom(this.now());
+      if (planHasExpiry(bot) && !bot.expiresAt) patch.expiresAt = expiryFrom(bot, this.now());
       await this.#audit(bot, "system", "system", "server.activated", { sourceVersion: bot.sourceVersionNo });
     }
     await this.store.update(bot.id, patch);
