@@ -385,7 +385,7 @@ input{font-family:inherit}
   var STAGES = [['downloading','Prepare'],['installing','Deploy'],['starting','Start'],['pairing','Pair']];
   var DAY = 86400000, HOUR = 3600000;
 
-  var state = { bots: [], cap: null, current: null, tab: 'overview', logTimer: null, tickTimer: null, listTimer: null, rolloverBot: null, catalog: null, planId: null };
+  var state = { bots: [], cap: null, current: null, tab: 'overview', logTimer: null, tickTimer: null, listTimer: null, rolloverBot: null, catalog: null, entitlements: {}, planId: null };
 
   function $(id){ return document.getElementById(id); }
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -421,7 +421,7 @@ input{font-family:inherit}
     if (!state.catalog) return;
     var plans = state.catalog.plans || [];
     var select = $('planSelect'); select.innerHTML = '';
-    plans.filter(function(p){ return p.available; }).forEach(function(p){ var o = document.createElement('option'); o.value = p.id; o.textContent = p.coinCost ? p.durationDays + ' days · ' + p.coinCost + ' coins' : 'Free server'; select.appendChild(o); });
+    plans.filter(function(p){ return p.available; }).forEach(function(p){ var o = document.createElement('option'); o.value = p.id; o.textContent = p.tier === 'free' ? 'Free server' : p.durationDays + ' days · ' + (p.coinCost ? p.coinCost + ' coins' : (state.entitlements.isBusiness ? 'Free for Business Premium' : 'Free for Premium')) + (p.coinCost && p.baseCoinCost !== p.coinCost ? ' (normally ' + p.baseCoinCost + ')' : ''); select.appendChild(o); });
     if (!state.planId || !plans.some(function(p){ return p.id === state.planId && p.available; })) state.planId = plans.find(function(p){ return p.available; })?.id || null;
     select.value = state.planId || '';
     select.onchange = function(){ state.planId = select.value; renderCatalog(); };
@@ -429,11 +429,14 @@ input{font-family:inherit}
     var panel = $('planPanel'); panel.innerHTML = '';
     if (selected) {
       panel.appendChild(el('div','db-plan-title',selected.name)); panel.appendChild(el('div','db-plan-sub',selected.description));
-      var specs = el('div','db-plan-specs'); [['Term',selected.durationDays + ' days'],['RAM',selected.ram],['Storage',selected.storage],['CPU',selected.cpu]].forEach(function(x){ var s=el('div','db-plan-spec',x[0]); s.appendChild(el('b',null,x[1])); specs.appendChild(s); }); panel.appendChild(specs); panel.appendChild(el('div','db-plan-cost',selected.coinCost ? selected.coinCost + ' coins · no automatic renewal' : 'Free · no coins')); }
-    $('planNote').textContent = selected ? (selected.coinCost ? 'Coins are charged once. Renew manually with a new claim before the term ends if you want to keep the server.' : 'This free claim does not spend coins.') : 'Select an available plan to continue.';
+      var specs = el('div','db-plan-specs'); [['Term',selected.durationDays + ' days'],['RAM',selected.ram],['Storage',selected.storage],['CPU',selected.cpu]].forEach(function(x){ var s=el('div','db-plan-spec',x[0]); s.appendChild(el('b',null,x[1])); specs.appendChild(s); }); panel.appendChild(specs);
+      var discounted = selected.tier !== 'free' && !selected.coinCost;
+      var costText = selected.tier === 'free' ? 'Free · no coins' : discounted ? (state.entitlements.isBusiness ? 'Free for Business Premium' : 'Free for Premium') + ' (normally ' + selected.baseCoinCost + ' coins) · no automatic renewal' : selected.coinCost + ' coins · no automatic renewal';
+      panel.appendChild(el('div','db-plan-cost',costText)); }
+    $('planNote').textContent = selected ? (selected.tier !== 'free' ? 'Coins are charged once when applicable. Renew manually with a new claim before the term ends if you want to keep the server.' : 'This free claim does not spend coins.') : 'Select an available plan to continue.';
     var btn = $('deployBtn'); btn.disabled = !selected || !selected.available;
   }
-  function loadCatalog(){ return api('GET','/api/server-plans').then(function(d){ state.catalog=d; renderCatalog(); }).catch(function(){ $('planNote').textContent='Server plans are unavailable right now.'; $('deployBtn').disabled=true; }); }
+  function loadCatalog(){ return api('GET','/api/server-plans').then(function(d){ state.catalog=d; state.entitlements=d.entitlements || {}; renderCatalog(); }).catch(function(){ $('planNote').textContent='Server plans are unavailable right now.'; $('deployBtn').disabled=true; }); }
 
   /* The countdown is computed in the browser from the server's UTC expiry timestamp; it never changes the expiry itself. */
   function expiryView(b){

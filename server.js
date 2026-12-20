@@ -3260,6 +3260,7 @@ registerBotHostingRoutes(app, {
 
 registerServerClaimRoutes(app, {
   db, requireAuth, requireSiteOrigin, SimpleRateLimiter, botServiceFetch,
+  isVerificationActive, isBusinessActive: businessIsActive,
 });
 
 const CHANNEL_LINK_RE = /^https:\/\/(?:www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]{8,64}(?:\/\d{1,12})?$/;
