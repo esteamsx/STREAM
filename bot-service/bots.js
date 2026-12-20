@@ -3,16 +3,19 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { loadConfig, bridgeTokenFor } from "./config.js";
 import { HerokuClient, HerokuError } from "./heroku-api.js";
-import { prepareSource, resolveLatestSha, PreparedSourceCache, SourceError } from "./github-source.js";
+import { SourceStore, SourceStoreError } from "./source-store.js";
 import { BotStore, ACTIVE_STATUSES, publicBot } from "./bot-store.js";
-import { deriveBotState, makeRedactor, toDisplayLines, summarizeBuildFailure } from "./log-status.js";
+import { deriveBotState, makeRedactor, toDisplayLines, toUserLines, userSafeError, scrubForUser, summarizeBuildFailure } from "./log-status.js";
 import { clearSession } from "./session-store.js";
+import { normalizePlan, serverLimitFor, planHasExpiry, freeExpiryFrom, expiryInfo, rolloverDecision, sweepAction, PLAN_LABELS, DAY_MS } from "./plans.js";
 
 const SERVICE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const COMMAND_BRIDGE_SOURCE = path.join(SERVICE_DIR, "command-bridge.cjs");
 const COMMAND_TIMEOUT_MS = 12000;
 const DEPLOY_API_KEY_SETTING = "esTeamsApiKey";
-const SHA_CACHE_MS = 60 * 1000;
+const PREPARED_TTL_MS = 10 * 60 * 1000;
+const ATTEST_MAX_AGE_MS = 2 * 60 * 1000;
+const USER_CONFIG_KEYS = Object.freeze({ MARK_ONLINE: "boolean", AUTO_FOLLOW_CHANNELS: "boolean", SET_PROFILE_NAME: "string" });
 const LOG_CACHE_MS = 8 * 1000;
 
 const userError = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -24,22 +27,21 @@ function isValidPhoneNumber(raw) {
 }
 
 export class BotOrchestrator {
-  constructor({ config, store, heroku, prepare = prepareSource, latestSha = resolveLatestSha, clearSessionFn = clearSession, fetchImpl = globalThis.fetch, now = Date.now, log = console, bridgeSourcePath = COMMAND_BRIDGE_SOURCE } = {}) {
+  constructor({ config, store, heroku, sourceStore, notifier = null, clearSessionFn = clearSession, fetchImpl = globalThis.fetch, now = Date.now, log = console, bridgeSourcePath = COMMAND_BRIDGE_SOURCE } = {}) {
     this.config = config;
     this.store = store;
     this.heroku = heroku;
-    this.prepare = prepare;
-    this.latestShaFn = latestSha;
+    this.sourceStore = sourceStore;
+    this.notifier = notifier;
     this.clearSessionFn = clearSessionFn;
     this.fetch = fetchImpl;
     this.now = now;
     this.log = log;
     this.bridgeSourcePath = bridgeSourcePath;
-    this.sourceCache = new PreparedSourceCache();
+    this.prepared = new Map();
     this.locks = new Map();
     this.inFlight = new Set();
     this.deployTimes = [];
-    this.shaCache = { value: null, at: 0, error: null };
     this.logCache = new Map();
     this.timers = [];
     this.ticking = false;
@@ -48,10 +50,9 @@ export class BotOrchestrator {
   // ------------------------------------------------------------------ lifecycle
   start() {
     this.timers.push(setInterval(() => this.tick().catch((err) => this.log.error("Reconciler tick failed:", err.message)), 3000));
-    if (this.config.autoUpdate) {
-      setTimeout(() => this.checkForUpdates().catch(() => {}), 60 * 1000).unref?.();
-      this.timers.push(setInterval(() => this.checkForUpdates().catch((err) => this.log.error("Bot update check failed:", err.message)), this.config.updateCheckIntervalMs));
-    }
+    // Expiry reminders, expiry enforcement and cleanup run from persisted state, so a restart never loses a deadline.
+    this.timers.push(setInterval(() => this.sweepExpiry().catch((err) => this.log.error("Expiry sweep failed:", err.message)), this.config.sweepIntervalMs));
+    setTimeout(() => this.sweepExpiry().catch(() => {}), 15 * 1000).unref?.();
     for (const t of this.timers) t.unref?.();
   }
   stop() { this.timers.forEach(clearInterval); this.timers = []; }
@@ -81,7 +82,7 @@ export class BotOrchestrator {
 
   async buildConfigVars(bot) {
     const key = await this.deployApiKey();
-    const vars = { PHONE_NUMBER: bot.phoneNumber, SELF_URL: bot.appUrl, ...this.config.passthroughValues };
+    const vars = { PHONE_NUMBER: bot.phoneNumber, SELF_URL: bot.appUrl, ...this.config.passthroughValues, ...(bot.userConfig || {}) };
     if (this.config.session.mongoUri) vars.MONGODB_URI = this.config.session.mongoUri;
     if (this.config.commandBridge) vars.ESTEAMS_BRIDGE_TOKEN = bridgeTokenFor(this.config, bot.appName);
     if (key) vars.ES_TEAMS_API_KEY = key;
@@ -90,88 +91,167 @@ export class BotOrchestrator {
 
   sessionStorageReady() { return !!this.config.session.mongoUri || this.config.session.allowEphemeral; }
 
-  async getLatestSha({ fresh = false } = {}) {
-    const age = this.now() - this.shaCache.at;
-    if (!fresh && this.shaCache.value && age < SHA_CACHE_MS) return this.shaCache.value;
-    try {
-      const sha = await this.latestShaFn(this.config, this.fetch);
-      this.shaCache = { value: sha, at: this.now(), error: null };
-      return sha;
-    } catch (err) {
-      this.shaCache = { ...this.shaCache, at: this.now(), error: err.message };
-      throw err;
-    }
+  // ------------------------------------------------------------------ public operations
+  retentionMs() { return this.config.expiredRetentionMs; }
+
+  /** Adds the derived (never stored) expiry/plan view and removes internal detail from user-facing text. */
+  decorate(bot, { admin = false } = {}) {
+    const info = expiryInfo(bot, this.now(), { retentionMs: this.retentionMs() });
+    const extra = { planLabel: PLAN_LABELS[normalizePlan(bot.planTier)] || "Free", expiry: info, mode: this.#mode(bot, info) };
+    const pub = publicBot(bot, { admin, extra });
+    if (!admin && pub.lastError) pub.lastError = userSafeError(pub.lastError, [bot.appName]);
+    return pub;
   }
 
-  // ------------------------------------------------------------------ public operations
-  async deployBot(uid, { label, phoneNumber } = {}, isAdmin = false) {
-    const cleanLabel = (label || "My Bot").toString().trim().slice(0, 60) || "My Bot";
+  /** Lifecycle for the dashboard, kept apart from the subscription/expiry state. */
+  #mode(bot, info) {
+    if (info.state === "expired") return "expired";
+    return bot.status;
+  }
+
+  #cleanLabel(label) { return (label || "My Bot").toString().replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) || "My Bot"; }
+
+  async deployBot(uid, { label, phoneNumber } = {}, { plan = "free", isAdmin = false } = {}) {
     const cleanNumber = isValidPhoneNumber(phoneNumber);
     if (!cleanNumber) throw userError("Enter a valid phone number, digits only (with country code, no + or spaces).");
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(String(uid || ""))) throw userError("Invalid account.", 400);
+    const effectivePlan = isAdmin ? "admin" : normalizePlan(plan);
 
     if (!this.heroku.usable) { this.log.error("Deploy refused: Heroku credentials are not usable."); throw generic503(); }
     if (!this.sessionStorageReady()) { this.log.error("Deploy refused: BOT_SESSION_MONGODB_URI is not set, so WhatsApp sessions could not be persisted."); throw generic503(); }
+    const active = await this.store.getActiveSourceVersion();
+    if (!active || !this.sourceStore.storageStatus().ready) {
+      this.log.error("Deploy refused: no active admin-uploaded bot source (or source storage is not ready).");
+      throw userError("Server creation is temporarily unavailable while hosting is being set up. Please try again later.", 503);
+    }
 
     const cutoff = this.now() - 3600 * 1000;
     this.deployTimes = this.deployTimes.filter((t) => t > cutoff);
-    if (this.deployTimes.length >= this.config.deploysPerHour) throw userError("Too many deployments were started recently. Please try again later.", 429);
+    if (this.deployTimes.length >= this.config.deploysPerHour) throw userError("Too many servers were started recently. Please try again later.", 429);
 
     const id = crypto.randomBytes(12).toString("base64url");
     try {
-      await this.store.createDeployment({ id, uid, label: cleanLabel, phoneNumber: cleanNumber, isAdmin, maxPerUser: this.config.maxPerUser, maxActive: this.config.maxActiveBots });
+      await this.store.createDeployment({ id, uid, label: this.#cleanLabel(label), phoneNumber: cleanNumber, plan: effectivePlan, limit: serverLimitFor(effectivePlan), maxActive: this.config.maxActiveBots, sourceVersion: active });
     } catch (err) {
-      if (err.code) throw userError(err.message, 400);
+      if (err.code) throw userError(err.message, err.code === "global_cap" ? 503 : 400);
       this.log.error("Could not record deployment:", err.message);
-      throw userError("Could not start the deployment. Please try again.", 500);
+      throw userError("Could not start the server. Please try again.", 500);
     }
     this.deployTimes.push(this.now());
+    await this.store.audit({ actor: uid, actorRole: isAdmin ? "admin" : "user", action: "server.create", targetType: "server", targetId: id, ownerUid: uid, detail: { plan: effectivePlan, sourceVersion: active.versionNo } }).catch(() => {});
     this.kick();
     return { id };
   }
 
   async getOwned(uid, id) {
     const bot = await this.store.get(id);
-    if (!bot || bot.uid !== uid) throw userError("Deployment not found.", 404);
+    // Same answer for "not yours" and "does not exist": ids cannot be probed.
+    if (!bot || bot.uid !== uid) throw userError("Server not found.", 404);
     return bot;
   }
   async getAny(id) {
     const bot = await this.store.get(id);
-    if (!bot) throw userError("Deployment not found.", 404);
+    if (!bot) throw userError("Server not found.", 404);
     return bot;
   }
 
-  async listBotsForUser(uid) { return (await this.store.listForUid(uid)).map((b) => publicBot(b)); }
-  async adminListBotsForUser(uid) { return (await this.store.listForUid(uid)).map((b) => publicBot(b, { admin: true })); }
+  async listBotsForUser(uid, plan = null) {
+    if (plan) await this.syncPlanForUid(uid, plan, { actor: "system" });
+    return (await this.store.listForUid(uid)).map((b) => this.decorate(b));
+  }
+  async adminListBotsForUser(uid) { return (await this.store.listForUid(uid)).map((b) => this.decorate(b, { admin: true })); }
   async adminListDeployingUsers() { return this.store.adminUserSummary(); }
   countActiveBots() { return this.store.countActive(); }
   countBotsForUser(uid) { return this.store.countForUid(uid); }
 
-  async getBotStatus(uid, id) {
-    const bot = await this.getOwned(uid, id);
-    return { ...publicBot(bot), logs: await this.logsFor(bot) };
+  async capInfo(uid, plan, isAdmin = false) {
+    const effective = isAdmin ? "admin" : normalizePlan(plan);
+    const [active, mine] = await Promise.all([this.store.countActive(), this.store.countForUid(uid)]);
+    return { active, max: this.config.maxActiveBots, mine, maxMine: serverLimitFor(effective), plan: effective, planLabel: PLAN_LABELS[effective], isAdmin: !!isAdmin };
   }
 
-  async logsFor(bot) {
-    if (!bot.appName || !this.heroku.usable) return bot.lastError ? [{ t: "err", l: bot.lastError }] : [];
-    const cached = this.logCache.get(bot.id);
+  async getBotStatus(uid, id, plan = null) {
+    if (plan) await this.syncPlanForUid(uid, plan, { actor: "system" });
+    const bot = await this.getOwned(uid, id);
+    return { ...this.decorate(bot), logs: await this.logsFor(bot) };
+  }
+
+  async logsFor(bot, { admin = false } = {}) {
+    if (!bot.appName || !this.heroku.usable) return bot.lastError ? [{ t: "err", l: admin ? bot.lastError : userSafeError(bot.lastError) }] : [];
+    const key = `${bot.id}:${admin ? "a" : "u"}`;
+    const cached = this.logCache.get(key);
     if (cached && this.now() - cached.at < LOG_CACHE_MS) return cached.lines;
     try {
       const raw = await this.heroku.fetchLogLines(bot.appName, 400);
-      const lines = toDisplayLines(raw, await this.redactorFor(bot));
-      this.logCache.set(bot.id, { at: this.now(), lines });
+      const redact = await this.redactorFor(bot);
+      const lines = admin ? toDisplayLines(raw, redact) : toUserLines(raw, { redact, literals: [bot.appName] });
+      this.logCache.set(key, { at: this.now(), lines });
       return lines;
     } catch {
       return cached ? cached.lines : [];
     }
   }
+  async adminLogs(id) { const bot = await this.getAny(id); return { logs: await this.logsFor(bot, { admin: true }) }; }
 
-  stopBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#stop(b.id))); }
-  restartBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#restart(b.id))); }
-  deleteBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#delete(b.id))); }
-  adminStopBot(id) { return this.getAny(id).then((b) => this.withLock(id, () => this.#stop(b.id))); }
-  adminRestartBot(id) { return this.getAny(id).then((b) => this.withLock(id, () => this.#restart(b.id))); }
-  adminDeleteBot(id) { return this.getAny(id).then((b) => this.withLock(id, () => this.#delete(b.id))); }
+  #clearLogCache(id) { this.logCache.delete(`${id}:u`); this.logCache.delete(`${id}:a`); }
+
+  async #audit(bot, actor, role, action, detail = {}) {
+    try { await this.store.audit({ actor, actorRole: role, action, targetType: "server", targetId: bot.id, ownerUid: bot.uid, detail }); }
+    catch (err) { this.log.error("Audit write failed:", err.message); }
+  }
+
+  #assertUsable(bot) {
+    if (bot.expiredAt && planHasExpiry(bot.planTier)) throw userError("This server has expired. Roll it over to bring it back.", 403);
+  }
+
+  stopBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#stop(b.id, uid, "user"))); }
+  startBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#start(b.id, uid, "user"))); }
+  restartBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#restart(b.id, uid, "user"))); }
+  redeployBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#redeploy(b.id, uid, "user"))); }
+  deleteBot(uid, id) { return this.getOwned(uid, id).then((b) => this.withLock(id, () => this.#delete(b.id, uid, "user"))); }
+  adminStopBot(id, adminId = "admin") { return this.getAny(id).then((b) => this.withLock(id, () => this.#stop(b.id, adminId, "admin"))); }
+  adminRestartBot(id, adminId = "admin") { return this.getAny(id).then((b) => this.withLock(id, () => this.#restart(b.id, adminId, "admin", { force: true }))); }
+  adminDeleteBot(id, adminId = "admin") { return this.getAny(id).then((b) => this.withLock(id, () => this.#delete(b.id, adminId, "admin"))); }
+
+  async renameBot(uid, id, label) {
+    const bot = await this.getOwned(uid, id);
+    const clean = this.#cleanLabel(label);
+    await this.store.update(bot.id, { label: clean });
+    await this.#audit(bot, uid, "user", "server.rename", {});
+    return { ok: true, label: clean };
+  }
+
+  /** Only the allow-listed settings can ever be set; values are validated and applied to the Heroku app on the next restart. */
+  async updateUserConfig(uid, id, input) {
+    const bot = await this.getOwned(uid, id);
+    const next = { ...(bot.userConfig || {}) };
+    for (const [key, type] of Object.entries(USER_CONFIG_KEYS)) {
+      if (!(key in (input || {}))) continue;
+      const v = input[key];
+      if (v === null || v === "") { delete next[key]; continue; }
+      if (type === "boolean") { if (typeof v !== "boolean") throw userError(`${key} must be on or off.`); next[key] = v ? "true" : "false"; }
+      else {
+        const s = String(v).replace(/[\u0000-\u001f\u007f]/g, "").trim();
+        if (!s || s.length > 40) throw userError("Profile name must be 1-40 characters.");
+        next[key] = s;
+      }
+    }
+    await this.store.update(bot.id, { userConfig: next });
+    await this.#audit(bot, uid, "user", "server.settings", { keys: Object.keys(input || {}).filter((k) => k in USER_CONFIG_KEYS) });
+    return { ok: true, config: this.#publicConfig(next), appliesOnRestart: true };
+  }
+  #publicConfig(cfg) {
+    const out = {};
+    for (const [k, t] of Object.entries(USER_CONFIG_KEYS)) if (cfg && cfg[k] != null) out[k] = t === "boolean" ? cfg[k] === "true" : cfg[k];
+    return out;
+  }
+  async getUserConfig(uid, id) { const bot = await this.getOwned(uid, id); return { config: this.#publicConfig(bot.userConfig) }; }
+
+  async getActivity(uid, id) {
+    const bot = await this.getOwned(uid, id);
+    const rows = await this.store.listAudit({ targetType: "server", targetId: bot.id, limit: 60 });
+    return { events: rows.map((r) => ({ at: r.at, title: activityTitle(r.action, r.detail, r.actorRole) })).filter((e) => e.title) };
+  }
 
   async #heroku(fn) {
     try { return await fn(); }
@@ -184,55 +264,208 @@ export class BotOrchestrator {
     }
   }
 
-  async #stop(id) {
-    const bot = await this.store.get(id);
-    if (!bot) throw userError("Deployment not found.", 404);
+  async #scaleDown(bot) {
     if (bot.appName && bot.releaseId && bot.phase !== "failed") {
       await this.#heroku(() => this.heroku.updateFormation(bot.appName, "web", { quantity: 0 }).catch((err) => { if (!(err instanceof HerokuError && err.code === "not_found")) throw err; }));
     }
+  }
+
+  async #stop(id, actor, role) {
+    const bot = await this.store.get(id);
+    if (!bot) throw userError("Server not found.", 404);
+    await this.#scaleDown(bot);
     await this.store.update(id, { status: "stopped", phase: "stopped", stoppedByUser: true, pairingCode: null, pairingCodeAt: null, nextCheckAt: this.now() + 3600 * 1000 });
-    this.logCache.delete(id);
+    this.#clearLogCache(id);
+    await this.#audit(bot, actor, role, "server.stop");
     return { ok: true };
   }
 
-  async #restart(id) {
+  async #start(id, actor, role) {
     const bot = await this.store.get(id);
-    if (!bot) throw userError("Deployment not found.", 404);
+    if (!bot) throw userError("Server not found.", 404);
+    if (ACTIVE_STATUSES.includes(bot.status) && bot.phase !== "stopped") throw userError("This server is already running.");
+    return this.#restart(id, actor, role, { action: "server.start" });
+  }
+
+  async #restart(id, actor, role, { action = "server.restart", force = false } = {}) {
+    const bot = await this.store.get(id);
+    if (!bot) throw userError("Server not found.", 404);
+    if (!force) this.#assertUsable(bot);
     if (!this.heroku.usable) throw generic503();
     const now = this.now();
     const fresh = { stoppedByUser: false, lastError: null, pairingCode: null, pairingCodeAt: null, repairCount: 0, autoRestartDisabled: false, attempts: 0, phaseStartedAt: now, nextCheckAt: now };
-    this.logCache.delete(id);
+    this.#clearLogCache(id);
 
-    // A restart picks up a new bot commit, like the old "refetch the template on restart" behaviour.
-    let outdated = false;
-    if (bot.releaseId && bot.sourceSha) {
-      try { const latest = await this.getLatestSha(); outdated = !!latest && latest !== bot.sourceSha; } catch { /* keep current build */ }
-    }
-
-    if (!bot.appName || !bot.releaseId || outdated) {
+    // A restart never rebuilds from a newer source: that is an explicit "redeploy". It only builds if nothing was ever released.
+    if (!bot.appName || !bot.releaseId) {
       await this.store.update(id, { ...fresh, status: "downloading", phase: "prepare" });
     } else {
       await this.#heroku(async () => {
-        await this.heroku.setConfigVars(bot.appName, await this.buildConfigVars(bot)); // applies a changed deploy API key
+        await this.heroku.setConfigVars(bot.appName, await this.buildConfigVars(bot)); // applies a changed deploy API key / settings
         const running = await this.heroku.listDynos(bot.appName).catch(() => []);
         await this.heroku.updateFormation(bot.appName, "web", { quantity: 1, size: this.config.heroku.dynoSize });
         if (Array.isArray(running) && running.some((d) => d.type === "web")) await this.heroku.restartDynos(bot.appName);
       });
       await this.store.update(id, { ...fresh, status: "starting", phase: "running", nextCheckAt: now + 8000 });
     }
+    await this.#audit(bot, actor, role, action);
     this.kick();
     return { ok: true };
   }
 
-  async #delete(id) {
+  /** Explicit rebuild from the CURRENTLY ACTIVE source version. Never happens automatically. */
+  async #redeploy(id, actor, role) {
     const bot = await this.store.get(id);
-    if (!bot) throw userError("Deployment not found.", 404);
+    if (!bot) throw userError("Server not found.", 404);
+    this.#assertUsable(bot);
+    if (!this.heroku.usable) throw generic503();
+    const active = await this.store.getActiveSourceVersion();
+    if (!active) throw userError("There is no bot source available to redeploy right now. Please try again later.", 503);
+    const now = this.now();
+    this.#clearLogCache(id);
+    await this.store.update(id, { status: "downloading", phase: "prepare", stoppedByUser: false, lastError: null, pairingCode: null, pairingCodeAt: null, repairCount: 0, autoRestartDisabled: false, attempts: 0, sourceVersionId: active.id, sourceVersionNo: active.versionNo, phaseStartedAt: now, nextCheckAt: now });
+    await this.#audit(bot, actor, role, "server.redeploy", { sourceVersion: active.versionNo });
+    this.kick();
+    return { ok: true };
+  }
+
+  async #delete(id, actor, role) {
+    const bot = await this.store.get(id);
+    if (!bot) throw userError("Server not found.", 404);
     if (bot.appName) await this.#heroku(() => this.heroku.deleteApp(bot.appName));
     try { await this.clearSessionFn(this.config.session.mongoUri, bot.phoneNumber); }
     catch (err) { this.log.error(`Could not clear stored session for ${id}:`, err.message); }
     await this.store.delete(id);
-    this.logCache.delete(id);
+    this.#clearLogCache(id);
+    await this.#audit(bot, actor, role, "server.delete");
     return { ok: true };
+  }
+
+  // ------------------------------------------------------------------ plans
+  /** Re-reads the owner's plan as observed by the site. Upgrading removes the clock; falling back to Free starts one. */
+  async syncPlanForUid(uid, plan, { actor = "system" } = {}) {
+    const effective = normalizePlan(plan);
+    const bots = await this.store.listForUid(uid);
+    let changed = 0;
+    for (const bot of bots) {
+      if (bot.planTier === effective) { continue; }
+      await this.store.withBotLock(bot.id, async (client, locked) => {
+        if (locked.planTier === effective) return;
+        const patch = { planTier: effective, planSyncedAt: this.now() };
+        if (planHasExpiry(effective) && !locked.expiresAt && locked.activatedAt) patch.expiresAt = freeExpiryFrom(this.now());
+        if (!planHasExpiry(effective)) { patch.expiresAt = null; patch.expiredAt = null; }
+        await this.store.updateInTx(client, locked.id, patch);
+        await this.store.audit({ actor, actorRole: "system", action: "server.plan_changed", targetType: "server", targetId: locked.id, ownerUid: uid, detail: { from: locked.planTier, to: effective } }, client);
+        changed++;
+      });
+    }
+    return { changed };
+  }
+
+  async syncPlans(map) {
+    let changed = 0;
+    for (const [uid, plan] of Object.entries(map || {}).slice(0, 1000)) {
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) continue;
+      changed += (await this.syncPlanForUid(uid, plan, { actor: "plan-sync" })).changed;
+    }
+    return { changed };
+  }
+
+  // ------------------------------------------------------------------ rollover
+  verifyAttestation({ uid, id, nonce, issuedAt, sig }) {
+    const age = Math.abs(this.now() - Number(issuedAt));
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(String(nonce || "")) || !Number.isFinite(age) || age > ATTEST_MAX_AGE_MS) return false;
+    const expected = crypto.createHmac("sha256", String(this.config.internalApiKey)).update(`rollover|${uid}|${id}|${nonce}|${Number(issuedAt)}`).digest();
+    let given;
+    try { given = Buffer.from(String(sig || ""), "hex"); } catch { return false; }
+    return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+  }
+
+  /** Eligibility check for the site (before it asks the user to solve a challenge). */
+  async rolloverStatus(uid, id) {
+    const bot = await this.getOwned(uid, id);
+    const d = rolloverDecision(bot, this.now(), { retentionMs: this.retentionMs() });
+    return { eligible: d.ok, code: d.ok ? null : d.code, message: d.ok ? null : d.message };
+  }
+
+  async rolloverBot(uid, id, attestation) {
+    await this.getOwned(uid, id);
+    // The site has already verified ALTCHA; this signed, single-use attestation proves it to this service as well,
+    // bound to this user, this server and this action, so the endpoint cannot be driven directly.
+    if (!this.verifyAttestation({ uid, id, ...(attestation || {}) })) throw userError("Verification failed. Please try again.", 403);
+    if (!(await this.store.consumeNonce(String(attestation.nonce)))) throw userError("That verification was already used. Please try again.", 403);
+
+    const now = this.now();
+    const result = await this.store.withBotLock(id, async (client, bot) => {
+      if (bot.uid !== uid) throw userError("Server not found.", 404);
+      const d = rolloverDecision(bot, now, { retentionMs: this.retentionMs() });
+      if (!d.ok) throw userError(d.message, 409);
+      await this.store.updateInTx(client, id, { expiresAt: d.newExpiresAt, expiredAt: null, rolloverCount: (bot.rolloverCount || 0) + 1, lastRolloverAt: now });
+      await this.store.audit({ actor: uid, actorRole: "user", action: d.reactivation ? "server.reactivate" : "server.rollover", targetType: "server", targetId: id, ownerUid: uid, detail: { newExpiresAt: d.newExpiresAt } }, client);
+      return { expiresAt: d.newExpiresAt, reactivation: d.reactivation };
+    });
+    if (!result) throw userError("Server not found.", 404);
+    if (result.reactivation) { try { await this.withLock(id, () => this.#restart(id, uid, "user", { action: "server.start" })); } catch (err) { this.log.warn(`Reactivated ${id} but could not restart it yet: ${err.message}`); } }
+    return { ok: true, expiresAt: result.expiresAt, reactivated: result.reactivation };
+  }
+
+  // ------------------------------------------------------------------ expiry sweep + notifications
+  async sweepExpiry() {
+    if (this.sweeping) return { skipped: true };
+    this.sweeping = true;
+    const summary = { reminded: 0, expired: 0, deleted: 0 };
+    try {
+      const now = this.now();
+      for (const bot of await this.store.listExpiring(300)) {
+        const action = sweepAction(bot, now, { retentionMs: this.retentionMs() });
+        try {
+          if (action === "remind") summary.reminded += (await this.#notify(bot, "expiry_reminder")) ? 1 : 0;
+          else if (action === "expire") summary.expired += (await this.#expire(bot.id)) ? 1 : 0;
+          else if (action === "delete") summary.deleted += (await this.withLock(bot.id, () => this.#autoDelete(bot.id))) ? 1 : 0;
+          if (action === "expire") await this.#notify(await this.store.get(bot.id), "expired");
+        } catch (err) { this.log.error(`Expiry handling failed for ${bot.id}:`, err.message); }
+      }
+    } finally { this.sweeping = false; }
+    return summary;
+  }
+
+  /** Enforcement, not cosmetics: the Heroku dyno is scaled to zero and the state is persisted. The WhatsApp session is kept for the retention period. */
+  async #expire(id) {
+    return this.withLock(id, async () => {
+      const done = await this.store.withBotLock(id, async (client, bot) => {
+        if (sweepAction(bot, this.now(), { retentionMs: this.retentionMs() }) !== "expire") return null;
+        await this.store.updateInTx(client, id, { expiredAt: this.now(), status: "stopped", phase: "stopped", pairingCode: null, pairingCodeAt: null, nextCheckAt: this.now() + 3600 * 1000 });
+        await this.store.audit({ actor: "system", actorRole: "system", action: "server.expired", targetType: "server", targetId: id, ownerUid: bot.uid, detail: { expiresAt: bot.expiresAt } }, client);
+        return bot;
+      });
+      if (!done) return false;
+      try { await this.#scaleDown(done); } catch (err) { this.log.error(`Could not stop expired server ${id}:`, err.message); throw err; }
+      this.#clearLogCache(id);
+      return true;
+    });
+  }
+
+  async #autoDelete(id) {
+    const bot = await this.store.get(id);
+    if (!bot || sweepAction(bot, this.now(), { retentionMs: this.retentionMs() }) !== "delete") return false;
+    await this.#delete(id, "system", "system");
+    return true;
+  }
+
+  async #notify(bot, kind) {
+    if (!bot || !this.notifier) return false;
+    const cycle = Number(bot.expiresAt);
+    if (!(await this.store.claimNotification(bot.id, kind, cycle))) return false;
+    try {
+      const deleteAt = this.retentionMs() > 0 ? cycle + this.retentionMs() : null;
+      const res = await this.notifier({ uid: bot.uid, kind, serverId: bot.id, serverName: bot.label, expiresAt: cycle, deleteAt });
+      await this.store.finishNotification(bot.id, kind, cycle, true);
+      return res !== false;
+    } catch (err) {
+      await this.store.finishNotification(bot.id, kind, cycle, false, err.message);
+      this.log.warn(`Could not send ${kind} email for ${bot.id}: ${err.message}`);
+      return false;
+    }
   }
 
   // ------------------------------------------------------------------ reconciler
@@ -276,6 +509,7 @@ export class BotOrchestrator {
     const redact = await this.redactorFor(bot);
     await this.store.update(bot.id, { status: "crashed", phase: "failed", lastError: redact(String(message)).slice(0, 400), nextCheckAt: this.now() + 3600 * 1000 });
     this.log.warn(`Deployment ${bot.id} failed: ${redact(String(message)).slice(0, 200)}`);
+    await this.#audit(bot, "system", "system", "server.failed");
   }
 
   async #handleError(bot, err) {
@@ -284,7 +518,7 @@ export class BotOrchestrator {
       this.log.error(`Heroku authorization problem while handling ${bot.id}; paused.`);
       return;
     }
-    const transient = (err instanceof HerokuError && err.retryable) || (err instanceof SourceError && err.retryable);
+    const transient = err instanceof HerokuError && err.retryable;
     if (transient) {
       const attempts = bot.attempts + 1;
       if (attempts >= this.config.maxStepAttempts) return this.#fail(bot, `${err.message} (gave up after ${attempts} attempts)`);
@@ -292,7 +526,7 @@ export class BotOrchestrator {
       await this.store.update(bot.id, { attempts, nextCheckAt: this.#later(wait) });
       return;
     }
-    if (err instanceof HerokuError || err instanceof SourceError) return this.#fail(bot, err.message);
+    if (err instanceof HerokuError || err instanceof SourceStoreError) return this.#fail(bot, err.message);
     this.log.error(`Unexpected error for ${bot.id}:`, err && err.stack ? err.stack : err);
     return this.#fail(bot, "Unexpected deployment error.");
   }
@@ -312,11 +546,22 @@ export class BotOrchestrator {
     }
   }
 
+  /** Builds the Heroku source bundle from the admin-uploaded version recorded for this server. No network, no GitHub. */
+  async #prepareBundle(bot) {
+    const key = `${bot.sourceVersionId || "active"}:${bot.sourceSha || ""}`;
+    const hit = this.prepared.get(key);
+    if (hit && this.now() - hit.at < PREPARED_TTL_MS) return hit.value;
+    const value = await this.sourceStore.prepareBundle({ bridgeSourcePath: this.bridgeSourcePath, versionId: bot.sourceVersionId || null });
+    this.prepared.set(`${value.versionId}:${value.sha}`, { at: this.now(), value });
+    while (this.prepared.size > 2) this.prepared.delete(this.prepared.keys().next().value);
+    return value;
+  }
+
   async #stepPrepare(bot) {
     await this.store.update(bot.id, { status: "downloading" });
-    const prepared = await this.prepare(this.config, { bridgeSourcePath: this.bridgeSourcePath, fetchImpl: this.fetch, knownSha: null });
-    this.sourceCache.set(prepared.sha || this.config.github.branch, prepared);
-    await this.store.update(bot.id, { status: "extracting", sourceSha: prepared.sha || null, phase: bot.appName && bot.appId ? "config" : "create_app", attempts: 0, phaseStartedAt: this.now(), nextCheckAt: this.now() });
+    const prepared = await this.sourceStore.prepareBundle({ bridgeSourcePath: this.bridgeSourcePath, versionId: bot.sourceVersionId || null });
+    this.prepared.set(`${prepared.versionId}:${prepared.sha}`, { at: this.now(), value: prepared });
+    await this.store.update(bot.id, { status: "extracting", sourceSha: prepared.sha, sourceVersionId: prepared.versionId, sourceVersionNo: prepared.versionNo, phase: bot.appName && bot.appId ? "config" : "create_app", attempts: 0, phaseStartedAt: this.now(), nextCheckAt: this.now() });
     return { again: true };
   }
 
@@ -349,18 +594,14 @@ export class BotOrchestrator {
   }
 
   async #stepUpload(bot) {
-    let prepared = this.sourceCache.get(bot.sourceSha || this.config.github.branch);
-    if (!prepared) {
-      prepared = await this.prepare(this.config, { bridgeSourcePath: this.bridgeSourcePath, fetchImpl: this.fetch, knownSha: bot.sourceSha || null });
-      this.sourceCache.set(prepared.sha || this.config.github.branch, prepared);
-    }
+    const prepared = await this.#prepareBundle({ ...bot, sourceSha: bot.sourceSha });
     const source = await this.heroku.createSource();
     const blob = source && source.source_blob;
     if (!blob || !blob.put_url || !blob.get_url) throw new HerokuError("Heroku did not return an upload location.", { code: "unavailable" });
     await this.heroku.uploadSource(blob.put_url, prepared.tarball);
-    const build = await this.heroku.createBuild(bot.appName, { url: blob.get_url, version: prepared.sha || this.config.github.branch });
+    const build = await this.heroku.createBuild(bot.appName, { url: blob.get_url, version: prepared.sha });
     if (!build || !build.id) throw new HerokuError("Heroku did not start a build.", { code: "unavailable" });
-    await this.store.update(bot.id, { status: "installing", phase: "building", buildId: build.id, sourceSha: prepared.sha || bot.sourceSha, sourceBuiltAt: this.now(), attempts: 0, phaseStartedAt: this.now(), nextCheckAt: this.#later(10000) });
+    await this.store.update(bot.id, { status: "installing", phase: "building", buildId: build.id, sourceSha: prepared.sha, sourceBuiltAt: this.now(), attempts: 0, phaseStartedAt: this.now(), nextCheckAt: this.#later(10000) });
     return null;
   }
 
@@ -415,7 +656,14 @@ export class BotOrchestrator {
       }
       throw err;
     }
-    await this.store.update(bot.id, { status: "starting", phase: "running", attempts: 0, phaseStartedAt: this.now(), nextCheckAt: this.#later(8000) });
+    // Heroku has confirmed build, release and scale-up: only now does a free server's five-day clock start (once).
+    const patch = { status: "starting", phase: "running", attempts: 0, phaseStartedAt: this.now(), nextCheckAt: this.#later(8000) };
+    if (!bot.activatedAt) {
+      patch.activatedAt = this.now();
+      if (planHasExpiry(bot.planTier) && !bot.expiresAt) patch.expiresAt = freeExpiryFrom(this.now());
+      await this.#audit(bot, "system", "system", "server.activated", { sourceVersion: bot.sourceVersionNo });
+    }
+    await this.store.update(bot.id, patch);
     return null;
   }
 
@@ -466,44 +714,6 @@ export class BotOrchestrator {
     const interval = status === "connected" ? 5 * 60 * 1000 : status === "pairing" ? 30 * 1000 : status === "crashed" ? 60 * 1000 : (now - bot.phaseStartedAt < 120000 ? 10 * 1000 : 30 * 1000);
     await this.store.update(bot.id, { ...patch, status, attempts: 0, nextCheckAt: now + (this.heroku.rateLimitLow() ? Math.max(interval, 60000) : interval) });
     return null;
-  }
-
-  // ------------------------------------------------------------------ updates
-  async checkForUpdates() {
-    try {
-      const bots = (await this.store.listActive()).filter((b) => b.phase === "running" && b.sourceSha);
-      if (!bots.length) return { checked: false, reason: "No deployments are running, deploy a bot first." };
-      const latest = await this.getLatestSha({ fresh: true });
-      const outdated = bots.filter((b) => b.sourceSha !== latest);
-      if (!outdated.length) return { checked: true, updated: false, currentSha: bots[0].sourceSha, latestSha: latest };
-      let i = 0;
-      for (const bot of outdated) {
-        // Staggered so several rebuilds never hit Heroku at once.
-        await this.withLock(bot.id, () => this.store.update(bot.id, { status: "downloading", phase: "prepare", attempts: 0, phaseStartedAt: this.now(), nextCheckAt: this.now() + i * 90 * 1000 }));
-        i++;
-      }
-      this.log.log(`New commit on the bot repository (${latest.slice(0, 7)}); rebuilding ${outdated.length} deployment(s).`);
-      this.kick();
-      return { checked: true, updated: true, previousSha: outdated[0].sourceSha, currentSha: latest, restarted: outdated.length };
-    } catch (err) {
-      this.log.error("Bot update check failed:", err.message);
-      return { checked: false, reason: err.message };
-    }
-  }
-
-  async getTemplateStatus() {
-    const bots = (await this.store.listAll()).filter((b) => b.sourceSha);
-    let latestSha = null, latestShaError = null;
-    try { latestSha = await this.getLatestSha({ fresh: true }); } catch (err) { latestShaError = err.message; }
-    const newest = [...bots].sort((a, b) => (b.sourceBuiltAt || 0) - (a.sourceBuiltAt || 0))[0] || null;
-    const live = bots.filter((b) => ACTIVE_STATUSES.includes(b.status));
-    return {
-      exists: !!newest,
-      builtAt: newest ? newest.sourceBuiltAt : null,
-      currentSha: newest ? newest.sourceSha : null,
-      latestSha, latestShaError,
-      upToDate: !!newest && !!latestSha && (live.length ? live : [newest]).every((b) => b.sourceSha === latestSha),
-    };
   }
 
   // ------------------------------------------------------------------ bridge commands (replaces the old stdin pipe)
@@ -565,19 +775,59 @@ export class BotOrchestrator {
     return (await this.store.listConnected(50)).map((b) => ({ id: b.id, uid: b.uid, createdAt: b.createdAt }));
   }
   async storageInfo() {
-    return { usedMB: 0, activeDeployments: await this.store.countActive(), host: "heroku" };
+    return { usedMB: 0, activeDeployments: await this.store.countActive(), host: "heroku", source: this.sourceStore.storageStatus() };
   }
   herokuStatus() {
     return {
       configured: this.heroku.configured, authState: this.heroku.authState, team: this.config.heroku.team || null,
       stack: this.config.heroku.stack, dynoSize: this.config.heroku.dynoSize, rateLimitRemaining: this.heroku.rateLimitRemaining,
       sessionStorage: this.config.session.mongoUri ? "mongodb" : this.config.session.allowEphemeral ? "ephemeral" : "missing",
-      repo: this.config.github.repo, branch: this.config.github.branch, commandBridge: this.config.commandBridge,
+      sourceStorage: this.sourceStore.storageStatus(), commandBridge: this.config.commandBridge,
     };
   }
 }
 
+const ACTIVITY_TITLES = {
+  "server.create": "Server created",
+  "server.activated": "Server went live",
+  "server.start": "Server started",
+  "server.stop": "Server stopped",
+  "server.restart": "Server restarted",
+  "server.redeploy": "Server redeployed with the latest bot version",
+  "server.rollover": "Free server rolled over for 5 more days",
+  "server.reactivate": "Expired server reactivated for 5 days",
+  "server.expired": "Free server expired and was stopped",
+  "server.failed": "Deployment failed",
+  "server.settings": "Settings updated",
+  "server.rename": "Server renamed",
+  "server.plan_changed": "Your plan changed",
+};
+export function activityTitle(action, detail = {}, role = "user") {
+  const base = ACTIVITY_TITLES[action];
+  if (!base) return null;
+  return role === "admin" && action !== "server.create" ? `${base} (by an administrator)` : base;
+}
+
+/** Asks the main site (which owns the mailer and the users' addresses) to send an expiry email. */
+export function createSiteNotifier(config, fetchImpl = globalThis.fetch) {
+  return async (payload) => {
+    if (!config.site.baseUrl) return false; // nothing configured: skip without recording a send
+    const resp = await fetchImpl(`${config.site.baseUrl}/api/internal/bot-notify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-internal-key": config.internalApiKey },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (resp.status >= 500 || resp.status === 429) throw new Error(`Site returned HTTP ${resp.status}`);
+    if (!resp.ok) return false; // 4xx: the site decided not to send (no such user, no address); do not retry forever
+    const data = await resp.json().catch(() => ({}));
+    return data.sent !== false;
+  };
+}
+
 export function createOrchestrator(env = process.env) {
   const config = loadConfig(env);
-  return new BotOrchestrator({ config, store: BotStore.create(config), heroku: new HerokuClient(config) });
+  const store = BotStore.create(config);
+  const sourceStore = new SourceStore({ rootDir: config.source.rootDir, store, config });
+  return new BotOrchestrator({ config, store, heroku: new HerokuClient(config), sourceStore, notifier: createSiteNotifier(config) });
 }

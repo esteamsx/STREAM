@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
-const site = read("../server.js");
+const site = read("../server.js") + "\n" + read("../routes/bot-hosting.js");
 
 test("the site's bot routes no longer read or write Firestore for deployments or the deploy API key", () => {
   assert.doesNotMatch(site, /botDeployments|botServiceSettings|BOT_DEPLOY_API_KEY_SETTINGS/);
@@ -26,13 +26,23 @@ test("every bot-service route the site calls exists in the bot service", () => {
   }
 });
 
-test("the bot service has no Firebase dependency and requires Postgres, Heroku credentials and session storage", () => {
+test("the bot service has no Firebase dependency and ships a Render blueprint with a persistent disk for uploaded bot source", () => {
   const pkg = JSON.parse(read("../bot-service/package.json"));
   assert.equal(pkg.dependencies["firebase-admin"], undefined);
-  assert.ok(pkg.dependencies.pg && pkg.dependencies.tar);
-  const app = JSON.parse(read("../bot-service/app.json"));
-  for (const key of ["HEROKU_API_KEY", "BOT_SESSION_MONGODB_URI", "INTERNAL_API_KEY"]) assert.equal(app.env[key].required, true);
+  assert.ok(pkg.dependencies.pg);
+  const blueprint = read("../bot-service/render.yaml");
+  for (const key of ["INTERNAL_API_KEY", "BOT_SESSION_MONGODB_URI", "BOT_SOURCE_DIR", "SITE_BASE_URL", "mountPath"]) assert.ok(blueprint.includes(key), `render.yaml lacks ${key}`);
   assert.equal(fs.existsSync(new URL("../bot-service/bot-firebase.js", import.meta.url)), false);
+  assert.equal(fs.existsSync(new URL("../bot-service/github-source.js", import.meta.url)), false);
+  assert.equal(fs.existsSync(new URL("../bot-service/railway.json", import.meta.url)), false);
+});
+
+test("plan is resolved on the server and the browser cannot supply it", () => {
+  const routes = read("../routes/bot-hosting.js");
+  assert.match(routes, /plan: planOf\(req\)/);
+  assert.doesNotMatch(routes, /req\.body\??\.plan|req\.query\.plan/);
+  const view = read("../views/deploy-bot.js");
+  assert.doesNotMatch(view, /plan:\s*['"]|plan=/, "the page never sends a plan");
 });
 
 test("the deploy page and its status vocabulary are unchanged by the migration", () => {

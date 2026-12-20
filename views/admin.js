@@ -512,6 +512,22 @@ body:has(.ad-overlay.show){overflow:hidden}
   font-size:.76rem;color:var(--muted);
 }
 .ad-tpl-status.stale{color:#FFB020}
+.src-upload{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.src-upload input[type=file]{flex:1;min-width:180px;font-size:.8rem;color:var(--muted)}
+.src-check{display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--muted)}
+.src-note{font-size:.74rem;color:var(--muted);margin-bottom:12px;line-height:1.4}
+.src-sub{font-weight:700;font-size:.85rem;margin:16px 0 8px}
+.src-ver{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);font-size:.8rem}
+.src-ver small{display:block;color:var(--muted);font-size:.7rem}
+.src-ver .ad-modal-btn{padding:6px 10px;font-size:.72rem}
+.src-active{color:#3DDC84;font-weight:700;font-size:.7rem}
+.fm-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.fm-crumb{font-family:ui-monospace,monospace;font-size:.76rem;color:var(--muted);word-break:break-all}
+.fm-row{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);font-size:.8rem}
+.fm-row .fm-name{flex:1;min-width:0;word-break:break-all;cursor:default}
+.fm-row .fm-name.folder{cursor:pointer;color:var(--accent,#00E0FF);font-weight:600}
+.fm-row .fm-size{color:var(--muted);font-size:.7rem;white-space:nowrap}
+.fm-row .ad-modal-btn{padding:4px 9px;font-size:.7rem}
 .ad-tpl-status.current{color:#3DDC84}
 .ad-tpl-check-btn{
   flex-shrink:0;background:transparent;border:1px solid var(--border);color:var(--text);
@@ -1268,11 +1284,41 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
           <button type="submit" class="ad-modal-btn primary" id="botApiKeySaveBtn">Save changes</button>
         </div>
       </form>
-      <div class="ad-tpl-status" id="tplStatusRow">
-        <span id="tplStatusText">Checking template status…</span>
-        <button type="button" class="ad-tpl-check-btn" id="tplCheckBtn">Check now</button>
+      <div class="ad-tpl-status" id="srcStatusRow">
+        <span id="srcStatusText">Checking bot source…</span>
       </div>
       <div class="ad-list" id="botsUsersList"></div>
+    </div></div>
+  </div>
+
+  <div class="ad-card accent-green" id="srcCard">
+    <div class="ad-card-header" id="srcHeader">
+      <svg class="ad-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>
+      <div class="ad-card-header-title">Bot Source (ZIP)</div>
+      <svg class="ad-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
+    </div>
+    <div class="ad-card-body"><div class="ad-card-body-inner">
+      <div class="ad-tpl-status" id="srcStorage"><span>Checking storage…</span></div>
+      <div class="src-upload">
+        <input type="file" id="srcFile" accept=".zip,application/zip">
+        <label class="src-check"><input type="checkbox" id="srcActivate"> Activate after upload</label>
+        <button type="button" class="ad-modal-btn primary" id="srcUploadBtn">Upload ZIP</button>
+      </div>
+      <div class="src-note">New deployments use the <b>active</b> version only. Uploading or activating a version never rebuilds servers that are already deployed.</div>
+      <div class="ad-list" id="srcVersions"></div>
+      <div class="src-sub">File manager <span id="fmVersion"></span></div>
+      <div class="fm-bar">
+        <button type="button" class="ad-modal-btn ghost" id="fmUp">↑ Up</button>
+        <div class="fm-crumb" id="fmCrumb">/</div>
+      </div>
+      <div class="fm-bar">
+        <label class="src-check"><input type="checkbox" id="fmSelectAll"> Select all</label>
+        <button type="button" class="ad-modal-btn danger" id="fmDeleteSel" disabled>Delete selected</button>
+        <button type="button" class="ad-modal-btn danger" id="fmDeleteAll">Delete all</button>
+      </div>
+      <div class="ad-list" id="fmList"></div>
+      <div class="src-sub">Recent source activity</div>
+      <div class="ad-list" id="srcAudit"></div>
     </div></div>
   </div>
 
@@ -1655,6 +1701,9 @@ document.getElementById('verifyHeader').addEventListener('click', () => {
 });
 document.getElementById('botsHeader').addEventListener('click', () => {
   document.getElementById('botsCard').classList.toggle('open');
+});
+document.getElementById('srcHeader').addEventListener('click', () => {
+  document.getElementById('srcCard').classList.toggle('open');
 });
 document.getElementById('storageHeader').addEventListener('click', () => {
   document.getElementById('storageCard').classList.toggle('open');
@@ -3409,53 +3458,128 @@ function formatTplTime(ms){
   return Math.round(hrs / 24) + 'd ago';
 }
 
-async function loadTemplateStatus(){
-  const row = document.getElementById('tplStatusRow');
-  const text = document.getElementById('tplStatusText');
+function fmtBytes(n){ n = Number(n) || 0; return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+function fmtWhen(ms){ return ms ? new Date(ms).toLocaleString() : '-'; }
+let fmPath = '';
+let srcActiveVersion = null;
+
+async function loadBotSource(){
+  const row = document.getElementById('srcStatusRow'), text = document.getElementById('srcStatusText');
+  const storage = document.getElementById('srcStorage'), list = document.getElementById('srcVersions');
   try {
-    const data = await getJSON('/api/admin/bots/template-status');
-    if (!data.exists) {
-      row.className = 'ad-tpl-status';
-      text.textContent = 'No template built yet, nothing deployed so far.';
-    } else if (data.latestShaError) {
-      row.className = 'ad-tpl-status stale';
-      text.textContent = 'Running ' + (data.currentSha || '?').slice(0, 7) + ', could not reach GitHub to compare (' + data.latestShaError + ').';
-    } else if (data.upToDate) {
-      row.className = 'ad-tpl-status current';
-      text.textContent = 'Up to date (' + data.currentSha.slice(0, 7) + '), built ' + formatTplTime(data.builtAt) + '.';
-    } else {
-      row.className = 'ad-tpl-status stale';
-      text.textContent = 'Update available: running ' + (data.currentSha || '?').slice(0, 7) + ', latest is ' + data.latestSha.slice(0, 7) + '.';
-    }
+    const data = await getJSON('/api/admin/bot-source');
+    const st = data.storage || {};
+    storage.className = 'ad-tpl-status ' + (st.ready ? 'current' : 'stale');
+    storage.firstChild.textContent = (st.ready ? 'Storage ready: ' : 'Storage problem: ') + (st.message || '');
+    const versions = data.versions || [];
+    const active = versions.find((v) => v.isActive) || null;
+    srcActiveVersion = active;
+    row.className = 'ad-tpl-status ' + (active && st.ready ? 'current' : 'stale');
+    text.textContent = active ? 'Active bot source: v' + active.versionNo + ' (' + active.originalName + '), uploaded ' + fmtWhen(active.uploadedAt) + '.' : 'No bot source is active. Upload a ZIP and activate it before anyone can create a server.';
+    list.innerHTML = '';
+    if (!versions.length) list.innerHTML = '<div class="ad-empty">No source uploaded yet.</div>';
+    versions.forEach((v) => {
+      const r = document.createElement('div'); r.className = 'src-ver';
+      const info = document.createElement('div');
+      info.innerHTML = '<b>v' + v.versionNo + '</b> ' + esc(v.originalName) + (v.isActive ? ' <span class="src-active">ACTIVE</span>' : '') + '<small>' + fmtBytes(v.sizeBytes) + ' · ' + v.fileCount + ' files · ' + esc(fmtWhen(v.uploadedAt)) + (v.modifiedAt ? ' · edited in file manager' : '') + '</small>';
+      r.appendChild(info);
+      const acts = document.createElement('div'); acts.style.display = 'flex'; acts.style.gap = '6px';
+      const mk = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ad-modal-btn ' + cls; b.textContent = label; b.addEventListener('click', () => fn(b)); acts.appendChild(b); };
+      if (!v.isActive) mk('Activate', 'primary', (b) => srcAction(b, 'POST', '/api/admin/bot-source/versions/' + v.id + '/activate', 'Activate v' + v.versionNo + '?', 'New servers will be built from this version. Existing servers are not rebuilt.'));
+      mk('Restore files', 'ghost', (b) => srcAction(b, 'POST', '/api/admin/bot-source/versions/' + v.id + '/reset', 'Restore v' + v.versionNo + ' files?', 'Re-extracts the original ZIP and discards any file-manager deletions.'));
+      if (!v.isActive) mk('Delete', 'danger', (b) => srcAction(b, 'DELETE', '/api/admin/bot-source/versions/' + v.id, 'Delete v' + v.versionNo + '?', 'Permanently removes this version and its files.'));
+      r.appendChild(acts); list.appendChild(r);
+    });
+    loadFiles('');
+    loadSourceAudit();
   } catch (err) {
     row.className = 'ad-tpl-status stale';
-    text.textContent = 'Could not load template status.';
+    text.textContent = 'Could not load the bot source: ' + (err.message || 'error');
   }
 }
 
-document.getElementById('tplCheckBtn').addEventListener('click', async () => {
-  const btn = document.getElementById('tplCheckBtn');
+async function srcAction(btn, method, url, title, sub){
+  if (!(await askConfirm(title, sub))) return;
   btn.disabled = true;
-  const original = btn.textContent;
-  btn.innerHTML = '<span class="ad-spinner"></span> Checking…';
   try {
-    const result = await postJSON('/api/admin/bots/check-updates');
-    if (!result.checked) {
-      showToast(result.reason || 'Could not check right now.');
-    } else if (result.updated) {
-      showToast('Updated to ' + result.currentSha.slice(0, 7) + ', restarted ' + result.restarted + ' bot(s).');
-      loadBotsUsers();
-    } else {
-      showToast('Already up to date.');
-    }
-    loadTemplateStatus();
-  } catch (err) {
-    showToast(err.message || 'Update check failed.');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = original;
-  }
+    if (method === 'DELETE') await deleteReq(url); else await postJSON(url);
+    showToast('Done'); await loadBotSource();
+  } catch (err) { showToast(err.message || 'Could not do that.'); btn.disabled = false; }
+}
+
+document.getElementById('srcUploadBtn').addEventListener('click', async () => {
+  const input = document.getElementById('srcFile'), btn = document.getElementById('srcUploadBtn');
+  const file = input.files && input.files[0];
+  if (!file) { showToast('Choose a ZIP file first.'); return; }
+  if (!/[.]zip$/i.test(file.name)) { showToast('That is not a .zip file.'); return; }
+  btn.disabled = true; const original = btn.textContent; btn.innerHTML = '<span class="ad-spinner"></span> Uploading…';
+  try {
+    const r = await fetch('/api/admin/bot-source/upload', { method: 'POST', headers: { 'Content-Type': 'application/zip', 'x-file-name': file.name, 'x-activate': document.getElementById('srcActivate').checked ? 'true' : 'false' }, body: file });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Upload failed.');
+    showToast('Uploaded v' + d.version.versionNo + (d.version.isActive ? ' and activated it.' : '.'));
+    input.value = ''; await loadBotSource();
+  } catch (err) { showToast(err.message || 'Upload failed.'); }
+  finally { btn.disabled = false; btn.textContent = original; }
 });
+
+function fmSelected(){ return Array.from(document.querySelectorAll('#fmList .fm-pick:checked')).map((c) => c.dataset.path); }
+function fmSyncButtons(){ document.getElementById('fmDeleteSel').disabled = fmSelected().length === 0; }
+
+async function loadFiles(path){
+  const list = document.getElementById('fmList');
+  document.getElementById('fmSelectAll').checked = false;
+  try {
+    const d = await getJSON('/api/admin/bot-source/files?path=' + encodeURIComponent(path || ''));
+    fmPath = d.path || '';
+    document.getElementById('fmCrumb').textContent = '/' + fmPath;
+    document.getElementById('fmVersion').textContent = d.version ? '(v' + d.version.versionNo + ')' : '';
+    document.getElementById('fmUp').disabled = d.parent == null;
+    document.getElementById('fmUp').dataset.parent = d.parent == null ? '' : d.parent;
+    list.innerHTML = '';
+    if (!d.entries.length) list.innerHTML = '<div class="ad-empty">This folder is empty.</div>';
+    d.entries.forEach((e) => {
+      const rel = fmPath ? fmPath + '/' + e.name : e.name;
+      const row = document.createElement('div'); row.className = 'fm-row';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'fm-pick'; cb.dataset.path = rel; cb.addEventListener('change', fmSyncButtons);
+      const name = document.createElement('div'); name.className = 'fm-name' + (e.type === 'folder' ? ' folder' : ''); name.textContent = (e.type === 'folder' ? '📁 ' : '📄 ') + e.name;
+      if (e.type === 'folder') name.addEventListener('click', () => loadFiles(rel));
+      const size = document.createElement('div'); size.className = 'fm-size'; size.textContent = e.type === 'folder' ? 'folder' : fmtBytes(e.size);
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'ad-modal-btn danger'; del.textContent = 'Delete';
+      del.addEventListener('click', () => fmDelete([rel], 'Delete ' + e.name + '?'));
+      row.appendChild(cb); row.appendChild(name); row.appendChild(size); row.appendChild(del); list.appendChild(row);
+    });
+    fmSyncButtons();
+  } catch (err) {
+    document.getElementById('fmUp').disabled = true;
+    list.innerHTML = '<div class="ad-empty">' + esc(err.message || 'Could not list files.') + '</div>';
+  }
+}
+async function fmDelete(paths, title){
+  if (!(await askConfirm(title, 'This permanently removes ' + (paths.length === 1 ? 'it' : paths.length + ' items') + ' from the active bot source. Use Restore files on the version to undo.'))) return;
+  try { await postJSON('/api/admin/bot-source/files/delete', { paths }); showToast('Deleted.'); await loadFiles(fmPath); loadSourceAudit(); }
+  catch (err) { showToast(err.message || 'Could not delete.'); }
+}
+document.getElementById('fmUp').addEventListener('click', () => loadFiles(document.getElementById('fmUp').dataset.parent || ''));
+document.getElementById('fmSelectAll').addEventListener('change', (e) => { document.querySelectorAll('#fmList .fm-pick').forEach((c) => { c.checked = e.target.checked; }); fmSyncButtons(); });
+document.getElementById('fmDeleteSel').addEventListener('click', () => { const p = fmSelected(); if (p.length) fmDelete(p, 'Delete ' + p.length + ' selected item(s)?'); });
+document.getElementById('fmDeleteAll').addEventListener('click', async () => {
+  if (!srcActiveVersion) { showToast('There is no active source to clear.'); return; }
+  const typed = window.prompt('This deletes EVERY file of the active bot source (v' + srcActiveVersion.versionNo + '). Type DELETE ALL to confirm.');
+  if (typed !== 'DELETE ALL') { if (typed !== null) showToast('Not confirmed.'); return; }
+  try { await postJSON('/api/admin/bot-source/files/delete-all', { confirm: 'DELETE ALL' }); showToast('Source cleared.'); await loadBotSource(); }
+  catch (err) { showToast(err.message || 'Could not clear the source.'); }
+});
+
+async function loadSourceAudit(){
+  const box = document.getElementById('srcAudit');
+  try {
+    const d = await getJSON('/api/admin/bot-source/audit');
+    box.innerHTML = '';
+    if (!(d.events || []).length) { box.innerHTML = '<div class="ad-empty">No activity yet.</div>'; return; }
+    d.events.forEach((e) => { const r = document.createElement('div'); r.className = 'src-ver'; r.innerHTML = '<div>' + esc(e.action) + '<small>by ' + esc(e.actor) + ' · ' + esc(fmtWhen(e.at)) + '</small></div>'; box.appendChild(r); });
+  } catch (err) { box.innerHTML = '<div class="ad-empty">Could not load activity.</div>'; }
+}
 
 async function loadBotApiKeyStatus(){
   const row = document.getElementById('botApiKeyStatusRow');
@@ -3546,7 +3670,7 @@ function renderBotCard(bot, targetUid){
 
   const meta = document.createElement('div');
   meta.className = 'ad-bot-card-meta';
-  meta.textContent = 'Number: ' + (bot.phoneNumber || '-') + (bot.lastError ? ' · ' + bot.lastError : '');
+  meta.textContent = 'Number: ' + (bot.phoneNumber || '-') + ' · ' + (bot.planLabel || 'Free') + (bot.expiresAt ? ' · expires ' + new Date(bot.expiresAt).toLocaleString() : '') + (bot.sourceVersion ? ' · bot v' + bot.sourceVersion : '') + (bot.lastError ? ' · ' + bot.lastError : '');
 
   const actions = document.createElement('div');
   actions.className = 'ad-bot-card-actions';
@@ -3573,12 +3697,27 @@ function renderBotCard(bot, targetUid){
   delBtn.textContent = 'Delete';
   delBtn.addEventListener('click', () => runBotAction(bot.id, targetUid, 'delete', delBtn));
 
+  const logsBtn = document.createElement('button');
+  logsBtn.type = 'button';
+  logsBtn.className = 'ad-modal-btn ghost';
+  logsBtn.textContent = 'Logs';
+  const logsBox = document.createElement('pre');
+  logsBox.style.cssText = 'display:none;max-height:220px;overflow:auto;font-size:.68rem;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,.25);padding:8px;border-radius:8px;margin-top:8px';
+  logsBtn.addEventListener('click', async () => {
+    if (logsBox.style.display === 'block') { logsBox.style.display = 'none'; return; }
+    logsBox.textContent = 'Loading…'; logsBox.style.display = 'block';
+    try { const d = await getJSON('/api/admin/bots/' + bot.id + '/logs'); logsBox.textContent = (d.logs || []).map((l) => l.l).join('\\n') || 'No logs.'; }
+    catch (err) { logsBox.textContent = err.message || 'Could not load logs.'; }
+  });
+
+  actions.appendChild(logsBtn);
   actions.appendChild(restartBtn);
   actions.appendChild(delBtn);
 
   card.appendChild(head);
   card.appendChild(meta);
   card.appendChild(actions);
+  card.appendChild(logsBox);
   return card;
 }
 
@@ -3598,7 +3737,7 @@ async function refreshBotsModal(targetUid){
 async function runBotAction(botId, targetUid, act, btn){
   const confirmText = {
     stop: ['Stop this bot?', 'It stays deployed, the owner can restart it later without re-pairing.'],
-    restart: ['Restart this bot?', 'This pulls the latest code and reconnects using its saved session. No new pairing code needed unless that session is no longer valid.'],
+    restart: ['Restart this bot?', 'This reconnects using its saved session. No new pairing code is needed unless that session is no longer valid.'],
     delete: ['Delete this deployment?', 'This stops the bot and permanently removes it. This cannot be undone.'],
   }[act];
   const ok = await askConfirm(confirmText[0], confirmText[1]);
@@ -4864,7 +5003,7 @@ loadUsersPage(true);
 loadBannedUsers();
 loadVerifyPage(true);
 loadBotsUsers();
-loadTemplateStatus();
+loadBotSource();
 loadStorage();
 loadDbUsage();
 

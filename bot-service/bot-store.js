@@ -38,6 +38,63 @@ CREATE UNIQUE INDEX IF NOT EXISTS bot_deployments_phone_uq ON bot_deployments (p
 CREATE UNIQUE INDEX IF NOT EXISTS bot_deployments_app_uq ON bot_deployments (app_name) WHERE app_name IS NOT NULL;
 CREATE INDEX IF NOT EXISTS bot_deployments_uid_idx ON bot_deployments (uid);
 CREATE INDEX IF NOT EXISTS bot_deployments_due_idx ON bot_deployments (next_check_at) WHERE phase NOT IN ('failed','stopped');
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS plan_tier text NOT NULL DEFAULT 'premium';
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS plan_synced_at bigint;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS activated_at bigint;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS expires_at bigint;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS expired_at bigint;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS rollover_count integer NOT NULL DEFAULT 0;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS last_rollover_at bigint;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS source_version_id text;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS source_version_no integer;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS user_config jsonb NOT NULL DEFAULT '{}'::jsonb;
+CREATE INDEX IF NOT EXISTS bot_deployments_expiry_idx ON bot_deployments (expires_at) WHERE expires_at IS NOT NULL;
+CREATE TABLE IF NOT EXISTS bot_source_versions (
+  id             text PRIMARY KEY,
+  version_no     integer GENERATED ALWAYS AS IDENTITY,
+  original_name  text NOT NULL,
+  size_bytes     bigint NOT NULL,
+  sha256         text NOT NULL,
+  file_count     integer NOT NULL,
+  unpacked_bytes bigint NOT NULL,
+  package_name   text,
+  uploaded_by    text NOT NULL,
+  uploaded_at    bigint NOT NULL,
+  is_active      boolean NOT NULL DEFAULT false,
+  activated_at   bigint,
+  activated_by   text,
+  modified_at    bigint
+);
+CREATE UNIQUE INDEX IF NOT EXISTS bot_source_one_active ON bot_source_versions ((true)) WHERE is_active;
+CREATE TABLE IF NOT EXISTS bot_audit (
+  id          bigserial PRIMARY KEY,
+  at          bigint NOT NULL,
+  actor       text NOT NULL,
+  actor_role  text NOT NULL,
+  action      text NOT NULL,
+  target_type text NOT NULL,
+  target_id   text,
+  owner_uid   text,
+  detail      jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS bot_audit_target_idx ON bot_audit (target_type, target_id, at DESC);
+CREATE INDEX IF NOT EXISTS bot_audit_owner_idx ON bot_audit (owner_uid, at DESC);
+CREATE TABLE IF NOT EXISTS bot_notifications (
+  server_id  text NOT NULL,
+  kind       text NOT NULL,
+  cycle      bigint NOT NULL,
+  status     text NOT NULL,
+  attempts   integer NOT NULL DEFAULT 0,
+  created_at bigint NOT NULL,
+  updated_at bigint NOT NULL,
+  sent_at    bigint,
+  last_error text,
+  PRIMARY KEY (server_id, kind, cycle)
+);
+CREATE TABLE IF NOT EXISTS bot_used_nonces (
+  nonce   text PRIMARY KEY,
+  used_at bigint NOT NULL
+);
 CREATE TABLE IF NOT EXISTS bot_settings (
   key        text PRIMARY KEY,
   value      text NOT NULL,
@@ -53,6 +110,8 @@ const COLUMNS = {
   connectedAt: "connected_at", lastError: "last_error", stoppedByUser: "stopped_by_user", attempts: "attempts",
   repairCount: "repair_count", autoRestartDisabled: "auto_restart_disabled", phaseStartedAt: "phase_started_at",
   nextCheckAt: "next_check_at", updatedAt: "updated_at",
+  planTier: "plan_tier", planSyncedAt: "plan_synced_at", activatedAt: "activated_at", expiresAt: "expires_at", expiredAt: "expired_at",
+  rolloverCount: "rollover_count", lastRolloverAt: "last_rollover_at", sourceVersionId: "source_version_id", sourceVersionNo: "source_version_no", userConfig: "user_config",
 };
 
 export function rowToBot(row) {
@@ -64,18 +123,35 @@ export function rowToBot(row) {
     connectedAt: row.connected_at, lastError: row.last_error, stoppedByUser: row.stopped_by_user, attempts: row.attempts,
     repairCount: row.repair_count, autoRestartDisabled: row.auto_restart_disabled, phaseStartedAt: row.phase_started_at,
     nextCheckAt: row.next_check_at, createdAt: row.created_at, updatedAt: row.updated_at,
+    planTier: row.plan_tier, planSyncedAt: row.plan_synced_at, activatedAt: row.activated_at, expiresAt: row.expires_at, expiredAt: row.expired_at,
+    rolloverCount: row.rollover_count, lastRolloverAt: row.last_rollover_at, sourceVersionId: row.source_version_id, sourceVersionNo: row.source_version_no, userConfig: row.user_config || {},
   };
 }
 
-/** What the website's own UI is allowed to see. Heroku identifiers are included only for admins. */
-export function publicBot(bot, { admin = false } = {}) {
+/**
+ * What the website's own UI is allowed to see. Heroku identifiers, internal ids and the raw plan record are
+ * included only for admins. `extra` carries values derived by the orchestrator (expiry info, plan label).
+ */
+export function publicBot(bot, { admin = false, extra = {} } = {}) {
   const base = {
     id: bot.id, label: bot.label, phoneNumber: bot.phoneNumber, status: bot.status,
     pairingCode: bot.pairingCode ?? null, pairingCodeAt: bot.pairingCodeAt ?? null, connectedAt: bot.connectedAt ?? null,
     lastError: bot.lastError ?? null, stoppedByUser: !!bot.stoppedByUser, createdAt: bot.createdAt, updatedAt: bot.updatedAt,
+    plan: bot.planTier, expiresAt: bot.expiresAt ?? null, rolloverCount: bot.rolloverCount || 0,
+    sourceVersion: bot.sourceVersionNo ?? null, ...extra,
   };
-  if (admin) Object.assign(base, { uid: bot.uid, appName: bot.appName, appUrl: bot.appUrl, phase: bot.phase, sourceSha: bot.sourceSha, attempts: bot.attempts });
+  if (admin) Object.assign(base, { uid: bot.uid, appName: bot.appName, appUrl: bot.appUrl, phase: bot.phase, sourceSha: bot.sourceSha, attempts: bot.attempts, sourceVersionId: bot.sourceVersionId });
   return base;
+}
+
+export function rowToSource(row) {
+  if (!row) return null;
+  return {
+    id: row.id, versionNo: row.version_no, originalName: row.original_name, sizeBytes: Number(row.size_bytes), sha256: row.sha256,
+    fileCount: row.file_count, unpackedBytes: Number(row.unpacked_bytes), packageName: row.package_name, uploadedBy: row.uploaded_by,
+    uploadedAt: Number(row.uploaded_at), isActive: !!row.is_active, activatedAt: row.activated_at == null ? null : Number(row.activated_at),
+    activatedBy: row.activated_by, modifiedAt: row.modified_at == null ? null : Number(row.modified_at),
+  };
 }
 
 function settingsKey(secret) {
@@ -143,25 +219,29 @@ export class BotStore {
     return rows.map(rowToBot);
   }
 
-  /** Enforces the per-user and global caps and the one-bot-per-number rule atomically. */
-  async createDeployment({ id, uid, label, phoneNumber, isAdmin, maxPerUser, maxActive }) {
+  /**
+   * Enforces the plan cap, the global cap and the one-bot-per-number rule atomically: one advisory lock serialises every
+   * creation, so concurrent requests can never push an account past its plan. Every record the user still has counts
+   * (running, stopped, failed or expired); deleting a server is what frees its slot.
+   */
+  async createDeployment({ id, uid, label, phoneNumber, plan, limit, maxActive, sourceVersion = null }) {
     const client = await this.pool.connect();
     const now = Date.now();
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(hashtext('esbot-capacity'))");
-      if (!isAdmin) {
+      if (limit != null) {
         const mine = await client.query("SELECT count(*)::int AS n FROM bot_deployments WHERE uid = $1", [uid]);
-        if (mine.rows[0].n >= maxPerUser) throw Object.assign(new Error(`You can only deploy ${maxPerUser} instance${maxPerUser === 1 ? "" : "s"}.`), { code: "user_cap" });
+        if (mine.rows[0].n >= limit) throw Object.assign(new Error(`Your plan allows ${limit} server${limit === 1 ? "" : "s"} and you already have ${mine.rows[0].n}. Delete one or upgrade your plan to add more.`), { code: "user_cap" });
       }
       const active = await client.query("SELECT count(*)::int AS n FROM bot_deployments WHERE status = ANY($1)", [ACTIVE_STATUSES]);
-      if (active.rows[0].n >= maxActive) throw Object.assign(new Error(`Deployment limit reached (${maxActive}/${maxActive}). Try again once a slot frees up.`), { code: "global_cap" });
+      if (active.rows[0].n >= maxActive) throw Object.assign(new Error("The hosting platform is at capacity right now. Please try again later."), { code: "global_cap" });
       const dup = await client.query("SELECT 1 FROM bot_deployments WHERE phone_number = $1", [phoneNumber]);
-      if (dup.rowCount) throw Object.assign(new Error("That number already has a deployment. Delete it first to deploy again."), { code: "duplicate" });
+      if (dup.rowCount) throw Object.assign(new Error("That number already has a server. Delete it first to create another."), { code: "duplicate" });
       const { rows } = await client.query(
-        `INSERT INTO bot_deployments (id, uid, label, phone_number, status, phase, phase_started_at, next_check_at, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,'downloading','prepare',$5,$5,$5,$5) RETURNING *`,
-        [id, uid, label, phoneNumber, now],
+        `INSERT INTO bot_deployments (id, uid, label, phone_number, status, phase, phase_started_at, next_check_at, created_at, updated_at, plan_tier, plan_synced_at, source_version_id, source_version_no)
+         VALUES ($1,$2,$3,$4,'downloading','prepare',$5,$5,$5,$5,$6,$5,$7,$8) RETURNING *`,
+        [id, uid, label, phoneNumber, now, plan, sourceVersion ? sourceVersion.id : null, sourceVersion ? sourceVersion.versionNo : null],
       );
       await client.query("COMMIT");
       return rowToBot(rows[0]);
@@ -208,6 +288,131 @@ export class BotStore {
       `SELECT uid, count(*)::int AS count, count(*) FILTER (WHERE status = ANY($1))::int AS "activeCount"
          FROM bot_deployments GROUP BY uid ORDER BY "activeCount" DESC, count DESC`, [ACTIVE_STATUSES]);
     return rows;
+  }
+
+  /** Runs fn(client, bot) with the server row locked, so rollover/expiry/plan changes cannot interleave. */
+  async withBotLock(id, fn) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query("SELECT * FROM bot_deployments WHERE id = $1 FOR UPDATE", [id]);
+      if (!rows[0]) { await client.query("ROLLBACK"); return null; }
+      const result = await fn(client, rowToBot(rows[0]));
+      await client.query("COMMIT");
+      return result;
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async updateInTx(client, id, patch) {
+    const sets = [], values = [id];
+    for (const [key, value] of Object.entries({ updatedAt: Date.now(), ...patch })) {
+      const col = COLUMNS[key];
+      if (!col) throw new Error(`Unknown bot column: ${key}`);
+      values.push(value);
+      sets.push(`${col} = $${values.length}`);
+    }
+    const { rows } = await client.query(`UPDATE bot_deployments SET ${sets.join(", ")} WHERE id = $1 RETURNING *`, values);
+    return rowToBot(rows[0]);
+  }
+
+  /** Servers whose expiry clock needs attention (reminder window, expiry, or deletion after retention). */
+  async listExpiring(limit = 200) {
+    const { rows } = await this.pool.query("SELECT * FROM bot_deployments WHERE expires_at IS NOT NULL AND plan_tier = 'free' ORDER BY expires_at ASC LIMIT $1", [limit]);
+    return rows.map(rowToBot);
+  }
+
+  // ---- audit trail ---------------------------------------------------------------------------------------------
+  async audit({ actor, actorRole = "user", action, targetType, targetId = null, ownerUid = null, detail = {} }, client = this.pool) {
+    await client.query(
+      "INSERT INTO bot_audit (at, actor, actor_role, action, target_type, target_id, owner_uid, detail) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)",
+      [Date.now(), String(actor || "system"), actorRole, action, targetType, targetId, ownerUid, JSON.stringify(detail || {})],
+    );
+  }
+  async listAudit({ targetType = null, targetId = null, ownerUid = null, limit = 50, actions = null } = {}) {
+    const where = [], values = [];
+    if (targetType) { values.push(targetType); where.push(`target_type = $${values.length}`); }
+    if (targetId) { values.push(targetId); where.push(`target_id = $${values.length}`); }
+    if (ownerUid) { values.push(ownerUid); where.push(`owner_uid = $${values.length}`); }
+    if (actions) { values.push(actions); where.push(`action = ANY($${values.length})`); }
+    values.push(Math.min(200, Math.max(1, limit)));
+    const { rows } = await this.pool.query(`SELECT * FROM bot_audit ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY at DESC, id DESC LIMIT $${values.length}`, values);
+    return rows.map((r) => ({ id: Number(r.id), at: Number(r.at), actor: r.actor, actorRole: r.actor_role, action: r.action, targetType: r.target_type, targetId: r.target_id, ownerUid: r.owner_uid, detail: r.detail }));
+  }
+
+  // ---- notification idempotency --------------------------------------------------------------------------------
+  /** Returns true if THIS caller now owns the right to send (first time, or a failed/stale attempt that may be retried). */
+  async claimNotification(serverId, kind, cycle, { maxAttempts = 4, retryAfterMs = 15 * 60 * 1000 } = {}) {
+    const now = Date.now();
+    const ins = await this.pool.query(
+      `INSERT INTO bot_notifications (server_id, kind, cycle, status, attempts, created_at, updated_at) VALUES ($1,$2,$3,'sending',1,$4,$4)
+       ON CONFLICT (server_id, kind, cycle) DO NOTHING`, [serverId, kind, cycle, now]);
+    if (ins.rowCount) return true;
+    const retry = await this.pool.query(
+      `UPDATE bot_notifications SET status = 'sending', attempts = attempts + 1, updated_at = $4
+        WHERE server_id = $1 AND kind = $2 AND cycle = $3 AND status IN ('failed','sending') AND attempts < $5 AND updated_at < $6`,
+      [serverId, kind, cycle, now, maxAttempts, now - retryAfterMs]);
+    return retry.rowCount > 0;
+  }
+  async finishNotification(serverId, kind, cycle, ok, error = null) {
+    const now = Date.now();
+    await this.pool.query(
+      "UPDATE bot_notifications SET status = $4, updated_at = $5, sent_at = CASE WHEN $4 = 'sent' THEN $5 ELSE sent_at END, last_error = $6 WHERE server_id = $1 AND kind = $2 AND cycle = $3",
+      [serverId, kind, cycle, ok ? "sent" : "failed", now, ok ? null : String(error || "").slice(0, 200)]);
+  }
+
+  // ---- single-use nonces (rollover attestations) ---------------------------------------------------------------
+  async consumeNonce(nonce, maxAgeMs = 24 * 3600 * 1000) {
+    const now = Date.now();
+    await this.pool.query("DELETE FROM bot_used_nonces WHERE used_at < $1", [now - maxAgeMs]);
+    const r = await this.pool.query("INSERT INTO bot_used_nonces (nonce, used_at) VALUES ($1,$2) ON CONFLICT DO NOTHING", [nonce, now]);
+    return r.rowCount > 0;
+  }
+
+  // ---- source versions -----------------------------------------------------------------------------------------
+  async insertSourceVersion(v) {
+    const { rows } = await this.pool.query(
+      `INSERT INTO bot_source_versions (id, original_name, size_bytes, sha256, file_count, unpacked_bytes, package_name, uploaded_by, uploaded_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [v.id, v.originalName, v.sizeBytes, v.sha256, v.fileCount, v.unpackedBytes, v.packageName || null, v.uploadedBy, v.uploadedAt]);
+    return rowToSource(rows[0]);
+  }
+  async listSourceVersions() {
+    const { rows } = await this.pool.query("SELECT * FROM bot_source_versions ORDER BY version_no DESC");
+    return rows.map(rowToSource);
+  }
+  async getSourceVersion(id) {
+    const { rows } = await this.pool.query("SELECT * FROM bot_source_versions WHERE id = $1", [id]);
+    return rowToSource(rows[0]);
+  }
+  async getActiveSourceVersion() {
+    const { rows } = await this.pool.query("SELECT * FROM bot_source_versions WHERE is_active LIMIT 1");
+    return rowToSource(rows[0]);
+  }
+  async activateSourceVersion(id, adminId) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('esbot-source-activate'))");
+      const exists = await client.query("SELECT 1 FROM bot_source_versions WHERE id = $1", [id]);
+      if (!exists.rowCount) throw Object.assign(new Error("That source version does not exist."), { status: 404 });
+      await client.query("UPDATE bot_source_versions SET is_active = false WHERE is_active");
+      const { rows } = await client.query("UPDATE bot_source_versions SET is_active = true, activated_at = $2, activated_by = $3 WHERE id = $1 RETURNING *", [id, Date.now(), adminId]);
+      await client.query("COMMIT");
+      return rowToSource(rows[0]);
+    } catch (err) { await client.query("ROLLBACK").catch(() => {}); throw err; } finally { client.release(); }
+  }
+  async updateSourceVersion(id, { fileCount, unpackedBytes, modifiedAt }) {
+    const { rows } = await this.pool.query("UPDATE bot_source_versions SET file_count = $2, unpacked_bytes = $3, modified_at = $4 WHERE id = $1 RETURNING *", [id, fileCount, unpackedBytes, modifiedAt]);
+    return rowToSource(rows[0]);
+  }
+  async deleteSourceVersion(id) {
+    const { rowCount } = await this.pool.query("DELETE FROM bot_source_versions WHERE id = $1 AND NOT is_active", [id]);
+    return rowCount > 0;
   }
 
   async getSetting(key) {

@@ -149,6 +149,45 @@ async function sendPremiumExpiryReminderEmail(email, expiryDate, renewalUrl) {
   });
 }
 
+async function sendBotServerEmail({ email, name, kind, serverName, expiresAt, deleteAt, manageUrl }) {
+  const fmt = (ms) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" }).format(new Date(Number(ms))) + " UTC";
+  const reminder = kind === "expiry_reminder";
+  const safeName = escapeHtml(serverName);
+  const safeUrl = escapeHtml(manageUrl);
+  const origin = escapeHtml(siteOrigin());
+  const subject = reminder ? `Your free server "${serverName}" expires in 24 hours` : `Your free server "${serverName}" has expired`;
+  const heading = reminder ? "Your free server expires in 24 hours" : "Your free server has expired";
+  const body = reminder
+    ? `Your free ES TEAMS server <strong style="color:#fff">${safeName}</strong> expires on <strong style="color:#fff">${escapeHtml(fmt(expiresAt))}</strong>. Open your server and tap Roll over to keep it running for 5 more days.`
+    : `Your free ES TEAMS server <strong style="color:#fff">${safeName}</strong> expired on ${escapeHtml(fmt(expiresAt))} and was stopped.${deleteAt ? ` Roll it over before <strong style="color:#fff">${escapeHtml(fmt(deleteAt))}</strong> to bring it back; after that it is removed.` : " Roll it over to bring it back."}`;
+  const text = reminder
+    ? `Your free ES TEAMS server "${serverName}" expires on ${fmt(expiresAt)}. Open ${manageUrl} and roll it over to keep it running for 5 more days.`
+    : `Your free ES TEAMS server "${serverName}" expired on ${fmt(expiresAt)} and was stopped.${deleteAt ? ` Roll it over before ${fmt(deleteAt)} at ${manageUrl} to bring it back; after that it is removed.` : ` Roll it over at ${manageUrl} to bring it back.`}`;
+  return sendMailWithFallback({
+    from: `"ES TEAMS TV" <${process.env.GMAIL_USER}>`,
+    to: email,
+    subject,
+    text,
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+      <body style="margin:0;padding:0;background:#090b12;color:#f3f4fa;font-family:Arial,Helvetica,sans-serif">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#090b12;padding:26px 12px"><tr><td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#111521;border:1px solid #32394b;border-radius:20px;overflow:hidden">
+            <tr><td style="height:4px;background:${reminder ? "#f5a623" : "#ff3b5c"}"></td></tr>
+            <tr><td style="padding:28px 28px 26px">
+              <table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="vertical-align:middle;padding-right:11px"><img src="${origin}/favicon.svg" width="42" height="42" alt="ES Teams TV" style="display:block;border:0;border-radius:10px"></td><td style="vertical-align:middle;color:#f3f4fa;font-size:18px;font-weight:700;letter-spacing:.4px">ES TEAMS TV</td></tr></table>
+              <p style="margin:28px 0 8px;color:#00e0ff;font-size:11px;font-weight:700;letter-spacing:1.7px">BOT HOSTING</p>
+              <h1 style="margin:0 0 12px;color:#f3f4fa;font-size:26px;line-height:1.25">${heading}</h1>
+              <p style="margin:0;color:#c1c6d4;font-size:15px;line-height:1.65">${name ? `Hi ${escapeHtml(name)}, ` : ""}${body}</p>
+              <table role="presentation" cellspacing="0" cellpadding="0" style="margin:25px 0 20px"><tr><td align="center" style="border-radius:11px;background:#00d9f2"><a href="${safeUrl}" style="display:inline-block;padding:14px 24px;color:#06141a;font-size:13px;font-weight:800;letter-spacing:1px;text-decoration:none;border-radius:11px">OPEN MY SERVERS</a></td></tr></table>
+              <p style="margin:0;color:#8f98ad;font-size:13px;line-height:1.6">Premium and Business Premium servers never expire.</p>
+            </td></tr>
+            <tr><td style="padding:18px 28px 24px;border-top:1px solid #262d3c;color:#7f899e;font-size:12px;line-height:1.6">Thanks for being with us,<br><strong style="color:#c1c6d4">The ES TEAMS TV team</strong></td></tr>
+          </table>
+        </td></tr></table>
+      </body></html>`,
+  });
+}
+
 async function sendRatingMilestoneEmail({ email, name, username, tier, rating, coins }) {
   const content = ratingMilestoneEmailContent({ origin: siteOrigin(), name, username, tier, rating, coins });
   return sendMailWithFallback({
@@ -308,4 +347,4 @@ async function sendBusinessEmail({ to, subject, tag = "BUSINESS PREMIUM", headin
 }
 
 
-export { sendBusinessEmail, sendVerificationCode, sendSignupVerificationCode, sendPremiumExpiryReminderEmail, sendRatingMilestoneEmail, sendBanNotificationEmail, sendDmcaReportEmail, sendWithdrawalRequestEmail, sendNewDeviceLoginAlertEmail, getEmailTransportConfig };
+export { sendBusinessEmail, sendVerificationCode, sendSignupVerificationCode, sendPremiumExpiryReminderEmail, sendBotServerEmail, sendRatingMilestoneEmail, sendBanNotificationEmail, sendDmcaReportEmail, sendWithdrawalRequestEmail, sendNewDeviceLoginAlertEmail, getEmailTransportConfig };

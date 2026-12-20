@@ -477,7 +477,8 @@ export class RepeatedRefusalGuard {
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const CSRF_EXEMPT_PREFIXES = ["/api/v1/", "/embed/"];
 
-const NO_ORIGIN_EXEMPT_PATHS = ["/api/paystack/webhook"];
+// Server-to-server calls (no browser, no cookies): the bot service asks the site to send expiry emails with the shared internal key.
+const NO_ORIGIN_EXEMPT_PATHS = ["/api/paystack/webhook", "/api/internal/bot-notify"];
 
 export const crossOriginWriteGuard = (req, res, next) => {
   if (SAFE_METHODS.has(req.method)) return next();

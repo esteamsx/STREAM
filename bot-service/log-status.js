@@ -126,3 +126,62 @@ export function summarizeBuildFailure(resultLines, redact, max = 360) {
   const picked = (errLines.length ? errLines : lines).slice(-3).join(" | ");
   return (picked || "The build failed.").slice(0, max);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// User-facing console. Ordinary users never see raw Heroku platform/audit events (they name internal accounts and
+// e-mail addresses), router lines (client IPs), Heroku app names, tokens or internal ids. Admins use toDisplayLines().
+const WA_DOMAIN_RE = /@(?:s\.whatsapp\.net|g\.us|lid|broadcast|newsletter|c\.us)\b/i;
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+const HOST_RE = /\b[a-z0-9-]+\.herokuapp\.com\b/gi;
+const LONG_HEX_RE = /\b[0-9a-f]{32,}\b/gi;
+const APP_NAME_RE = /\b(?:esbot|[a-z]{2,15})-[0-9a-f]{10}\b/g;
+
+/** Strips anything internal from one message. */
+export function scrubForUser(message, extraLiterals = []) {
+  let out = String(message);
+  for (const lit of extraLiterals.filter((l) => l && String(l).length >= 4)) out = out.split(String(lit)).join("[server]");
+  out = out.replace(HOST_RE, "[server]").replace(APP_NAME_RE, "[server]").replace(UUID_RE, "[id]").replace(LONG_HEX_RE, "[hidden]");
+  out = out.replace(EMAIL_RE, (m) => (WA_DOMAIN_RE.test(m) ? m : "[email hidden]"));
+  // IPv4 addresses are internal infrastructure detail (router/dyno addresses), not WhatsApp data.
+  out = out.replace(IPV4_RE, "[ip hidden]");
+  return out;
+}
+
+/** Heroku platform messages -> friendly text (string), or null to hide the line entirely. */
+export function friendlyPlatformEvent(message) {
+  const m = String(message);
+  if (/^Starting process with command/i.test(m)) return "Starting your bot…";
+  if (/^State changed from starting to up/i.test(m)) return "Your bot process is running.";
+  if (/^State changed from \w+ to crashed/i.test(m)) return "The bot process crashed. It will be restarted automatically.";
+  if (/^Process exited with status (\d+)/i.test(m)) { const code = m.match(/status (\d+)/i)[1]; return code === "0" ? "The bot process stopped." : `The bot process stopped unexpectedly (exit code ${code}).`; }
+  if (/^Stopping all processes/i.test(m)) return "Stopping your bot…";
+  if (/^Error R14|Memory quota exceeded/i.test(m) || /\bR1[4-5]\b/.test(m)) return "The bot is using more memory than its server allows.";
+  if (/\bH1[0-9]\b|\bH2[0-9]\b/.test(m)) return null; // router errors carry request details
+  return null; // everything else the platform says (releases, config changes, builds, scaling, router) is internal
+}
+
+export function toUserLines(rawLines, { redact = (s) => s, literals = [], limit = 300 } = {}) {
+  const out = [];
+  for (const raw of rawLines) {
+    const { message, source, proc } = parseLogLine(raw);
+    if (!message) continue;
+    let text;
+    if (source === "heroku" || source === "app" && /^api$/i.test(proc)) {
+      text = friendlyPlatformEvent(message);
+      if (!text) continue;
+    } else {
+      text = message;
+      if (/IS PINGING/i.test(text)) text = text.replace(/IS PINGING\s+\S+/i, "IS PINGING");
+    }
+    text = scrubForUser(redact(text), literals);
+    out.push({ t: ERROR_LINE_RE.test(message) || /crashed|stopped unexpectedly/i.test(text) ? "err" : "out", l: text.length > 2000 ? `${text.slice(0, 2000)}\u2026` : text });
+  }
+  return out.slice(-limit);
+}
+
+/** Friendly build/deploy error for users: no build log excerpts that could carry internal names or addresses. */
+export function userSafeError(message, literals = []) {
+  return scrubForUser(String(message || ""), literals).slice(0, 300);
+}

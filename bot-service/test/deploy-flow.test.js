@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { spawn } from "node:child_process";
-import * as tar from "tar";
+import { packDirectoryToTarGz } from "../tar-pack.js";
+import { SourceStoreError } from "../source-store.js";
 import { loadConfig, bridgeTokenFor } from "../config.js";
 import { HerokuClient } from "../heroku-api.js";
 import { BotStore } from "../bot-store.js";
@@ -14,6 +15,7 @@ import { startMockHeroku, logLine } from "./mock-heroku.js";
 
 const DB = process.env.TEST_DATABASE_URL;
 const SHA1 = "1".repeat(40), SHA2 = "2".repeat(40);
+const V1 = "0123456789abcdef", V2 = "fedcba9876543210";
 const MONGO = "mongodb+srv://botuser:s3cr3tpass@cluster0.example.mongodb.net/sessions";
 
 const skip = DB ? false : "TEST_DATABASE_URL is not set (these tests need a real Postgres)";
@@ -22,31 +24,35 @@ async function setup({ heroku = {}, env = {}, latest = SHA1 } = {}) {
   const mock = await startMockHeroku(heroku);
   const config = loadConfig({
     HEROKU_API_KEY: "test-token", HEROKU_API_BASE: mock.base, DATABASE_URL: DB, DATABASE_SSL: "false",
-    INTERNAL_API_KEY: "internal-secret-xyz", BOT_SESSION_MONGODB_URI: MONGO, BOT_AUTO_UPDATE: "false",
-    BOT_REPO: "o/r", MARK_ONLINE: "true", ...env,
+    INTERNAL_API_KEY: "internal-secret-xyz", BOT_SESSION_MONGODB_URI: MONGO,
+    MARK_ONLINE: "true", ...env,
   });
   const store = BotStore.create(config);
   await store.init();
-  await store.pool.query("DELETE FROM bot_deployments; DELETE FROM bot_settings;");
+  await store.pool.query("DELETE FROM bot_deployments; DELETE FROM bot_settings; DELETE FROM bot_audit; DELETE FROM bot_notifications; DELETE FROM bot_used_nonces; DELETE FROM bot_source_versions;");
+  await store.insertSourceVersion({ id: V1, originalName: "t.zip", sizeBytes: 1, sha256: "0".repeat(64), fileCount: 1, unpackedBytes: 1, uploadedBy: "test", uploadedAt: Date.now() });
+  await store.activateSourceVersion(V1, "test");
   const clock = { t: Date.now() };
   const prepared = [];
   const cleared = [];
-  const state = { latest };
+  const state = { latest, sourceError: null };
   const orch = new BotOrchestrator({
     config, store,
     heroku: new HerokuClient(config, { sleep: async () => {} }),
     now: () => clock.t,
     log: { log() {}, warn() {}, error() {} },
-    latestSha: async () => { if (state.latest instanceof Error) throw state.latest; return state.latest; },
-    prepare: async (cfg, opts) => {
-      const sha = opts.knownSha || state.latest;
-      prepared.push(sha);
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pf-"));
-      fs.writeFileSync(path.join(dir, "Procfile"), "web: node esteams-command-bridge.cjs\n");
-      const chunks = [];
-      for await (const c of tar.c({ gzip: true, cwd: dir, portable: true }, ["Procfile"])) chunks.push(c);
-      fs.rmSync(dir, { recursive: true, force: true });
-      return { tarball: Buffer.concat(chunks), sha, ref: sha, bridged: true, fileCount: 1 };
+    sourceStore: {
+      storageStatus: () => ({ ready: true }),
+      async prepareBundle({ versionId } = {}) {
+        if (state.sourceError) throw state.sourceError;
+        const sha = state.latest;
+        prepared.push(sha);
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pf-"));
+        fs.writeFileSync(path.join(dir, "Procfile"), "web: node esteams-command-bridge.cjs\n");
+        const { tarball } = packDirectoryToTarGz(dir);
+        fs.rmSync(dir, { recursive: true, force: true });
+        return { tarball, sha, versionId: versionId || V1, versionNo: versionId === V2 ? 2 : 1, bridged: true, fileCount: 1 };
+      },
     },
     clearSessionFn: async (uri, id) => { cleared.push([uri, id]); },
   });
@@ -56,7 +62,7 @@ async function setup({ heroku = {}, env = {}, latest = SHA1 } = {}) {
 }
 
 async function deployToRunning(ctx, uid = "u1", phone = "2349037524605") {
-  const { id } = await ctx.orch.deployBot(uid, { label: "Test", phoneNumber: phone }, false);
+  const { id } = await ctx.orch.deployBot(uid, { label: "Test", phoneNumber: phone }, { plan: "premium" });
   for (let i = 0; i < 12; i++) {
     await ctx.drive();
     const bot = await ctx.store.get(id);
@@ -65,7 +71,7 @@ async function deployToRunning(ctx, uid = "u1", phone = "2349037524605") {
   throw new Error("never reached running: " + JSON.stringify(await ctx.store.get(id)));
 }
 
-test("full pipeline: GitHub source -> Heroku app -> config vars -> build -> release -> dyno -> pairing -> connected", { skip }, async () => {
+test("full pipeline: uploaded ZIP source -> Heroku app -> config vars -> build -> release -> dyno -> pairing -> connected", { skip }, async () => {
   const ctx = await setup();
   try {
     await ctx.orch.setDeployApiKey("dev-api-key-123456", "admin1");
@@ -163,34 +169,61 @@ test("transient failures are retried: 429 from Heroku and a failed source upload
   } finally { await ctx.finish(); }
 });
 
-test("a GitHub outage is retried with backoff and fails cleanly only after the attempt limit", { skip }, async () => {
-  const ctx = await setup({ env: { BOT_MAX_STEP_ATTEMPTS: "3" } });
+test("a missing or invalid bot source fails the deployment cleanly, without creating a Heroku app", { skip }, async () => {
+  const ctx = await setup();
   try {
-    const { SourceError } = await import("../github-source.js");
-    ctx.orch.prepare = async () => { throw new SourceError("Could not reach GitHub.", "github_unavailable", { retryable: true }); };
+    ctx.state.sourceError = new SourceStoreError("The active bot source has no package.json.", 503, "invalid_source");
     const { id } = await ctx.orch.deployBot("u1", { label: "x", phoneNumber: "2348000000004" });
     await ctx.drive();
-    let bot = await ctx.store.get(id);
-    assert.equal(bot.phase, "prepare");
-    assert.equal(bot.attempts, 1);
-    assert.equal(ctx.mock.state.apps.size, 0, "no Heroku app is created before the source is known good");
-    await ctx.drive(3, 60000);
-    bot = await ctx.store.get(id);
+    const bot = await ctx.store.get(id);
     assert.equal(bot.phase, "failed");
-    assert.match(bot.lastError, /gave up after 3 attempts/);
+    assert.match(bot.lastError, /no package\.json/);
+    assert.equal(ctx.mock.state.apps.size, 0, "no Heroku app is created before the source is known good");
   } finally { await ctx.finish(); }
 });
 
-test("capacity rules: one per user, one per number, global cap, admins exempt from the per-user cap", { skip }, async () => {
-  const ctx = await setup({ env: { BOT_MAX_ACTIVE: "3" } });
+test("with no active source version, creating a server is refused with a generic message", { skip }, async () => {
+  const ctx = await setup();
   try {
-    await ctx.orch.deployBot("u1", { phoneNumber: "2348000000011" });
-    await assert.rejects(() => ctx.orch.deployBot("u1", { phoneNumber: "2348000000012" }), /only deploy 1 instance/);
-    await assert.rejects(() => ctx.orch.deployBot("u2", { phoneNumber: "2348000000011" }), /already has a deployment/);
-    await ctx.orch.deployBot("admin", { phoneNumber: "2348000000013" }, true);
-    await ctx.orch.deployBot("admin", { phoneNumber: "2348000000014" }, true);
-    await assert.rejects(() => ctx.orch.deployBot("u3", { phoneNumber: "2348000000015" }), /limit reached/);
+    await ctx.store.pool.query("UPDATE bot_source_versions SET is_active = false");
+    await assert.rejects(() => ctx.orch.deployBot("u1", { phoneNumber: "2348000000005" }), (e) => e.status === 503 && !/zip|source|disk/i.test(e.message));
+  } finally { await ctx.finish(); }
+});
+
+test("plan limits: Free 1, Premium 5, Business Premium 15, admins unlimited; one per number; global cap", { skip }, async () => {
+  const ctx = await setup({ env: { BOT_MAX_ACTIVE: "40" } });
+  try {
+    await ctx.orch.deployBot("u1", { phoneNumber: "2348000000011" }, { plan: "free" });
+    await assert.rejects(() => ctx.orch.deployBot("u1", { phoneNumber: "2348000000012" }, { plan: "free" }), /plan allows 1 server/);
+    await assert.rejects(() => ctx.orch.deployBot("u2", { phoneNumber: "2348000000011" }, { plan: "free" }), /already has a server/);
+    for (let i = 0; i < 5; i++) await ctx.orch.deployBot("p1", { phoneNumber: `234800001000${i}` }, { plan: "premium" });
+    await assert.rejects(() => ctx.orch.deployBot("p1", { phoneNumber: "2348000010009" }, { plan: "premium" }), /plan allows 5 servers/);
+    for (let i = 0; i < 15; i++) await ctx.orch.deployBot("b1", { phoneNumber: `23480002${String(i).padStart(4, "0")}` }, { plan: "business" });
+    await assert.rejects(() => ctx.orch.deployBot("b1", { phoneNumber: "2348000299999" }, { plan: "business" }), /plan allows 15 servers/);
+    for (let i = 0; i < 3; i++) await ctx.orch.deployBot("admin", { phoneNumber: `23480003000${i}` }, { isAdmin: true });
     await assert.rejects(() => ctx.orch.deployBot("u9", { phoneNumber: "12" }), /valid phone number/);
+    // A deleted server frees its slot
+    const [mine] = await ctx.store.listForUid("u1");
+    await ctx.orch.deleteBot("u1", mine.id);
+    await ctx.orch.deployBot("u1", { phoneNumber: "2348000000013" }, { plan: "free" });
+  } finally { await ctx.finish(); }
+});
+
+test("global capacity is enforced regardless of plan", { skip }, async () => {
+  const ctx = await setup({ env: { BOT_MAX_ACTIVE: "2" } });
+  try {
+    await ctx.orch.deployBot("a", { phoneNumber: "2348000000061" }, { plan: "premium" });
+    await ctx.orch.deployBot("b", { phoneNumber: "2348000000062" }, { plan: "premium" });
+    await assert.rejects(() => ctx.orch.deployBot("c", { phoneNumber: "2348000000063" }, { plan: "premium" }), /capacity/);
+  } finally { await ctx.finish(); }
+});
+
+test("concurrent creations can never exceed a plan's limit", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const results = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => ctx.orch.deployBot("race", { phoneNumber: `23480004000${i}` }, { plan: "premium" })));
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 5);
+    assert.equal((await ctx.store.listForUid("race")).length, 5);
   } finally { await ctx.finish(); }
 });
 
@@ -204,11 +237,11 @@ test("simultaneous duplicate deploy requests create exactly one deployment", { s
 });
 
 test("hourly deploy limiter and owner isolation", { skip }, async () => {
-  const ctx = await setup({ env: { BOT_DEPLOYS_PER_HOUR: "2", BOT_MAX_PER_USER: "9" } });
+  const ctx = await setup({ env: { BOT_DEPLOYS_PER_HOUR: "2" } });
   try {
-    await ctx.orch.deployBot("u1", { phoneNumber: "2348000000031" });
-    await ctx.orch.deployBot("u1", { phoneNumber: "2348000000032" });
-    await assert.rejects(() => ctx.orch.deployBot("u1", { phoneNumber: "2348000000033" }), (e) => e.status === 429);
+    await ctx.orch.deployBot("u1", { phoneNumber: "2348000000031" }, { plan: "business" });
+    await ctx.orch.deployBot("u1", { phoneNumber: "2348000000032" }, { plan: "business" });
+    await assert.rejects(() => ctx.orch.deployBot("u1", { phoneNumber: "2348000000033" }, { plan: "business" }), (e) => e.status === 429);
     const [mine] = await ctx.store.listForUid("u1");
     await assert.rejects(() => ctx.orch.getBotStatus("someone-else", mine.id), /not found/);
     await assert.rejects(() => ctx.orch.stopBot("someone-else", mine.id), /not found/);
@@ -312,32 +345,42 @@ test("a banned number is not retried: the dyno is scaled to zero and the reason 
   } finally { await ctx.finish(); }
 });
 
-test("a new bot commit rebuilds running deployments in place and the admin template status reflects it", { skip }, async () => {
+test("a new source version never rebuilds existing servers; an explicit Redeploy rebuilds from the active version", { skip }, async () => {
   const ctx = await setup();
   try {
     const id = await deployToRunning(ctx);
     const before = await ctx.store.get(id);
-    let tpl = await ctx.orch.getTemplateStatus();
-    assert.equal(tpl.upToDate, true);
-    assert.equal(tpl.currentSha, SHA1);
-
+    assert.equal(before.sourceVersionNo, 1);
+    await ctx.store.insertSourceVersion({ id: V2, originalName: "v2.zip", sizeBytes: 1, sha256: "1".repeat(64), fileCount: 1, unpackedBytes: 1, uploadedBy: "test", uploadedAt: Date.now() });
+    await ctx.store.activateSourceVersion(V2, "test");
     ctx.state.latest = SHA2;
-    tpl = await ctx.orch.getTemplateStatus();
-    assert.equal(tpl.upToDate, false);
-    const res = await ctx.orch.checkForUpdates();
-    assert.equal(res.updated, true);
-    assert.equal(res.restarted, 1);
+    await ctx.drive(6);
+    assert.equal((await ctx.store.get(id)).buildId, before.buildId, "uploading/activating does not touch running servers");
+    await ctx.orch.restartBot("u1", id);
+    assert.equal((await ctx.store.get(id)).buildId, before.buildId, "a plain restart does not rebuild either");
+
+    await ctx.orch.redeployBot("u1", id);
     for (let i = 0; i < 12; i++) await ctx.drive();
     const after = await ctx.store.get(id);
     assert.equal(after.sourceSha, SHA2);
+    assert.equal(after.sourceVersionNo, 2);
     assert.notEqual(after.buildId, before.buildId);
-    assert.equal(after.appName, before.appName);
+    assert.equal(after.appName, before.appName, "redeploy reuses the same Heroku app");
     assert.equal(after.phase, "running");
-    assert.equal((await ctx.orch.checkForUpdates()).updated, false);
+  } finally { await ctx.finish(); }
+});
 
-    ctx.state.latest = new Error("GitHub down");
-    const down = await ctx.orch.getTemplateStatus();
-    assert.match(down.latestShaError, /GitHub down/);
+test("a free server's 5-day clock starts when it first goes live, and Premium servers get none", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const { id } = await ctx.orch.deployBot("f1", { phoneNumber: "2348000000071" }, { plan: "free" });
+    assert.equal((await ctx.store.get(id)).expiresAt, null, "nothing counts down while it is still building");
+    for (let i = 0; i < 12; i++) await ctx.drive();
+    const bot = await ctx.store.get(id);
+    assert.ok(bot.activatedAt);
+    assert.equal(bot.expiresAt, bot.activatedAt + 5 * 24 * 3600 * 1000);
+    const pid = await deployToRunning(ctx, "pp", "2348000000072");
+    assert.equal((await ctx.store.get(pid)).expiresAt, null);
   } finally { await ctx.finish(); }
 });
 

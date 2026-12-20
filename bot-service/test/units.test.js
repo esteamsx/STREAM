@@ -4,10 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import * as tar from "tar";
 import { loadConfig, bridgeTokenFor } from "../config.js";
 import { HerokuClient, HerokuError } from "../heroku-api.js";
-import { prepareSource, isExcludedPath, rewriteProcfile, rewriteHerokuYml, resolveLatestSha, SourceError } from "../github-source.js";
+import { rewriteProcfile, rewriteHerokuYml } from "../source-store.js";
 import { deriveBotState, makeRedactor, parseLogLine, toDisplayLines, summarizeBuildFailure } from "../log-status.js";
 import { encryptSetting, decryptSetting } from "../bot-store.js";
 
@@ -15,14 +14,12 @@ const ts = (offsetMs = 0) => new Date(Date.UTC(2026, 11, 19, 10, 0, 0) + offsetM
 const L = (offset, source, text, proc = "web.1") => `${ts(offset)} ${source}[${proc}]: ${text}`;
 
 // ---------------------------------------------------------------- config
-test("config rejects malformed repo, branch and app prefix", () => {
-  assert.throws(() => loadConfig({ BOT_REPO: "not a repo" }), /BOT_REPO/);
-  assert.throws(() => loadConfig({ BOT_REPO_BRANCH: "../evil" }), /BOT_REPO_BRANCH/);
+test("config rejects a malformed app prefix and defaults to the container stack and a 60 MB source limit", () => {
   assert.throws(() => loadConfig({ BOT_APP_PREFIX: "Bad_Prefix" }), /BOT_APP_PREFIX/);
   const cfg = loadConfig({});
-  assert.equal(cfg.github.repo, "esteamsx/ES_TEAMS-V1");
-  assert.equal(cfg.github.branch, "main");
   assert.equal(cfg.heroku.stack, "container");
+  assert.equal(cfg.source.maxUploadBytes, 60 * 1024 * 1024);
+  assert.equal(cfg.github, undefined);
 });
 
 test("config never forwards infrastructure secrets to bots, even if an operator lists them", () => {
@@ -183,12 +180,7 @@ test("app creation uses the container stack, the configured region and team endp
   assert.deepEqual(JSON.parse(seen[0].init.body), { name: "esbot-a", region: "eu", stack: "container", team: "esteam" });
 });
 
-// ---------------------------------------------------------------- source preparation
-test("exclusion rules drop CI, tests, docs and local session files but keep what the bot needs", () => {
-  for (const p of [".github/workflows/x.yml", "test/a.js", "scripts/run-tests.js", ".git/HEAD", "ES_TEAMS-SESSION/creds.json", ".env", ".env.local", "README.md", "debug.log", "node_modules/x/index.js"]) assert.ok(isExcludedPath(p), p);
-  for (const p of ["index.js", "lib/store.js", "src/message.js", "Procfile", "heroku.yml", "Dockerfile", ".dockerignore", "package.json", "package-lock.json", "database/database.json", "lib/test-helper.js"]) assert.ok(!isExcludedPath(p), p);
-});
-
+// ---------------------------------------------------------------- source rewrites (preparation itself is covered in hosting.test.js)
 test("Procfile and heroku.yml rewrites keep the rest of the bot's own startup config", () => {
   assert.equal(rewriteProcfile("web: npm start\nworker: node w.js\n", "b.cjs"), "web: node b.cjs\nworker: node w.js\n");
   assert.equal(rewriteProcfile("", "b.cjs"), "web: node b.cjs\n");
@@ -197,105 +189,11 @@ test("Procfile and heroku.yml rewrites keep the rest of the bot's own startup co
   assert.equal(rewriteHerokuYml("build:\n  docker:\n    web: Dockerfile\n", "b.cjs"), "build:\n  docker:\n    web: Dockerfile\nrun:\n  web: node b.cjs\n");
 });
 
-async function makeBotTarball(files, top = "ES_TEAMS-V1-main") {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fx-"));
-  const root = path.join(dir, top);
-  for (const [name, content] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
-    fs.writeFileSync(path.join(root, name), content);
-  }
-  const out = path.join(dir, "fx.tgz");
-  await tar.c({ gzip: true, file: out, cwd: dir }, [top]);
-  const buf = fs.readFileSync(out);
-  fs.rmSync(dir, { recursive: true, force: true });
-  return buf;
-}
-export const GOOD_FILES = {
-  "package.json": JSON.stringify({ name: "es-teams-v1", scripts: { start: "node start.js" } }),
-  "Procfile": "web: npm start\n", "heroku.yml": "build:\n  docker:\n    web: Dockerfile\nrun:\n  web: npm start\n",
-  "Dockerfile": "FROM node:24\n", "index.js": "console.log(1)\n", "lib/store.js": "x", "README.md": "docs", ".github/workflows/t.yml": "x",
-  "test/a.test.js": "x", "scripts/run-tests.js": "x", ".env": "SECRET=1", "ES_TEAMS-SESSION/creds.json": "{}",
-};
-const SHA = "a".repeat(40);
-
-function serve(handler) {
-  return new Promise((resolve) => {
-    const srv = http.createServer(handler).listen(0, "127.0.0.1", () => resolve({ srv, base: `http://127.0.0.1:${srv.address().port}` }));
-  });
-}
-const gh = (base, extra = {}) => loadConfig({ BOT_REPO: "o/r", BOT_GITHUB_API_BASE: base, BOT_GITHUB_CODELOAD_BASE: base, ...extra });
-
-async function listTarball(buf) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ls-"));
-  const f = path.join(dir, "x.tgz");
-  fs.writeFileSync(f, buf);
-  const names = [];
-  await tar.t({ file: f, onReadEntry: (e) => names.push(e.path) });
-  fs.rmSync(dir, { recursive: true, force: true });
-  return names.sort();
-}
-
-test("prepareSource downloads the pinned commit, filters files, validates and installs the bridge", async () => {
-  const tgz = await makeBotTarball(GOOD_FILES);
-  const requested = [];
-  const { srv, base } = await serve((req, res) => {
-    requested.push(req.url);
-    if (req.url.includes("/commits/")) return res.end(JSON.stringify({ sha: SHA }));
-    res.setHeader("content-length", tgz.length); res.end(tgz);
-  });
-  try {
-    const bridge = path.join(os.tmpdir(), "bridge-fixture.cjs");
-    fs.writeFileSync(bridge, "// bridge");
-    const out = await prepareSource(gh(base), { bridgeSourcePath: bridge });
-    assert.equal(out.sha, SHA);
-    assert.ok(requested.some((u) => u.endsWith(`/o/r/tar.gz/${SHA}`)), requested.join(","));
-    const names = await listTarball(out.tarball);
-    assert.deepEqual(names.filter((n) => !n.endsWith("/")), ["Dockerfile", "Procfile", "esteams-command-bridge.cjs", "heroku.yml", "index.js", "lib/store.js", "package.json"]);
-    assert.ok(!names.some((n) => /^(\.github|test|scripts|ES_TEAMS-SESSION|\.env|README)/.test(n)));
-    assert.equal(out.bridged, true);
-  } finally { srv.close(); }
-});
-
-test("prepareSource falls back to the branch when the commit lookup is rate limited, and keeps the bot's own startup when the bridge is off", async () => {
-  const tgz = await makeBotTarball(GOOD_FILES);
-  const requested = [];
-  const { srv, base } = await serve((req, res) => {
-    requested.push(req.url);
-    if (req.url.includes("/commits/")) { res.statusCode = 403; return res.end("{}"); }
-    res.end(tgz);
-  });
-  try {
-    const out = await prepareSource(gh(base, { BOT_COMMAND_BRIDGE: "false" }), { bridgeSourcePath: "/nonexistent" });
-    assert.equal(out.sha, null);
-    assert.ok(requested.some((u) => u.endsWith("/o/r/tar.gz/refs/heads/main")));
-    assert.equal(out.bridged, false);
-  } finally { srv.close(); }
-});
-
-test("prepareSource reports a missing repository, rate limiting, junk archives, oversize archives and incomplete sources distinctly", async () => {
-  const good = await makeBotTarball(GOOD_FILES);
-  const cases = [
-    ["repo_not_found", (req, res) => { res.statusCode = 404; res.end("Not Found"); }],
-    ["invalid_archive", (req, res) => { if (req.url.includes("/commits/")) return res.end(JSON.stringify({ sha: SHA })); res.end("<html>definitely not a tarball, just some html text padding padding padding padding padding padding padding</html>"); }],
-    ["archive_too_large", (req, res) => { if (req.url.includes("/commits/")) return res.end(JSON.stringify({ sha: SHA })); res.setHeader("content-length", String(10 * 1024 * 1024)); res.end(good); }],
-  ];
-  for (const [code, handler] of cases) {
-    const { srv, base } = await serve(handler);
-    try {
-      await assert.rejects(() => prepareSource(gh(base, code === "archive_too_large" ? { BOT_MAX_ARCHIVE_MB: "1" } : {})), (e) => e instanceof SourceError && e.code === code, code);
-    } finally { srv.close(); }
-  }
-  const files = { ...GOOD_FILES }; delete files.Dockerfile;
-  const t2 = await makeBotTarball(files);
-  const { srv, base } = await serve((req, res) => { if (req.url.includes("/commits/")) return res.end(JSON.stringify({ sha: SHA })); res.end(t2); });
-  try { await assert.rejects(() => prepareSource(gh(base)), (e) => e.code === "invalid_source" && /Dockerfile/.test(e.message)); } finally { srv.close(); }
-});
-
-test("a GitHub outage is a retryable error, not a deployment failure on the first attempt", async () => {
-  const { srv, base } = await serve((req, res) => { res.statusCode = 502; res.end("bad gateway"); });
-  try {
-    await assert.rejects(() => resolveLatestSha(gh(base)), (e) => e.retryable === true && e.code === "github_unavailable");
-  } finally { srv.close(); }
+test("the GitHub download path is gone from the service", () => {
+  const dir = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
+  assert.equal(fs.existsSync(path.join(dir, "github-source.js")), false);
+  const offenders = fs.readdirSync(dir).filter((f) => /\.(js|cjs)$/.test(f)).filter((f) => /codeload\.github|api\.github\.com|BOT_REPO|GITHUB_TOKEN/.test(fs.readFileSync(path.join(dir, f), "utf8")) && f !== "config.js");
+  assert.deepEqual(offenders, []);
 });
 
 test("deployment code no longer references Firebase anywhere in the bot service", () => {

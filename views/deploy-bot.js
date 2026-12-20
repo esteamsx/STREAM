@@ -12,6 +12,7 @@ ${siteHeadFor("deployBot")}
 <script nonce="__CSP_NONCE__">(function(){var m=document.getElementById("themeColorMeta");if(m)m.setAttribute("content",document.documentElement.getAttribute("data-theme")==="light"?"#F5F6FA":"#0A0A0F");})();</script>
 <script nonce="__CSP_NONCE__" src="/interactive.js" defer></script>
 <title>ES TEAMS TV</title>
+<script nonce="__CSP_NONCE__" async defer src="https://cdn.jsdelivr.net/npm/altcha/dist/altcha.min.js" type="module"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -68,7 +69,7 @@ input{font-family:inherit}
 .db-nav-title{font-family:var(--font-display);font-weight:700;font-size:.95rem;flex:1}
 .db-cap{font-size:.72rem;color:var(--muted);font-weight:600;font-family:var(--font-mono)}
 
-.db-wrap{max-width:720px;margin:0 auto;padding:20px 16px 60px;position:relative;z-index:1}
+.db-wrap{max-width:760px;margin:0 auto;padding:20px 16px 60px;position:relative;z-index:1}
 
 .db-card{
   background:linear-gradient(155deg,rgba(255,255,255,.1),rgba(255,255,255,.02) 40%,rgba(255,255,255,.04) 100%),rgba(255,255,255,.045);
@@ -212,6 +213,47 @@ input{font-family:inherit}
 .db-overlay-sub{font-size:.85rem;color:var(--muted);margin-bottom:18px;line-height:1.4}
 .db-overlay-actions{display:flex;gap:10px}
 .db-overlay-actions .db-btn{width:auto;flex:1;padding:11px}
+
+/* ---- hosting control panel ---- */
+.db-view[hidden]{display:none}
+.db-plan-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.db-chip{font-size:.66rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:3px 9px;border-radius:20px;background:rgba(0,224,255,.12);color:var(--accent);white-space:nowrap}
+.db-chip-free{background:rgba(255,255,255,.08);color:var(--muted)}
+.db-chip-premium,.db-chip-business{background:rgba(124,92,255,.18);color:#b9a6ff}
+.db-chip-admin{background:rgba(18,196,139,.15);color:var(--green)}
+.db-server{display:block;width:100%;text-align:left;color:inherit;border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--card2);cursor:pointer;transition:border-color .2s var(--ease),transform .2s var(--ease)}
+.db-server:hover{border-color:rgba(0,224,255,.42);transform:translateY(-1px)}
+.db-server-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.74rem;color:var(--muted);margin-top:6px}
+.db-server-meta b{color:var(--text);font-weight:600}
+.db-mono{font-family:var(--font-mono)}
+.db-status-deploying,.db-status-downloading,.db-status-extracting{background:rgba(245,166,35,.15);color:var(--amber)}
+.db-status-expired{background:rgba(255,59,92,.15);color:var(--red)}
+.db-exp{display:inline-block;font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:8px;margin-top:8px}
+.db-exp-none{background:rgba(255,255,255,.06);color:var(--muted)}
+.db-exp-amber{background:rgba(245,166,35,.14);color:var(--amber)}
+.db-exp-strong{background:rgba(255,140,40,.2);color:#ff9a3c;border:1px solid rgba(255,140,40,.45)}
+.db-exp-red,.db-exp-urgent,.db-exp-expired{background:rgba(255,59,92,.15);color:var(--red)}
+.db-exp-urgent,.db-exp-expired{border:1px solid rgba(255,59,92,.55);font-weight:800}
+.db-banner{border-radius:12px;padding:12px 14px;font-size:.82rem;line-height:1.45;margin-bottom:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.db-banner button{width:auto;padding:8px 14px;font-size:.78rem;border-radius:8px}
+.db-tabs{display:flex;gap:4px;overflow-x:auto;margin-bottom:16px;padding-bottom:2px;border-bottom:1px solid var(--border)}
+.db-tab{background:none;border:none;color:var(--muted);font-size:.82rem;font-weight:700;padding:10px 12px;border-bottom:2px solid transparent;white-space:nowrap}
+.db-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.db-kv{display:grid;grid-template-columns:140px 1fr;gap:8px 12px;font-size:.84rem}
+.db-kv dt{color:var(--muted)}
+.db-kv dd{min-width:0;word-break:break-word}
+.db-console{background:var(--dark3);border:1px solid var(--border);border-radius:10px;padding:10px;font-family:var(--font-mono);font-size:.74rem;color:var(--muted);height:340px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
+.db-power{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.db-power-item small{display:block;font-size:.7rem;color:var(--muted);margin-top:5px;min-height:1em}
+.db-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:.85rem}
+.db-toggle-row input{width:18px;height:18px;accent-color:var(--accent)}
+.db-activity{list-style:none}
+.db-activity li{padding:9px 0;border-bottom:1px solid var(--border);font-size:.82rem;display:flex;justify-content:space-between;gap:12px}
+.db-activity time{color:var(--muted);font-size:.72rem;white-space:nowrap}
+.db-skel{height:72px;border-radius:14px;background:var(--card2);margin-bottom:12px;opacity:.6}
+.db-overlay-card.wide{max-width:400px}
+.db-overlay-card altcha-widget{display:block;margin:0 0 14px}
+
 </style>
 </head>
 <body>
@@ -227,44 +269,75 @@ input{font-family:inherit}
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/></svg>
     Back
   </button>
-  <div class="db-nav-title">Deploy Bot</div>
+  <div class="db-nav-title" id="dbNavTitle">Bot Hosting</div>
   <div class="db-cap" id="capLabel">…</div>
 </div>
 
 <div class="db-wrap">
 
-  <div class="db-card">
-    <div class="db-card-title">Deploy ES_TEAMS-V1</div>
-    <div class="db-card-sub">Deploys your own instance of the bot, tied to a WhatsApp number you provide.</div>
-    <form id="deployForm">
-      <div class="db-field">
-        <label class="db-label" for="botLabel">Name (just for you to tell instances apart)</label>
-        <input class="db-input" id="botLabel" maxlength="60" placeholder="e.g. My WhatsApp bot" autocomplete="off">
+  <!-- Dashboard -->
+  <div class="db-view" id="viewDash">
+    <div class="db-card">
+      <div class="db-plan-row">
+        <div>
+          <div class="db-card-title">Your servers</div>
+          <div class="db-card-sub" id="planLine" style="margin-bottom:0">Loading your plan…</div>
+        </div>
+        <span class="db-chip" id="planChip" hidden></span>
       </div>
-      <div class="db-field">
-        <label class="db-label" for="botNumber">WhatsApp number</label>
-        <input class="db-input" id="botNumber" placeholder="e.g. 2348012345678" autocomplete="off" inputmode="numeric">
-        <div class="db-hint">Digits only, with country code, no + or spaces. You'll get a pairing code to enter in WhatsApp → Linked Devices → Link with phone number.</div>
-      </div>
-      <button type="submit" class="db-btn" id="deployBtn">Deploy</button>
-      <div class="db-err" id="deployErr"></div>
-    </form>
-  </div>
-
-  <div class="db-card">
-    <div class="db-card-title">Your deployments</div>
-    <div id="botsList"><div class="sk-stack"><div class="sk-row"><div class="sk-avatar"></div><div class="sk-row-body"><div class="sk-line w60"></div><div class="sk-line w30"></div></div></div><div class="sk-row"><div class="sk-avatar"></div><div class="sk-row-body"><div class="sk-line w60"></div><div class="sk-line w30"></div></div></div><div class="sk-row"><div class="sk-avatar"></div><div class="sk-row-body"><div class="sk-line w60"></div><div class="sk-line w30"></div></div></div></div></div>
-  </div>
-
-  <a class="db-card db-link-card" href="/channel-react">
-    <div class="db-link-body">
-      <div class="db-card-title">Channel Reaction</div>
-      <div class="db-card-sub">Paste a WhatsApp channel post link and your connected bot runs the reaction for you.</div>
     </div>
-    <span class="db-link-go">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-    </span>
-  </a>
+
+    <div class="db-card">
+      <div class="db-card-title">Create a server</div>
+      <div class="db-card-sub">Each server runs one bot, tied to a WhatsApp number you provide.</div>
+      <form id="deployForm">
+        <div class="db-field">
+          <label class="db-label" for="botLabel">Server name</label>
+          <input class="db-input" id="botLabel" maxlength="60" placeholder="e.g. My WhatsApp bot" autocomplete="off">
+        </div>
+        <div class="db-field">
+          <label class="db-label" for="botNumber">WhatsApp number</label>
+          <input class="db-input" id="botNumber" placeholder="e.g. 2348012345678" autocomplete="off" inputmode="numeric">
+          <div class="db-hint">Digits only, with country code, no + or spaces. You'll get a pairing code to enter in WhatsApp → Linked Devices → Link with phone number.</div>
+        </div>
+        <button type="submit" class="db-btn" id="deployBtn">Create server</button>
+        <div class="db-hint" id="deployReason" style="margin-top:8px"></div>
+        <div class="db-err" id="deployErr"></div>
+      </form>
+    </div>
+
+    <div id="botsList"><div class="db-skel"></div><div class="db-skel"></div></div>
+
+    <a class="db-card db-link-card" href="/channel-react">
+      <div class="db-link-body">
+        <div class="db-card-title">Channel Reaction</div>
+        <div class="db-card-sub">Paste a WhatsApp channel post link and your connected bot runs the reaction for you.</div>
+      </div>
+      <span class="db-link-go">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </span>
+    </a>
+  </div>
+
+  <!-- Server page -->
+  <div class="db-view" id="viewServer" hidden>
+    <div class="db-card" style="margin-bottom:12px">
+      <div class="db-bot-head" style="margin-bottom:0">
+        <div class="db-bot-name" id="srvName"></div>
+        <div class="db-status" id="srvStatus"></div>
+      </div>
+      <div class="db-bot-meta db-mono" id="srvId" style="margin:6px 0 0"></div>
+    </div>
+    <div id="srvBanner"></div>
+    <div class="db-tabs" id="srvTabs" role="tablist">
+      <button class="db-tab" data-tab="overview" type="button">Overview</button>
+      <button class="db-tab" data-tab="console" type="button">Console</button>
+      <button class="db-tab" data-tab="power" type="button">Power</button>
+      <button class="db-tab" data-tab="settings" type="button">Settings</button>
+      <button class="db-tab" data-tab="activity" type="button">Activity</button>
+    </div>
+    <div id="srvPanel"></div>
+  </div>
 
 </div>
 
@@ -279,412 +352,365 @@ input{font-family:inherit}
   </div>
 </div>
 
+<div class="db-overlay" id="rolloverOverlay">
+  <div class="db-overlay-card wide">
+    <div class="db-overlay-title">Roll over this server</div>
+    <div class="db-overlay-sub">Verify you're human to keep this free server for 5 more days from now.</div>
+    <altcha-widget id="rolloverAltcha" workers="4"></altcha-widget>
+    <div class="db-err" id="rolloverErr"></div>
+    <div class="db-overlay-actions">
+      <button type="button" class="db-btn db-btn-ghost" id="rolloverCancel">Cancel</button>
+      <button type="button" class="db-btn" id="rolloverOk" disabled>Roll over</button>
+    </div>
+  </div>
+</div>
+
 <script nonce="__CSP_NONCE__">
-  const STATUS_LABELS = {
-    downloading: 'Downloading', extracting: 'Extracting', starting: 'Starting', installing: 'Installing',
-    pairing: 'Awaiting pairing', connected: 'Connected', reconnecting: 'Reconnecting', stopped: 'Stopped',
-    crashed: 'Crashed', needs_repair: 'Needs re-pair', disconnected: 'Disconnected',
+(function(){
+  var STATUS_LABELS = {
+    downloading:'Preparing', extracting:'Preparing', starting:'Starting', installing:'Deploying', pairing:'Awaiting pairing',
+    connected:'Running', reconnecting:'Reconnecting', stopped:'Stopped', crashed:'Failed', needs_repair:'Needs re-pair',
+    disconnected:'Disconnected', expired:'Expired'
   };
-  const RUNNING_STATUSES = ['downloading','extracting','installing','starting','pairing','connected','reconnecting'];
-  const PROGRESS_STAGES = [
-    { key: 'downloading', label: 'Download' },
-    { key: 'extracting', label: 'Extract' },
-    { key: 'installing', label: 'Install' },
-    { key: 'starting', label: 'Start' },
-    { key: 'pairing', label: 'Pair' },
-  ];
+  var DEPLOYING = ['downloading','extracting','installing','starting','reconnecting'];
+  var ACTIVE = ['downloading','extracting','installing','starting','pairing','connected','reconnecting'];
+  var STAGES = [['downloading','Prepare'],['installing','Deploy'],['starting','Start'],['pairing','Pair']];
+  var DAY = 86400000, HOUR = 3600000;
 
-  document.getElementById('dbBackBtn').addEventListener('click', function(){ location.href = '/'; });
+  var state = { bots: [], cap: null, current: null, tab: 'overview', logTimer: null, tickTimer: null, listTimer: null, rolloverBot: null };
 
-  async function getJSON(url){ const r = await fetch(url); const d = await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'Request failed'); return d; }
-  async function postJSON(url, body){ const r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{}) }); const d = await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'Request failed'); return d; }
-  async function deleteReq(url){ const r = await fetch(url, { method:'DELETE' }); const d = await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'Request failed'); return d; }
+  function $(id){ return document.getElementById(id); }
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function api(method, url, body){
+    var opt = { method: method, headers: {} };
+    if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+    return fetch(url, opt).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok) throw new Error(d.error || 'Request failed'); return d; }); });
+  }
+  function toast(message){
+    var t = el('div', 'db-toast', message); document.body.appendChild(t);
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ t.classList.add('show'); }); });
+    setTimeout(function(){ t.classList.remove('show'); setTimeout(function(){ t.remove(); }, 400); }, 2400);
+  }
+  function confirmAction(title, sub, onConfirm, okLabel){
+    var o = $('confirmOverlay'); $('confirmTitle').textContent = title; $('confirmSub').textContent = sub; o.classList.add('show');
+    var ok = $('confirmOkBtn'), cancel = $('confirmCancelBtn');
+    var nok = ok.cloneNode(true), ncancel = cancel.cloneNode(true); ok.replaceWith(nok); cancel.replaceWith(ncancel);
+    nok.textContent = okLabel || 'Confirm';
+    function close(){ o.classList.remove('show'); }
+    ncancel.addEventListener('click', close);
+    o.addEventListener('click', function(e){ if (e.target === o) close(); }, { once: true });
+    nok.addEventListener('click', function(){ close(); onConfirm(); });
+  }
+  function maskNumber(n){ n = String(n || ''); return n.length <= 6 ? n : n.slice(0, 3) + '••••' + n.slice(-3); }
+  function fmtDateTime(ms){ return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); }
+  function fmtUptime(ms){
+    var m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+    return d > 0 ? d + 'd ' + (h % 24) + 'h' : h > 0 ? h + 'h ' + (m % 60) + 'm' : Math.max(m, 0) + 'm';
+  }
+  function modeOf(b){ return b.expiry && b.expiry.state === 'expired' ? 'expired' : b.status; }
 
-  function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
-
-  const LOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path stroke-linecap="round" d="M8 11V7a4 4 0 018 0v4"/></svg>';
-
-  function showToast(message){
-    const toast = document.createElement('div');
-    toast.className = 'db-toast';
-    toast.textContent = message;
-    document.body.appendChild(toast);
-    requestAnimationFrame(() => requestAnimationFrame(() => toast.classList.add('show')));
-    setTimeout(() => {
-      toast.classList.remove('show');
-      setTimeout(() => toast.remove(), 400);
-    }, 2200);
+  /* The countdown is computed in the browser from the server's UTC expiry timestamp; it never changes the expiry itself. */
+  function expiryView(b){
+    var e = b.expiry || {};
+    if (e.state === 'exempt') return null;
+    if (e.state === 'pending') return { level: 'none', text: 'Free server · 5-day timer starts when it goes live' };
+    if (!b.expiresAt) return null;
+    var rem = b.expiresAt - Date.now();
+    if (rem <= 0) return { level: 'expired', text: 'Expired ' + fmtDateTime(b.expiresAt), expired: true };
+    var days = Math.ceil(rem / DAY), level = 'none', text;
+    if (rem < DAY) { level = 'urgent'; text = Math.floor(rem / HOUR) + 'h ' + Math.floor((rem % HOUR) / 60000) + 'm remaining'; }
+    else { text = days + ' day' + (days === 1 ? '' : 's') + ' remaining'; level = days <= 1 ? 'red' : days === 2 ? 'strong' : days === 3 ? 'amber' : 'none'; }
+    return { level: level, text: text, rollover: rem <= 3 * DAY };
   }
 
-  function confirmAction(title, sub, onConfirm){
-    const overlay = document.getElementById('confirmOverlay');
-    document.getElementById('confirmTitle').textContent = title;
-    document.getElementById('confirmSub').textContent = sub;
-    overlay.classList.add('show');
-    const okBtn = document.getElementById('confirmOkBtn');
-    const cancelBtn = document.getElementById('confirmCancelBtn');
-    const newOk = okBtn.cloneNode(true);
-    okBtn.replaceWith(newOk);
-    const newCancel = cancelBtn.cloneNode(true);
-    cancelBtn.replaceWith(newCancel);
-    function close(){ overlay.classList.remove('show'); }
-    newCancel.addEventListener('click', close);
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); }, { once: true });
-    newOk.addEventListener('click', () => { close(); onConfirm(); });
+  /* ------------------------------------------------------------ dashboard */
+  function statusBadge(b){
+    var m = modeOf(b); var s = el('span', 'db-status db-status-' + m, STATUS_LABELS[m] || m); return s;
   }
-
-  async function copyCode(code, btn){
-    try {
-      await navigator.clipboard.writeText(code);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = code; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); } catch {}
-      ta.remove();
-    }
-    const original = btn.innerHTML;
-    btn.innerHTML = 'Copied!';
-    btn.classList.add('copied');
-    setTimeout(() => { btn.innerHTML = original; btn.classList.remove('copied'); }, 1500);
+  function serverCard(b){
+    var card = el('button', 'db-server'); card.type = 'button';
+    var head = el('div', 'db-bot-head'); head.style.marginBottom = '0';
+    head.appendChild(el('div', 'db-bot-name', b.label)); head.appendChild(statusBadge(b)); card.appendChild(head);
+    var meta = el('div', 'db-server-meta');
+    function kv(k, v){ var s = el('span'); s.appendChild(document.createTextNode(k + ' ')); s.appendChild(el('b', null, v)); meta.appendChild(s); }
+    kv('ID', b.id.slice(0, 8)); kv('Number', maskNumber(b.phoneNumber)); kv('Plan', b.planLabel || 'Free');
+    if (b.status === 'connected' && b.connectedAt && modeOf(b) !== 'expired') kv('Uptime', fmtUptime(Date.now() - b.connectedAt));
+    card.appendChild(meta);
+    var ev = expiryView(b);
+    if (ev) { var chip = el('div', 'db-exp db-exp-' + ev.level, ev.text); chip.dataset.expFor = b.id; card.appendChild(chip); }
+    card.addEventListener('click', function(){ location.hash = '#/server/' + b.id; });
+    return card;
   }
-
-  function copyBtnHtml(){
-    return '<button type="button" class="db-copy-btn">' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></svg>' +
-      'Copy</button>';
+  function renderList(){
+    var list = $('botsList'); list.innerHTML = '';
+    if (!state.bots.length) { list.appendChild(el('div', 'db-card db-empty', 'No servers yet. Create your first one above.')); return; }
+    state.bots.forEach(function(b){ list.appendChild(serverCard(b)); });
   }
-
-  function botCardEl(bot){
-    const wrap = document.createElement('div');
-    wrap.className = 'db-bot';
-    wrap.dataset.id = bot.id;
-    wrap.innerHTML =
-      '<div class="db-bot-head">' +
-        '<div class="db-bot-name"></div>' +
-        '<div class="db-status"></div>' +
-      '</div>' +
-      '<div class="db-bot-meta db-bot-number"></div>' +
-      '<div class="db-progress-slot"></div>' +
-      '<div class="db-pairing-slot"></div>' +
-      '<div class="db-bot-meta db-bot-err" style="display:none"></div>' +
-      '<button type="button" class="db-toggle-logs">Show logs</button>' +
-      '<div class="db-logs"></div>' +
-      '<div class="db-bot-actions"></div>';
-    wrap.querySelector('.db-bot-name').textContent = bot.label;
-    wrap.querySelector('.db-bot-number').textContent = 'Number: ' + bot.phoneNumber;
-
-    const logsEl = wrap.querySelector('.db-logs');
-    const toggleBtn = wrap.querySelector('.db-toggle-logs');
-    toggleBtn.addEventListener('click', () => {
-      const show = logsEl.classList.toggle('show');
-      toggleBtn.textContent = show ? 'Hide logs' : 'Show logs';
-      if (show) { expandedLogsFor.add(bot.id); loadLogs(bot.id, logsEl); } else { expandedLogsFor.delete(bot.id); }
-    });
-
-    return wrap;
+  function renderPlan(){
+    var c = state.cap; if (!c) return;
+    var limit = c.maxMine == null ? 'unlimited' : c.maxMine;
+    $('planLine').textContent = c.planLabel + ' plan · ' + c.mine + ' of ' + limit + ' server' + (limit === 1 ? '' : 's') + ' used';
+    var chip = $('planChip'); chip.hidden = false; chip.className = 'db-chip db-chip-' + c.plan; chip.textContent = c.planLabel;
+    $('capLabel').textContent = c.mine + '/' + limit;
+    var atCap = c.maxMine != null && c.mine >= c.maxMine;
+    var btn = $('deployBtn'); btn.disabled = atCap; btn.classList.toggle('db-btn-dead', atCap);
+    $('deployReason').textContent = atCap ? 'Your ' + c.planLabel + ' plan allows ' + c.maxMine + ' server' + (c.maxMine === 1 ? '' : 's') + '. Delete one' + (c.plan === 'free' ? ', or upgrade to Premium (5 servers) or Business Premium (15 servers).' : ' to add another.') : (c.plan === 'free' ? 'Free servers run for 5 days and can be rolled over when 3 days or less remain. Premium servers never expire.' : '');
   }
-
-  function patchBotCard(el, bot){
-    const statusEl = el.querySelector('.db-status');
-    statusEl.className = 'db-status db-status-' + bot.status;
-    statusEl.textContent = STATUS_LABELS[bot.status] || bot.status;
-
-    const progressSlot = el.querySelector('.db-progress-slot');
-    const stageIndex = PROGRESS_STAGES.findIndex((s) => s.key === bot.status);
-    if (stageIndex !== -1) {
-      if (progressSlot.dataset.stage !== bot.status) {
-        progressSlot.dataset.stage = bot.status;
-        const pct = Math.round(((stageIndex + 1) / PROGRESS_STAGES.length) * 100);
-        const labels = PROGRESS_STAGES.map((s, i) =>
-          '<span class="' + (i < stageIndex ? 'done' : i === stageIndex ? 'active' : '') + '">' + s.label + '</span>'
-        ).join('');
-        progressSlot.innerHTML =
-          '<div class="db-progress">' +
-            '<div class="db-progress-track"><div class="db-progress-fill" style="width:' + pct + '%"></div></div>' +
-            '<div class="db-progress-labels">' + labels + '</div>' +
-          '</div>';
-      }
-    } else if (progressSlot.dataset.stage) {
-      progressSlot.innerHTML = '';
-      delete progressSlot.dataset.stage;
-    }
-
-    const pairingSlot = el.querySelector('.db-pairing-slot');
-    if (bot.status === 'pairing' && bot.pairingCode) {
-      if (pairingSlot.dataset.code !== bot.pairingCode) {
-        pairingSlot.dataset.code = bot.pairingCode;
-        pairingSlot.innerHTML =
-          '<div class="db-pairing-row"><div class="db-pairing-code"></div>' + copyBtnHtml() + '</div>' +
-          '<div class="db-pairing-help">Enter this in WhatsApp → Linked Devices → Link with phone number</div>';
-        pairingSlot.querySelector('.db-pairing-code').textContent = bot.pairingCode;
-        pairingSlot.querySelector('.db-copy-btn').addEventListener('click', (e) => copyCode(bot.pairingCode, e.currentTarget));
-      }
-    } else if (pairingSlot.dataset.code) {
-      pairingSlot.innerHTML = '';
-      delete pairingSlot.dataset.code;
-    }
-
-    const errEl = el.querySelector('.db-bot-err');
-    if (bot.lastError) { errEl.textContent = bot.lastError; errEl.style.display = ''; }
-    else { errEl.style.display = 'none'; }
-
-    const running = RUNNING_STATUSES.includes(bot.status);
-    const actionsEl = el.querySelector('.db-bot-actions');
-    const wantKey = running ? 'stop+restart+delete' : 'restart+delete';
-    if (actionsEl.dataset.key !== wantKey) {
-      actionsEl.dataset.key = wantKey;
-      actionsEl.innerHTML =
-        (running ? '<button type="button" class="db-btn db-btn-ghost" data-act="stop">Stop</button>' : '') +
-        '<button type="button" class="db-btn db-btn-ghost" data-act="restart">Restart</button>' +
-        '<button type="button" class="db-btn db-btn-danger" data-act="delete">Delete</button>';
-      wireActions(el, bot.id);
-    }
+  function loadDash(){
+    return Promise.all([api('GET', '/api/bots'), api('GET', '/api/bots/cap')]).then(function(r){
+      state.bots = r[0].bots || []; state.cap = r[1]; renderList(); renderPlan(); scheduleList();
+    }).catch(function(){ scheduleList(true); });
   }
-
-  function wireActions(el, id){
-    el.querySelectorAll('button[data-act]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const act = btn.dataset.act;
-        const confirmText = {
-          stop: ['Stop this bot?', 'It stays deployed, you can restart it later without re-pairing.'],
-          restart: ['Restart this bot?', 'This pulls the latest code and reconnects using its saved session. No new pairing code needed unless that session is no longer valid.'],
-          delete: ['Delete this deployment?', 'This stops the bot and permanently removes it. This cannot be undone.'],
-        }[act];
-        confirmAction(confirmText[0], confirmText[1], async () => {
-          btn.disabled = true;
-          try {
-            if (act === 'stop') await postJSON('/api/bots/' + id + '/stop');
-            else if (act === 'restart') await postJSON('/api/bots/' + id + '/restart');
-            else if (act === 'delete') await deleteReq('/api/bots/' + id);
-            refreshList();
-            refreshCap();
-          } catch (e) {
-            showInlineError(el, e.message);
-            btn.disabled = false;
-          }
-        });
-      });
-    });
-  }
-
-  function showInlineError(el, message){
-    let err = el.querySelector('.db-action-err');
-    if (!err) {
-      err = document.createElement('div');
-      err.className = 'db-bot-meta db-action-err';
-      err.style.color = 'var(--red)';
-      el.querySelector('.db-bot-actions').insertAdjacentElement('afterend', err);
-    }
-    err.textContent = message;
-  }
-
-  let expandedLogsFor = new Set();
-  const cardsById = new Map();
-  const BOT_REFRESH_ACTIVE_MS = 15000;
-  const BOT_REFRESH_SETTLED_MS = 6 * 60 * 60 * 1000;
-  const CAP_REFRESH_ACTIVE_MS = 60 * 1000;
-  const CAP_REFRESH_SETTLED_MS = 6 * 60 * 60 * 1000;
-  const BOT_ACTIVE_POLL_STATUSES = new Set(['downloading','extracting','installing','starting','reconnecting']);
-  let latestBotStatuses = new Map();
-  let botRefreshTimer = null;
-  let capacityRefreshTimer = null;
-  let refreshPending = false;
-  let refreshRequested = false;
-  let botRefreshFailed = false;
-  let capacityRefreshPending = false;
-  let capacityRefreshRequested = false;
-  let capacityRefreshFailed = false;
-
-  function scheduleBotRefresh(){
-    if (botRefreshTimer) clearTimeout(botRefreshTimer);
+  function scheduleList(failed){
+    clearTimeout(state.listTimer);
     if (document.hidden) return;
-    const activeWork = botRefreshFailed || [...latestBotStatuses.values()].some((status) => BOT_ACTIVE_POLL_STATUSES.has(status));
-    botRefreshTimer = setTimeout(() => {
-      refreshList();
-    }, activeWork ? BOT_REFRESH_ACTIVE_MS : BOT_REFRESH_SETTLED_MS);
+    var busy = failed || state.bots.some(function(b){ return DEPLOYING.indexOf(b.status) !== -1 || b.status === 'pairing'; });
+    state.listTimer = setTimeout(function(){ if (state.current) loadServer(state.current, true); else loadDash(); }, busy ? 10000 : 5 * 60 * 1000);
   }
-
-  function scheduleCapacityRefresh(){
-    if (capacityRefreshTimer) clearTimeout(capacityRefreshTimer);
-    if (document.hidden || capacityRefreshPending) return;
-    const activeWork = botRefreshFailed || capacityRefreshFailed || [...latestBotStatuses.values()].some((status) => BOT_ACTIVE_POLL_STATUSES.has(status));
-    capacityRefreshTimer = setTimeout(() => refreshCap(), activeWork ? CAP_REFRESH_ACTIVE_MS : CAP_REFRESH_SETTLED_MS);
-  }
-
-  async function refreshList(){
-    if (refreshPending) { refreshRequested = true; return; }
-    refreshPending = true;
-    try {
-      const bots = (await getJSON('/api/bots')).bots || [];
-      botRefreshFailed = false;
-      latestBotStatuses = new Map(bots.map((bot) => [bot.id, bot.status]));
-      const list = document.getElementById('botsList');
-
-      if (!bots.length) {
-        cardsById.clear();
-        list.innerHTML = '<div class="db-empty">No deployments yet.</div>';
-        return;
-      }
-      if (list.querySelector('.db-empty, .sk-stack')) {
-        list.innerHTML = '';
-        cardsById.clear();
-      }
-
-      const seen = new Set();
-      for (const bot of bots) {
-        seen.add(bot.id);
-        let el = cardsById.get(bot.id);
-        if (!el) {
-          el = botCardEl(bot);
-          cardsById.set(bot.id, el);
-          list.appendChild(el);
-        }
-        patchBotCard(el, bot);
-      }
-      for (const [id, el] of cardsById) {
-        if (!seen.has(id)) { el.remove(); cardsById.delete(id); expandedLogsFor.delete(id); }
-      }
-    } catch {
-      // Keep the last view; a later scheduled refresh can recover from transient errors.
-      botRefreshFailed = true;
-    } finally {
-      refreshPending = false;
-      const shouldRefreshAgain = refreshRequested;
-      refreshRequested = false;
-      scheduleBotRefresh();
-      scheduleCapacityRefresh();
-      if (shouldRefreshAgain) refreshList();
-    }
-  }
-
-  async function loadLogs(id, logsEl){
-    const wasAtBottom = logsEl.scrollTop + logsEl.clientHeight >= logsEl.scrollHeight - 4;
-    try {
-      const data = await getJSON('/api/bots/' + id + '/status');
-      const lines = data.logs || [];
-      if (!lines.length) {
-        logsEl.textContent = 'No logs yet.';
-      } else {
-        logsEl.innerHTML = '';
-        lines.forEach((entry) => {
-          const isErr = typeof entry === 'object' && entry && entry.t === 'err';
-          const text = typeof entry === 'object' && entry ? entry.l : entry;
-          const row = document.createElement('div');
-          if (isErr) row.className = 'db-log-err';
-          row.textContent = text;
-          logsEl.appendChild(row);
-        });
-      }
-      if (wasAtBottom) logsEl.scrollTop = logsEl.scrollHeight;
-    } catch {  }
-  }
-
-  setInterval(() => {
-    if (document.hidden) return;
-    for (const id of expandedLogsFor) {
-      if (!BOT_ACTIVE_POLL_STATUSES.has(latestBotStatuses.get(id))) continue;
-      const el = cardsById.get(id);
-      if (el) loadLogs(id, el.querySelector('.db-logs'));
-    }
-  }, 15000);
-
-  let userCapInfo = { mine: 0, maxMine: 3, isAdmin: false };
-  let isVerified = false;
-
-  function atUserCap(){
-    return !userCapInfo.isAdmin && userCapInfo.maxMine != null && userCapInfo.mine >= userCapInfo.maxMine;
-  }
-
-  function updateDeployBtnLook(){
-    const btn = document.getElementById('deployBtn');
-    if (!isVerified) {
-      btn.classList.add('db-btn-lock');
-      btn.classList.remove('db-btn-dead');
-      btn.innerHTML = LOCK_ICON;
-      return;
-    }
-    btn.classList.remove('db-btn-lock');
-    btn.textContent = 'Deploy';
-    btn.classList.toggle('db-btn-dead', atUserCap());
-  }
-
-  async function loadVerification(){
-    try {
-      const profile = await getJSON('/api/profile');
-      isVerified = !!(profile && (profile.isAdmin || profile.verified));
-    } catch {
-      isVerified = false;
-    }
-    updateDeployBtnLook();
-  }
-
-  document.getElementById('deployForm').addEventListener('submit', async (e) => {
+  $('deployForm').addEventListener('submit', function(e){
     e.preventDefault();
-    const btn = document.getElementById('deployBtn');
-    const errEl = document.getElementById('deployErr');
-    errEl.classList.remove('show');
-    if (!isVerified) {
-      showToast('You are not Verified');
-      return;
-    }
-    if (atUserCap()) {
-      errEl.textContent = 'You can only deploy ' + userCapInfo.maxMine + ' instances.';
-      errEl.classList.add('show');
-      return;
-    }
-    const label = document.getElementById('botLabel').value;
-    const phoneNumber = document.getElementById('botNumber').value;
-    btn.disabled = true;
-    const original = btn.innerHTML;
-    btn.innerHTML = '<span class="db-mini-spinner"></span> Deploying…';
-    try {
-      await postJSON('/api/bots/deploy', { label, phoneNumber });
-      document.getElementById('deployForm').reset();
-      refreshList();
-      refreshCap();
-    } catch (err) {
-      errEl.textContent = err.message;
-      errEl.classList.add('show');
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = original;
-    }
+    var btn = $('deployBtn'), err = $('deployErr'); err.classList.remove('show');
+    btn.disabled = true; var original = btn.textContent; btn.innerHTML = '<span class="db-mini-spinner"></span> Creating…';
+    api('POST', '/api/bots/deploy', { label: $('botLabel').value, phoneNumber: $('botNumber').value }).then(function(d){
+      $('deployForm').reset(); location.hash = '#/server/' + d.id;
+    }).catch(function(x){ err.textContent = x.message; err.classList.add('show'); }).then(function(){ btn.textContent = original; renderPlan(); });
   });
 
-  async function refreshCap(){
-    if (capacityRefreshPending) { capacityRefreshRequested = true; return; }
-    capacityRefreshPending = true;
-    try {
-      const data = await getJSON('/api/bots/cap');
-      capacityRefreshFailed = false;
-      document.getElementById('capLabel').textContent = data.active + '/' + data.max;
-      userCapInfo = data;
-      updateDeployBtnLook();
-    } catch {
-      capacityRefreshFailed = true;
-      document.getElementById('capLabel').textContent = '';
-    } finally {
-      capacityRefreshPending = false;
-      const shouldRefreshAgain = capacityRefreshRequested;
-      capacityRefreshRequested = false;
-      scheduleCapacityRefresh();
-      if (shouldRefreshAgain) refreshCap();
+  /* ------------------------------------------------------------ server page */
+  function loadServer(id, quiet){
+    return api('GET', '/api/bots/' + id + '/status').then(function(b){
+      if (state.current !== id) return;
+      state.server = b; renderServer(quiet); scheduleList(false);
+    }).catch(function(e){
+      if (!quiet) { toast(e.message); location.hash = '#/'; }
+    });
+  }
+  function renderServer(quiet){
+    var b = state.server;
+    $('srvName').textContent = b.label; $('srvId').textContent = 'Server ID ' + b.id;
+    var s = $('srvStatus'); var m = modeOf(b); s.className = 'db-status db-status-' + m; s.textContent = STATUS_LABELS[m] || m;
+    renderBanner(); renderTab(quiet);
+  }
+  function renderBanner(){
+    var b = state.server, box = $('srvBanner'); box.innerHTML = '';
+    var ev = expiryView(b); if (!ev || ev.level === 'none') return;
+    var cls = ev.level === 'amber' ? 'amber' : ev.level === 'strong' ? 'strong' : 'red';
+    var d = el('div', 'db-banner db-exp-' + (ev.expired ? 'expired' : ev.level));
+    var msg = ev.expired ? 'This free server expired and was stopped. Roll it over to bring it back.' : ev.level === 'urgent' ? 'Urgent: this free server expires in ' + ev.text.replace(' remaining', '') + '.' : 'This free server has ' + ev.text + '.';
+    d.appendChild(el('span', null, msg));
+    if (b.expiry && b.expiry.rolloverEligible) { var r = el('button', 'db-btn', ev.expired ? 'Reactivate' : 'Roll over'); r.type = 'button'; r.addEventListener('click', openRollover); d.appendChild(r); }
+    box.appendChild(d);
+  }
+  function kvList(rows){
+    var dl = el('dl', 'db-kv');
+    rows.forEach(function(r){ dl.appendChild(el('dt', null, r[0])); var dd = el('dd'); if (r[1] instanceof Node) dd.appendChild(r[1]); else dd.textContent = r[1]; dl.appendChild(dd); });
+    return dl;
+  }
+  function stopTimers(){ clearInterval(state.logTimer); state.logTimer = null; }
+  function renderTab(quiet){
+    stopTimers();
+    document.querySelectorAll('#srvTabs .db-tab').forEach(function(t){ t.classList.toggle('active', t.dataset.tab === state.tab); });
+    var p = $('srvPanel'); var b = state.server;
+    if (state.tab === 'console' && quiet && p.dataset.tab === 'console') { startConsole(); return; }
+    if (quiet && p.dataset.tab === state.tab && state.tab !== 'overview') return;
+    p.innerHTML = ''; p.dataset.tab = state.tab;
+    var card = el('div', 'db-card'); p.appendChild(card);
+    if (state.tab === 'overview') overviewTab(card, b);
+    else if (state.tab === 'console') consoleTab(card);
+    else if (state.tab === 'power') powerTab(card, b);
+    else if (state.tab === 'settings') settingsTab(card, b);
+    else activityTab(card);
+  }
+
+  function overviewTab(card, b){
+    card.appendChild(el('div', 'db-card-title', 'Overview'));
+    var idx = -1; STAGES.forEach(function(s, i){ if (s[0] === b.status || (b.status === 'extracting' && i === 0)) idx = i; });
+    if (idx !== -1 && modeOf(b) !== 'expired') {
+      var pr = el('div', 'db-progress'); var tr = el('div', 'db-progress-track'); var fill = el('div', 'db-progress-fill'); fill.style.width = Math.round((idx + 1) / STAGES.length * 100) + '%'; tr.appendChild(fill); pr.appendChild(tr);
+      var lb = el('div', 'db-progress-labels'); STAGES.forEach(function(s, i){ lb.appendChild(el('span', i < idx ? 'done' : i === idx ? 'active' : '', s[1])); }); pr.appendChild(lb); card.appendChild(pr);
+    }
+    if (b.status === 'pairing' && b.pairingCode) {
+      var row = el('div', 'db-pairing-row'); row.appendChild(el('div', 'db-pairing-code', b.pairingCode));
+      var cp = el('button', 'db-copy-btn', 'Copy'); cp.type = 'button'; cp.addEventListener('click', function(){ copyText(b.pairingCode, cp); }); row.appendChild(cp); card.appendChild(row);
+      card.appendChild(el('div', 'db-pairing-help', 'Enter this in WhatsApp → Linked Devices → Link with phone number'));
+    }
+    if (b.lastError) { var er = el('div', 'db-bot-meta db-bot-err', b.lastError); card.appendChild(er); }
+    var exp = el('span'); exp.id = 'ovExpiry';
+    var rows = [
+      ['Server name', b.label], ['Server ID', b.id], ['WhatsApp number', b.phoneNumber],
+      ['Status', STATUS_LABELS[modeOf(b)] || modeOf(b)], ['Plan', b.planLabel || 'Free'],
+      ['Bot version', b.sourceVersion ? 'v' + b.sourceVersion : 'Not deployed yet'], ['Created', fmtDateTime(b.createdAt)]
+    ];
+    if (b.status === 'connected' && b.connectedAt && modeOf(b) !== 'expired') rows.push(['Uptime', fmtUptime(Date.now() - b.connectedAt)]);
+    var e = b.expiry || {};
+    if (e.state === 'exempt') rows.push(['Expiry', 'Never (' + (b.planLabel || 'Premium') + ')']);
+    else if (e.state === 'pending') rows.push(['Expiry', 'Starts when the server goes live (5 days)']);
+    else if (b.expiresAt) { rows.push(['Expires', fmtDateTime(b.expiresAt)]); rows.push(['Time left', exp]); }
+    card.appendChild(kvList(rows));
+    var ev = expiryView(b); if (ev) { exp.className = 'db-exp db-exp-' + ev.level; exp.textContent = ev.text; }
+    if (b.expiry && b.expiry.rolloverEligible && e.state !== 'exempt') {
+      var rb = el('button', 'db-btn', e.state === 'expired' ? 'Reactivate for 5 days' : 'Roll over for 5 days'); rb.type = 'button'; rb.style.marginTop = '16px'; rb.addEventListener('click', openRollover); card.appendChild(rb);
+    } else if (e.state === 'active') {
+      card.appendChild(el('div', 'db-hint', 'Rollover opens when 3 days or less remain.'));
     }
   }
 
-  refreshList();
-  refreshCap();
-  loadVerification();
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      if (botRefreshTimer) clearTimeout(botRefreshTimer);
-      if (capacityRefreshTimer) clearTimeout(capacityRefreshTimer);
-      return;
+  function copyText(text, btn){
+    var done = function(){ var o = btn.textContent; btn.textContent = 'Copied!'; setTimeout(function(){ btn.textContent = o; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, done); else done();
+  }
+
+  function consoleTab(card){
+    card.appendChild(el('div', 'db-card-title', 'Console'));
+    card.appendChild(el('div', 'db-card-sub', 'Recent output from your bot. Platform details are hidden.'));
+    var c = el('div', 'db-console'); c.id = 'consoleBox'; c.textContent = 'Loading…'; card.appendChild(c); startConsole();
+  }
+  function paintConsole(lines){
+    var c = $('consoleBox'); if (!c) return;
+    var atBottom = c.scrollTop + c.clientHeight >= c.scrollHeight - 6; c.innerHTML = '';
+    if (!lines || !lines.length) { c.textContent = 'No output yet.'; return; }
+    lines.forEach(function(l){ var r = el('div', l.t === 'err' ? 'db-log-err' : null, l.l); c.appendChild(r); });
+    if (atBottom) c.scrollTop = c.scrollHeight;
+  }
+  function startConsole(){
+    var id = state.current;
+    function pull(){
+      if (document.hidden || state.tab !== 'console') return;
+      api('GET', '/api/bots/' + id + '/status').then(function(b){ if (state.current !== id) return; state.server = b; paintConsole(b.logs); }).catch(function(){});
     }
-    refreshList();
-    refreshCap();
+    pull();
+    // 10s while the server is deploying/pairing, 30s once it is settled; nothing while the tab is hidden.
+    var fast = DEPLOYING.indexOf(state.server.status) !== -1 || state.server.status === 'pairing';
+    state.logTimer = setInterval(pull, fast ? 10000 : 30000);
+  }
+
+  function powerTab(card, b){
+    card.appendChild(el('div', 'db-card-title', 'Power'));
+    card.appendChild(el('div', 'db-card-sub', 'Start, stop or rebuild this server.'));
+    var running = ACTIVE.indexOf(b.status) !== -1 && b.phase !== 'stopped';
+    var expired = modeOf(b) === 'expired';
+    var busy = DEPLOYING.indexOf(b.status) !== -1;
+    var grid = el('div', 'db-power'); card.appendChild(grid);
+    function item(label, cls, act, disabledWhy, confirm){
+      var w = el('div', 'db-power-item'); var btn = el('button', 'db-btn ' + cls, label); btn.type = 'button';
+      if (disabledWhy) { btn.disabled = true; w.appendChild(btn); w.appendChild(el('small', null, disabledWhy)); }
+      else { w.appendChild(btn); w.appendChild(el('small')); btn.addEventListener('click', function(){ confirmAction(confirm[0], confirm[1], function(){ doPower(act, btn); }, label); }); }
+      grid.appendChild(w);
+    }
+    var whyExpired = expired ? 'Expired: roll it over first.' : null;
+    item('Start', '', 'start', whyExpired || (running ? 'Already running.' : null), ['Start this server?', 'It reconnects using its saved WhatsApp session.']);
+    item('Stop', 'db-btn-ghost', 'stop', !running ? 'Not running.' : null, ['Stop this server?', 'It stays saved, and you can start it again without re-pairing.']);
+    item('Restart', 'db-btn-ghost', 'restart', whyExpired || (busy ? 'Wait for the current step to finish.' : null), ['Restart this server?', 'It reconnects using its saved session. No new pairing code unless the session is no longer valid.']);
+    item('Redeploy', 'db-btn-ghost', 'redeploy', whyExpired || (busy ? 'Wait for the current step to finish.' : null), ['Redeploy this server?', 'This rebuilds it from the latest bot version. Your WhatsApp session is kept.']);
+  }
+  function doPower(act, btn){
+    btn.disabled = true;
+    api('POST', '/api/bots/' + state.current + '/' + act).then(function(){ toast('Done'); return loadServer(state.current, true); })
+      .catch(function(e){ toast(e.message); }).then(function(){ renderTab(false); });
+  }
+
+  function settingsTab(card, b){
+    card.appendChild(el('div', 'db-card-title', 'Settings'));
+    var f = el('div'); card.appendChild(f);
+    var nameWrap = el('div', 'db-field'); nameWrap.appendChild(el('label', 'db-label', 'Server name'));
+    var name = el('input', 'db-input'); name.maxLength = 60; name.value = b.label; nameWrap.appendChild(name); f.appendChild(nameWrap);
+    var cfg = el('div'); cfg.appendChild(el('div', 'db-hint', 'Loading options…')); f.appendChild(cfg);
+    var save = el('button', 'db-btn', 'Save changes'); save.type = 'button'; save.style.marginTop = '14px'; f.appendChild(save);
+    f.appendChild(el('div', 'db-hint', 'Option changes apply the next time the server restarts.'));
+    var inputs = {};
+    api('GET', '/api/bots/' + b.id + '/settings').then(function(d){
+      cfg.innerHTML = ''; var c = d.config || {};
+      [['MARK_ONLINE', 'Show as online on WhatsApp'], ['AUTO_FOLLOW_CHANNELS', 'Auto-follow channels']].forEach(function(o){
+        var row = el('label', 'db-toggle-row'); row.appendChild(el('span', null, o[1])); var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c[o[0]] === true; row.appendChild(cb); cfg.appendChild(row); inputs[o[0]] = cb;
+      });
+      var pw = el('div', 'db-field'); pw.style.marginTop = '12px'; pw.appendChild(el('label', 'db-label', 'WhatsApp profile name (optional)'));
+      var pn = el('input', 'db-input'); pn.maxLength = 40; pn.value = c.SET_PROFILE_NAME || ''; pw.appendChild(pn); cfg.appendChild(pw); inputs.SET_PROFILE_NAME = pn;
+    }).catch(function(){ cfg.textContent = 'Could not load options.'; });
+    save.addEventListener('click', function(){
+      var config = {}; Object.keys(inputs).forEach(function(k){ config[k] = inputs[k].type === 'checkbox' ? inputs[k].checked : inputs[k].value.trim(); });
+      save.disabled = true;
+      api('POST', '/api/bots/' + b.id + '/settings', { label: name.value, config: config }).then(function(){ toast('Saved'); return loadServer(b.id, true); }).catch(function(e){ toast(e.message); }).then(function(){ save.disabled = false; });
+    });
+    var danger = el('div', 'db-card'); danger.style.marginTop = '18px'; danger.style.borderColor = 'rgba(255,59,92,.4)';
+    danger.appendChild(el('div', 'db-card-title', 'Delete server'));
+    danger.appendChild(el('div', 'db-card-sub', 'Stops the bot and permanently removes it and its saved WhatsApp session.'));
+    var del = el('button', 'db-btn db-btn-danger', 'Delete server'); del.type = 'button'; danger.appendChild(del);
+    del.addEventListener('click', function(){
+      confirmAction('Delete this server?', 'This permanently removes it and cannot be undone. Its slot becomes free.', function(){
+        api('DELETE', '/api/bots/' + b.id).then(function(){ toast('Server deleted'); location.hash = '#/'; }).catch(function(e){ toast(e.message); });
+      }, 'Delete');
+    });
+    card.appendChild(danger);
+  }
+
+  function activityTab(card){
+    card.appendChild(el('div', 'db-card-title', 'Activity')); var ul = el('ul', 'db-activity'); card.appendChild(ul); ul.appendChild(el('li', null, 'Loading…'));
+    api('GET', '/api/bots/' + state.current + '/activity').then(function(d){
+      ul.innerHTML = ''; var ev = d.events || [];
+      if (!ev.length) { ul.appendChild(el('li', null, 'No activity yet.')); return; }
+      ev.forEach(function(x){ var li = el('li'); li.appendChild(el('span', null, x.title)); li.appendChild(el('time', null, fmtDateTime(x.at))); ul.appendChild(li); });
+    }).catch(function(){ ul.innerHTML = ''; ul.appendChild(el('li', null, 'Could not load activity.')); });
+  }
+
+  /* ------------------------------------------------------------ rollover (existing ALTCHA widget, verified again on the server) */
+  var rolloverPayload = '';
+  function openRollover(){
+    var w = $('rolloverAltcha'); rolloverPayload = ''; $('rolloverOk').disabled = true; $('rolloverErr').classList.remove('show');
+    w.setAttribute('challengeurl', '/api/bots/' + state.current + '/rollover/challenge');
+    try { if (typeof w.reset === 'function') w.reset(); } catch (e) {}
+    $('rolloverOverlay').classList.add('show');
+  }
+  $('rolloverAltcha').addEventListener('statechange', function(ev){
+    var ok = ev.detail && ev.detail.state === 'verified'; rolloverPayload = ok ? ev.detail.payload : ''; $('rolloverOk').disabled = !ok;
   });
+  $('rolloverCancel').addEventListener('click', function(){ $('rolloverOverlay').classList.remove('show'); });
+  $('rolloverOk').addEventListener('click', function(){
+    var btn = $('rolloverOk'), err = $('rolloverErr'); btn.disabled = true; err.classList.remove('show');
+    api('POST', '/api/bots/' + state.current + '/rollover', { altcha: rolloverPayload }).then(function(d){
+      $('rolloverOverlay').classList.remove('show'); toast(d.reactivated ? 'Server reactivated for 5 days' : 'Rolled over for 5 more days'); return loadServer(state.current, true);
+    }).catch(function(e){
+      err.textContent = e.message; err.classList.add('show');
+      try { var w = $('rolloverAltcha'); if (typeof w.reset === 'function') w.reset(); } catch (x) {}
+    });
+  });
+
+  /* ------------------------------------------------------------ routing + live countdown */
+  function route(){
+    clearTimeout(state.listTimer); stopTimers();
+    var parts = location.hash.split('/'); // #/server/<id>/<tab>
+    var m = parts[0] === '#' && parts[1] === 'server' && parts[2] && parts[2].length <= 64 && /^[A-Za-z0-9_-]+$/.test(parts[2]) ? [null, parts[2], parts[3]] : null;
+    if (m) {
+      state.current = m[1]; state.tab = ['overview','console','power','settings','activity'].indexOf(m[2]) !== -1 ? m[2] : 'overview';
+      $('viewDash').hidden = true; $('viewServer').hidden = false; $('dbNavTitle').textContent = 'Server';
+      $('srvPanel').dataset.tab = ''; loadServer(state.current, false);
+    } else {
+      state.current = null; $('viewServer').hidden = true; $('viewDash').hidden = false; $('dbNavTitle').textContent = 'Bot Hosting'; loadDash();
+    }
+  }
+  window.addEventListener('hashchange', route);
+  $('dbBackBtn').addEventListener('click', function(){ if (state.current) location.hash = '#/'; else location.href = '/'; });
+  $('srvTabs').addEventListener('click', function(e){
+    var t = e.target.closest('.db-tab'); if (!t) return; location.hash = '#/server/' + state.current + '/' + t.dataset.tab;
+  });
+
+  var wasExpired = {};
+  setInterval(function(){
+    if (document.hidden) return;
+    state.bots.forEach(function(b){
+      var ev = expiryView(b); var chip = document.querySelector('[data-exp-for="' + b.id + '"]');
+      if (ev && chip) { chip.className = 'db-exp db-exp-' + ev.level; chip.textContent = ev.text; }
+      if (ev && ev.expired && !wasExpired[b.id] && b.expiry && b.expiry.state === 'active') { wasExpired[b.id] = true; if (!state.current) loadDash(); }
+    });
+    var s = state.server;
+    if (state.current && s) {
+      var ev2 = expiryView(s); var o = $('ovExpiry'); if (ev2 && o) { o.className = 'db-exp db-exp-' + ev2.level; o.textContent = ev2.text; }
+      if (ev2 && ev2.expired && s.expiry && s.expiry.state === 'active' && !wasExpired[s.id]) { wasExpired[s.id] = true; loadServer(state.current, true); }
+    }
+  }, 1000);
+
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) route(); else { clearTimeout(state.listTimer); stopTimers(); } });
+  route();
+})();
 </script>
 </body>
 </html>`;

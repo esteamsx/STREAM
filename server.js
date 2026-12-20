@@ -145,13 +145,6 @@ import { listPromotionalReviews, decidePromotionalReview } from "./services/prom
 const BOT_SERVICE_URL = process.env.BOT_SERVICE_URL;
 const INTERNAL_API_KEY = process.env.INTERNAL_API_KEY;
 const BOT_SERVICE_TIMEOUT_MS = 15000;
-const BOT_PATH_SEGMENT_RE = /^[A-Za-z0-9_-]{1,64}$/;
-
-function botPathSegment(value) {
-  const raw = String(value == null ? "" : value);
-  return BOT_PATH_SEGMENT_RE.test(raw) ? raw : null;
-}
-
 async function botServiceFetch(pathAndQuery, options = {}) {
   if (!BOT_SERVICE_URL || !INTERNAL_API_KEY) {
     throw Object.assign(new Error("Bot service is not configured."), { status: 503 });
@@ -447,7 +440,8 @@ import {
   broadcastPush,
   sendPushToUid,
 } from "./config/push.js";
-import { sendDmcaReportEmail, sendPremiumExpiryReminderEmail, sendRatingMilestoneEmail } from "./services/mailer.js";
+import { sendDmcaReportEmail, sendPremiumExpiryReminderEmail, sendRatingMilestoneEmail, sendBotServerEmail } from "./services/mailer.js";
+import { registerBotHostingRoutes, startBotPlanSync, planForProfile } from "./routes/bot-hosting.js";
 import { createChallenge } from "altcha-lib";
 import { createAltchaVerifier, pruneExpiredAltchaSolutions } from "./services/altcha-security.js";
 import { createPremiumExpiryReminderService } from "./services/premium-expiry-reminders.js";
@@ -647,8 +641,6 @@ const dmcaLimiter = new SimpleRateLimiter(5, 60 * 60 * 1000).middleware();
 const usernameCheckLimiter = new SimpleRateLimiter(40, 60 * 1000).middleware();
 const profileGameStatsLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.uid).middleware();
 const channelApiLimiter = new SimpleRateLimiter(60, 60 * 1000, (req) => req.uid).middleware();
-const botDeployLimiter = new SimpleRateLimiter(5, 60 * 60 * 1000, (req) => req.uid).middleware();
-const botActionLimiter = new SimpleRateLimiter(30, 60 * 1000, (req) => req.uid).middleware();
 const botStatusLimiter = new SimpleRateLimiter(120, 60 * 1000, (req) => req.uid).middleware();
 const notifPollLimiter = new SimpleRateLimiter(20, 60 * 1000, (req) => req.uid).middleware();
 const tradingOrderLimiter = new SimpleRateLimiter(10, 60 * 1000, (req) => req.uid, "Too many order requests. Slow down.").middleware();
@@ -2302,122 +2294,6 @@ app.post("/api/admin/support/threads/:uid/messages/:messageId/delete", requireAu
   }
 });
 
-app.get("/api/admin/bots/users", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    const { users: rows } = await botServiceFetch("/internal/admin/bots/users");
-    const enriched = await Promise.all(rows.map(async (r) => {
-      const profile = await getUserProfile(r.uid).catch(() => null);
-      return {
-        ...r,
-        username: profile?.username || null,
-        firstName: profile?.firstName || "",
-        lastName: profile?.lastName || "",
-        email: profile?.email || "",
-        photoURL: profile?.showProfilePhoto === false ? null : (profile?.photoURL || null),
-        verified: profile ? isVerificationActive(profile) : false,
-        isAdmin: isAdminEmail(profile?.email),
-      };
-    }));
-    res.json({ users: enriched });
-  } catch (err) {
-    res.status(err.status || 500).json({ error: "Could not load deploying users." });
-  }
-});
-
-app.get("/api/admin/bots/users/:uid", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    const targetUid = botPathSegment(req.params.uid);
-    if (!targetUid) return res.status(404).json({ error: "User not found." });
-    res.json(await botServiceFetch(`/internal/admin/bots/users/${targetUid}`));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: "Could not load that user's deployments." });
-  }
-});
-
-app.post("/api/admin/bots/:id/stop", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    const botId = botPathSegment(req.params.id);
-    if (!botId) return res.status(404).json({ error: "Deployment not found." });
-    res.json(await botServiceFetch(`/internal/admin/bots/${botId}/stop`, { method: "POST" }));
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message || "Could not stop that deployment." });
-  }
-});
-
-app.post("/api/admin/bots/:id/restart", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    const botId = botPathSegment(req.params.id);
-    if (!botId) return res.status(404).json({ error: "Deployment not found." });
-    res.json(await botServiceFetch(`/internal/admin/bots/${botId}/restart`, { method: "POST" }));
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message || "Could not restart that deployment." });
-  }
-});
-
-app.delete("/api/admin/bots/:id", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    const botId = botPathSegment(req.params.id);
-    if (!botId) return res.status(404).json({ error: "Deployment not found." });
-    res.json(await botServiceFetch(`/internal/admin/bots/${botId}`, { method: "DELETE" }));
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message || "Could not delete that deployment." });
-  }
-});
-
-app.get("/api/admin/bots/template-status", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    res.json(await botServiceFetch("/internal/admin/bots/template-status"));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: "Could not check template status." });
-  }
-});
-
-app.post("/api/admin/bots/check-updates", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    res.json(await botServiceFetch("/internal/admin/bots/check-updates", { method: "POST" }));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || "Update check failed." });
-  }
-});
-
-app.get("/api/admin/bots/api-key", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    const data = await botServiceFetch("/internal/admin/deploy-api-key");
-    res.set("Cache-Control", "no-store").json({ configured: !!data.configured });
-  } catch (err) {
-    res.status(500).json({ error: "Could not check the deploy bot API key setting." });
-  }
-});
-
-app.get("/api/admin/bots/heroku-status", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    res.set("Cache-Control", "no-store").json(await botServiceFetch("/internal/admin/heroku/status"));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: "Could not load the Heroku deployment status." });
-  }
-});
-
-app.post("/api/admin/bots/api-key", requireAuth, requireSiteOrigin, requireAdmin, async (req, res) => {
-  const apiKey = typeof req.body?.apiKey === "string" ? req.body.apiKey.trim() : "";
-  if (apiKey.length < 8 || apiKey.length > 512 || /[\u0000-\u001f\u007f]/.test(apiKey)) {
-    return res.status(400).json({ error: "Enter a valid developer API key." });
-  }
-  try {
-    await botServiceFetch("/internal/admin/deploy-api-key", { method: "POST", body: JSON.stringify({ apiKey, updatedBy: req.uid }) });
-    res.set("Cache-Control", "no-store").json({ configured: true });
-  } catch (err) {
-    res.status(500).json({ error: "Could not save the deploy bot API key." });
-  }
-});
-
-app.get("/api/admin/system/storage", requireAuth, requireAdmin, async (req, res) => {
-  try {
-    res.json(await botServiceFetch("/internal/system/storage"));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message || "Could not load bot deployment storage." });
-  }
-});
-
 app.get("/api/admin/system/db-usage", requireAuth, requireAdmin, async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
@@ -3375,81 +3251,10 @@ app.get("/tools/ocr-tool", scrapeGate, (req, res) => {
   res.send(cachedToolsOcrToolHtml);
 });
 
-app.get("/api/bots/cap", requireAuth, async (req, res) => {
-  try {
-    const isAdmin = isAdminEmail(req.userProfile?.email);
-    res.json(await botServiceFetch(`/internal/bots/cap?uid=${encodeURIComponent(req.uid)}&isAdmin=${isAdmin}`));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: "Could not load deployment capacity." });
-  }
-});
-
-app.get("/api/bots", requireAuth, async (req, res) => {
-  try {
-    res.json(await botServiceFetch(`/internal/bots?uid=${encodeURIComponent(req.uid)}`));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: "Could not load your deployments." });
-  }
-});
-
-app.post("/api/bots/deploy", requireAuth, requireSiteOrigin, botDeployLimiter, async (req, res) => {
-  try {
-    const isAdmin = isAdminEmail(req.userProfile?.email);
-    if (!isAdmin && !req.userProfile?.verified) {
-      return res.status(403).json({ error: "Deploy Bot is limited to verified accounts." });
-    }
-    const result = await botServiceFetch("/internal/bots/deploy", {
-      method: "POST",
-      body: JSON.stringify({ ...(req.body || {}), uid: req.uid, isAdmin }),
-    });
-    res.json(result);
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message || "Deploy failed." });
-  }
-});
-
-app.get("/api/bots/:id/status", requireAuth, botStatusLimiter, async (req, res) => {
-  try {
-    const botId = botPathSegment(req.params.id);
-    if (!botId) return res.status(404).json({ error: "Deployment not found." });
-    res.json(await botServiceFetch(`/internal/bots/${botId}/status?uid=${encodeURIComponent(req.uid)}`));
-  } catch (err) {
-    res.status(err.status || 404).json({ error: err.message || "Deployment not found." });
-  }
-});
-
-app.post("/api/bots/:id/stop", requireAuth, botActionLimiter, async (req, res) => {
-  try {
-    const botId = botPathSegment(req.params.id);
-    if (!botId) return res.status(404).json({ error: "Deployment not found." });
-    res.json(await botServiceFetch(`/internal/bots/${botId}/stop`, {
-      method: "POST", body: JSON.stringify({ uid: req.uid }),
-    }));
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message || "Could not stop deployment." });
-  }
-});
-
-app.post("/api/bots/:id/restart", requireAuth, botActionLimiter, async (req, res) => {
-  try {
-    const botId = botPathSegment(req.params.id);
-    if (!botId) return res.status(404).json({ error: "Deployment not found." });
-    res.json(await botServiceFetch(`/internal/bots/${botId}/restart`, {
-      method: "POST", body: JSON.stringify({ uid: req.uid }),
-    }));
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message || "Could not restart deployment." });
-  }
-});
-
-app.delete("/api/bots/:id", requireAuth, botActionLimiter, async (req, res) => {
-  try {
-    const botId = botPathSegment(req.params.id);
-    if (!botId) return res.status(404).json({ error: "Deployment not found." });
-    res.json(await botServiceFetch(`/internal/bots/${botId}?uid=${encodeURIComponent(req.uid)}`, { method: "DELETE" }));
-  } catch (err) {
-    res.status(err.status || 400).json({ error: err.message || "Could not delete deployment." });
-  }
+registerBotHostingRoutes(app, {
+  requireAuth, requireSiteOrigin, requireAdmin, SimpleRateLimiter, botServiceFetch, getUserProfile,
+  isAdminEmail, isBusinessActive: businessIsActive, isVerificationActive, verifyCaptcha, createChallenge,
+  altchaKey: ALTCHA_HMAC_KEY, internalKey: INTERNAL_API_KEY, sendBotServerEmail, siteOrigin,
 });
 
 const CHANNEL_LINK_RE = /^https:\/\/(?:www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]{8,64}(?:\/\d{1,12})?$/;
@@ -5757,6 +5562,7 @@ const server = app.listen(PORT, function () {
   initFakeCoins({ addNotification, getAdminUid, invalidateUserProfileCache, isAdminEmail });
   initInspectGuard({ addNotification, getAdminUid, getUserProfile, isAdminEmail, sendPushToUid, tempBanUser, liftExpiredTempBans });
   startFakeCoinSchedule();
+  startBotPlanSync({ botServiceFetch, getUserProfile, planFor: (profile) => planForProfile(profile, { isAdminEmail, isBusinessActive: businessIsActive, isVerificationActive }) });
   startQuotaRecovery({ probe: () => db.collection("settings").doc("__recovery_probe__").get() });
 });
 

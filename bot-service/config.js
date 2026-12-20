@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import os from "os";
 
 function intIn(raw, fallback, min, max) {
   if (raw == null || String(raw).trim() === "") return fallback;
@@ -11,8 +12,6 @@ function flag(raw, fallback) {
   return !/^(0|false|no|off)$/i.test(String(raw).trim());
 }
 
-const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
-const BRANCH_RE = /^[A-Za-z0-9_./-]{1,100}$/;
 const APP_PREFIX_RE = /^[a-z][a-z0-9-]{1,14}$/;
 
 // Variables an operator may set on the bot service that bots have always inherited.
@@ -22,13 +21,9 @@ export const DEFAULT_PASSTHROUGH_ENV = [
   "WHATSAPP_CHANNEL_JID", "UPDATE_REPO", "UPDATE_BRANCH", "ES_TEAMS_API_BASE_URL",
   "SET_PROFILE_NAME", "AUTO_FOLLOW_CHANNELS", "MARK_ONLINE",
 ];
-const FORBIDDEN_PASSTHROUGH = /^(HEROKU_|DATABASE_URL$|INTERNAL_API_KEY$|FIREBASE_|PORT$|BOT_|GITHUB_TOKEN$|PHONE_NUMBER$|MONGODB_URI$|SESSION_)/i;
+const FORBIDDEN_PASSTHROUGH = /^(HEROKU_|DATABASE_URL$|INTERNAL_API_KEY$|FIREBASE_|PORT$|BOT_|GITHUB_TOKEN$|PHONE_NUMBER$|MONGODB_URI$|SESSION_|SITE_)/i;
 
 export function loadConfig(env = process.env) {
-  const repo = (env.BOT_REPO || "esteamsx/ES_TEAMS-V1").trim();
-  const branch = (env.BOT_REPO_BRANCH || "main").trim();
-  if (!REPO_RE.test(repo)) throw new Error("BOT_REPO must look like owner/name.");
-  if (!BRANCH_RE.test(branch) || branch.includes("..")) throw new Error("BOT_REPO_BRANCH is not a valid branch name.");
   const appPrefix = (env.BOT_APP_PREFIX || "esbot").trim().toLowerCase();
   if (!APP_PREFIX_RE.test(appPrefix)) throw new Error("BOT_APP_PREFIX must be 2-15 chars: lowercase letters, digits, dashes, starting with a letter.");
 
@@ -56,22 +51,24 @@ export function loadConfig(env = process.env) {
       maxRetries: intIn(env.HEROKU_MAX_RETRIES, 3, 0, 6),
     },
 
-    github: {
-      repo, branch,
-      apiBase: (env.BOT_GITHUB_API_BASE || "https://api.github.com").replace(/\/+$/, ""),
-      codeloadBase: (env.BOT_GITHUB_CODELOAD_BASE || "https://codeload.github.com").replace(/\/+$/, ""),
-      token: (env.GITHUB_TOKEN || "").trim(),
-      maxArchiveBytes: intIn(env.BOT_MAX_ARCHIVE_MB, 60, 1, 300) * 1024 * 1024,
-      timeoutMs: intIn(env.BOT_GITHUB_TIMEOUT_MS, 60000, 5000, 300000),
+    // The bot source is the ZIP an administrator uploaded and activated. There is no GitHub download anywhere.
+    source: {
+      rootDir: (env.BOT_SOURCE_DIR || "").trim(),
+      allowEphemeral: flag(env.BOT_SOURCE_ALLOW_EPHEMERAL, false),
+      workDir: (env.BOT_WORK_DIR || os.tmpdir()).trim(),
+      maxUploadBytes: intIn(env.BOT_SOURCE_MAX_MB, 60, 1, 250) * 1024 * 1024,
+      maxUnpackedBytes: intIn(env.BOT_SOURCE_MAX_UNPACKED_MB, 300, 10, 1000) * 1024 * 1024,
     },
+
+    // Where the service asks the main site to send emails (the site owns the mailer and the users' addresses).
+    site: { baseUrl: (env.SITE_BASE_URL || "").trim().replace(/\/+$/, "") },
+    expiredRetentionMs: intIn(env.BOT_EXPIRED_RETENTION_DAYS, 7, 0, 90) * 24 * 3600 * 1000,
+    sweepIntervalMs: intIn(env.BOT_EXPIRY_SWEEP_MS, 60 * 1000, 5000, 3600 * 1000),
 
     appPrefix,
     publicBase: (env.BOT_PUBLIC_BASE || "https://esteamstv.devs.surf").replace(/\/+$/, ""),
-    maxActiveBots: intIn(env.BOT_MAX_ACTIVE, 5, 1, 500),
-    maxPerUser: intIn(env.BOT_MAX_PER_USER, 1, 1, 50),
+    maxActiveBots: intIn(env.BOT_MAX_ACTIVE, 100, 1, 2000),
     deploysPerHour: intIn(env.BOT_DEPLOYS_PER_HOUR, 20, 1, 1000),
-    autoUpdate: flag(env.BOT_AUTO_UPDATE, true),
-    updateCheckIntervalMs: intIn(env.BOT_UPDATE_CHECK_INTERVAL_MS, 30 * 60 * 1000, 60 * 1000, 24 * 3600 * 1000),
     commandBridge: flag(env.BOT_COMMAND_BRIDGE, true),
     buildTimeoutMs: intIn(env.BOT_BUILD_TIMEOUT_MS, 25 * 60 * 1000, 60 * 1000, 2 * 3600 * 1000),
     startTimeoutMs: intIn(env.BOT_START_TIMEOUT_MS, 10 * 60 * 1000, 60 * 1000, 3600 * 1000),
