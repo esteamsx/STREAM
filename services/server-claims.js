@@ -75,6 +75,7 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
       await claimRef.update({ status: "provisioning", deploymentId: deployment.id, updatedAt: Date.now() });
       return res.status(201).json({ claim: { ...claim, status: "provisioning", deploymentId: deployment.id } });
     } catch (err) {
+      const deploymentError = err?.message || "Deployments are temporarily unavailable. Please try again shortly.";
       await db.runTransaction(async (tx) => {
         const snap = await tx.get(claimRef);
         if (!snap.exists || snap.data().status !== "reserved") return;
@@ -85,10 +86,10 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
           const ledger = appendCoinLedger(tx, userRef, user, coinCost, "server_claim_refund", { claimId, planId, durationDays: plan.durationDays });
           tx.update(userRef, { coinBalance: admin.firestore.FieldValue.increment(coinCost), ...ledger });
         }
-        tx.update(claimRef, { status: "failed", error: "Deployment could not be started. Coins were refunded.", updatedAt: Date.now() });
+        tx.update(claimRef, { status: "failed", error: `${deploymentError} Coins were refunded.`, updatedAt: Date.now() });
       });
       const status = err.status === 503 ? 503 : 502;
-      return res.status(status).json({ error: "Deployment could not be started. Any coins charged were refunded." });
+      return res.status(status).json({ error: `${deploymentError} Any coins charged were refunded.`, coinsRefunded: true });
     }
   });
 }
