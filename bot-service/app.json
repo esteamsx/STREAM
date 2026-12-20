@@ -1,0 +1,18 @@
+{
+  "name": "es-teams-bot-service",
+  "description": "ES TEAMS bot deployment orchestrator. Creates one Heroku app per WhatsApp bot through the Heroku Platform API.",
+  "stack": "heroku-24",
+  "buildpacks": [{ "url": "heroku/nodejs" }],
+  "addons": [{ "plan": "heroku-postgresql:essential-0" }],
+  "env": {
+    "INTERNAL_API_KEY": { "description": "Shared secret. Must equal INTERNAL_API_KEY on the main site.", "required": true },
+    "HEROKU_API_KEY": { "description": "Long-lived Heroku authorization token of the account (or team member) that will own the bot apps. Create it with `heroku authorizations:create -d es-teams-bots`.", "required": true },
+    "BOT_SESSION_MONGODB_URI": { "description": "MongoDB connection string used by every bot (as MONGODB_URI) to keep its WhatsApp session. Required: Heroku's disk is ephemeral.", "required": true },
+    "HEROKU_TEAM": { "description": "Optional Heroku team name that should own the bot apps.", "required": false },
+    "BOT_REPO": { "description": "GitHub owner/name of the public bot repository. Defaults to esteamsx/ES_TEAMS-V1.", "required": false },
+    "BOT_REPO_BRANCH": { "description": "Branch to deploy. Defaults to main.", "required": false },
+    "BOT_DYNO_SIZE": { "description": "Dyno size for each bot (eco, basic, standard-1x...). Defaults to basic.", "required": false },
+    "SETTINGS_ENCRYPTION_KEY": { "description": "Optional separate secret used to encrypt the stored deploy API key. Defaults to INTERNAL_API_KEY.", "required": false },
+    "BOT_BRIDGE_SECRET": { "description": "Optional secret used to derive each bot's command-bridge token. Defaults to INTERNAL_API_KEY.", "required": false }
+  }
+}

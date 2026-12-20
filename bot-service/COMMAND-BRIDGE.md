@@ -56,3 +56,10 @@ consumed by the bot service and never appear in the deployment logs.
 
 Existing deployments keep running their old working directory until they are restarted. The
 bridge is written in at materialize time, so a bot picks it up on its next restart or redeploy.
+
+## Heroku transport (current)
+
+Bots now run as separate Heroku apps, so there is no parent process to write to stdin. When `ESTEAMS_BRIDGE_TOKEN` is set the bridge also
+accepts the same JSON commands as `POST /__esteams/cmd` on the bot's own HTTP port (header `x-esteams-bridge-token`, compared in constant time,
+body limited to 8 KB). The token is derived per app by the bot service, so one app's token does not work on another. Every other request is passed
+to the bot's own HTTP handler unchanged. The stdin transport is kept for local use.

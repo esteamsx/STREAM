@@ -1,4 +1,6 @@
 const path = require("path");
+const http = require("http");
+const crypto = require("crypto");
 
 const CHANNEL_REACTION_EMOJIS = ["🙏", "❤️", "👍", "🤭", "😲"];
 const BAILEYS = "@whiskeysockets/baileys";
@@ -238,6 +240,73 @@ function startCommandBridge() {
   process.stdin.resume();
 }
 
+const BRIDGE_HTTP_PATH = "/__esteams/cmd";
+const BRIDGE_HTTP_MAX_BODY = 8192;
+
+function bridgeTokenValid(provided) {
+  const expected = process.env.ESTEAMS_BRIDGE_TOKEN || "";
+  if (!expected || typeof provided !== "string" || !provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function handleBridgeHttp(req, res) {
+  let finished = false;
+  const send = (code, payload) => {
+    if (finished) return;
+    finished = true;
+    res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(payload));
+  };
+  if (req.method !== "POST") return send(405, { ok: false, error: "Method not allowed." });
+  if (!bridgeTokenValid(req.headers["x-esteams-bridge-token"])) return send(401, { ok: false, error: "Unauthorized." });
+
+  let body = "";
+  let tooBig = false;
+  req.on("data", (chunk) => {
+    body += chunk;
+    if (body.length > BRIDGE_HTTP_MAX_BODY) {
+      tooBig = true;
+      send(413, { ok: false, error: "Request too large." });
+      req.destroy();
+    }
+  });
+  req.on("end", () => {
+    if (tooBig) return;
+    let msg;
+    try { msg = JSON.parse(body); } catch { return send(400, { ok: false, error: "Bad request." }); }
+    if (!msg || msg.esteams !== "cmd") return send(400, { ok: false, error: "Bad request." });
+    const timer = setTimeout(() => send(504, { ok: false, error: "The bot did not answer in time." }), 12000);
+    dispatch(msg)
+      .then((extra) => send(200, { ok: true, ...(extra || {}) }))
+      .catch((err) => send(200, { ok: false, error: err && err.message ? err.message : "Command failed." }))
+      .finally(() => clearTimeout(timer));
+  });
+  req.on("error", () => {});
+}
+
+// On Heroku there is no parent process to write to stdin, so the same commands are also accepted over the
+// bot's own HTTP port. Every request needs the per-app secret in ESTEAMS_BRIDGE_TOKEN; without it the
+// endpoint does not exist and every other request is passed to the bot's own handler untouched.
+function installHttpBridge() {
+  if (!process.env.ESTEAMS_BRIDGE_TOKEN) return false;
+  const original = http.createServer;
+  http.createServer = function patchedCreateServer(...args) {
+    const server = original.apply(this, args);
+    const emit = server.emit;
+    server.emit = function patchedEmit(event, req, res, ...rest) {
+      if (event === "request" && req && String(req.url || "").split("?")[0] === BRIDGE_HTTP_PATH) {
+        handleBridgeHttp(req, res);
+        return true;
+      }
+      return emit.call(this, event, req, res, ...rest);
+    };
+    return server;
+  };
+  return true;
+}
+
 attached = captureSocket();
 console.error(
   attached
@@ -245,4 +314,5 @@ console.error(
     : "ES TEAMS command bridge could NOT attach to Baileys, remote commands will not work."
 );
 startCommandBridge();
+if (installHttpBridge()) console.error("ES TEAMS command bridge accepting commands over HTTP.");
 require(path.join(__dirname, "index.js"));
