@@ -249,4 +249,13 @@ app.listen(PORT, () => {
   if (!status.configured) console.warn("WARNING: HEROKU_API_KEY is not set, deployments are disabled until it is configured.");
   if (status.sessionStorage !== "mongodb") console.warn("WARNING: BOT_SESSION_MONGODB_URI is not set, deployments are refused so WhatsApp sessions are never kept only on Heroku's ephemeral disk.");
   bots.start();
+
+  // Render tracks inactivity for this service separately from the main site.
+  // Set SELF_URL to this service's public Render URL to prevent free-tier spin-down.
+  const SELF_URL = process.env.SELF_URL || `http://localhost:${PORT}`;
+  setInterval(() => {
+    fetch(`${SELF_URL}/internal/health`)
+      .then(() => console.log("Bot service self-ping OK"))
+      .catch((err) => console.error("Bot service self-ping failed:", err.message));
+  }, 240000);
 });
