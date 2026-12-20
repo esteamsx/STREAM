@@ -255,12 +255,15 @@ app.listen(PORT, () => {
   if (status.sessionStorage !== "mongodb") console.warn("WARNING: BOT_SESSION_MONGODB_URI is not set, deployments are refused so WhatsApp sessions are never kept only on Heroku's ephemeral disk.");
   bots.start();
 
-  // Render tracks inactivity for this service separately from the main site.
-  // Set SELF_URL to this service's public Render URL to prevent free-tier spin-down.
-  const SELF_URL = process.env.SELF_URL || `http://localhost:${PORT}`;
-  setInterval(() => {
-    fetch(`${SELF_URL}/internal/health`)
-      .then(() => console.log("Bot service self-ping OK"))
-      .catch((err) => console.error("Bot service self-ping failed:", err.message));
-  }, 240000);
+  // Only ping a real public host. On Heroku, localhost self-pings add noise and
+  // cannot prevent dyno cycling; the child bots receive their own app URL separately.
+  const SELF_URL = String(process.env.SELF_URL || "").trim().replace(/\/+$/, "");
+  if (SELF_URL || process.env.RENDER) {
+    const target = SELF_URL || `http://localhost:${PORT}`;
+    setInterval(() => {
+      fetch(`${target}/internal/health`)
+        .then((resp) => { if (!resp.ok) throw new Error(`HTTP ${resp.status}`); console.log("Bot service self-ping OK"); })
+        .catch((err) => console.error("Bot service self-ping failed:", err.message));
+    }, 240000);
+  }
 });

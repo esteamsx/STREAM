@@ -54,6 +54,10 @@ export function loadConfig(env = process.env) {
     // The bot source is the ZIP an administrator uploaded and activated. There is no GitHub download anywhere.
     source: {
       rootDir: (env.BOT_SOURCE_DIR || "").trim(),
+      firebaseBucket: (env.FIREBASE_STORAGE_BUCKET || "").trim(),
+      firebasePrefix: (env.FIREBASE_STORAGE_PREFIX || "es-teams-bot-source").trim(),
+      firebaseServiceAccountKey: (env.FIREBASE_SERVICE_ACCOUNT_KEY || "").trim(),
+      firebaseProjectId: (env.GOOGLE_CLOUD_PROJECT || env.GCLOUD_PROJECT || "").trim(),
       allowEphemeral: flag(env.BOT_SOURCE_ALLOW_EPHEMERAL, false),
       workDir: (env.BOT_WORK_DIR || os.tmpdir()).trim(),
       maxUploadBytes: intIn(env.BOT_SOURCE_MAX_MB, 60, 1, 250) * 1024 * 1024,

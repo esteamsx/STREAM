@@ -4,6 +4,7 @@ import { fileURLToPath } from "url";
 import { loadConfig, bridgeTokenFor } from "./config.js";
 import { HerokuClient, HerokuError } from "./heroku-api.js";
 import { SourceStore, SourceStoreError } from "./source-store.js";
+import { FirebaseSourceStore } from "./firebase-source-store.js";
 import { BotStore, ACTIVE_STATUSES, publicBot } from "./bot-store.js";
 import { deriveBotState, makeRedactor, toDisplayLines, toUserLines, userSafeError, scrubForUser, summarizeBuildFailure } from "./log-status.js";
 import { clearSession } from "./session-store.js";
@@ -731,9 +732,18 @@ export class BotOrchestrator {
     } catch {
       throw userError("The bot did not answer in time.", 502);
     }
+    const contentType = String(resp.headers?.get?.("content-type") || resp.headers?.["content-type"] || "").toLowerCase();
+    const text = await resp.text().catch(() => "");
+    let data = null;
+    if (contentType.includes("application/json") && text) {
+      try { data = JSON.parse(text); } catch { data = null; }
+    }
     if (resp.status === 404) throw userError("The bot did not answer in time. Restart it so it picks up the command bridge.", 502);
-    const data = await resp.json().catch(() => null);
-    if (!resp.ok || !data) throw userError("Could not reach that bot process.", 502);
+    if (!resp.ok || !data || typeof data !== "object") {
+      const detail = text.replace(/\s+/g, " ").trim().slice(0, 160);
+      this.log.warn(`Command bridge returned HTTP ${resp.status} content-type=${contentType || "unknown"}${detail ? ` body=${detail}` : ""}`);
+      throw userError("Could not reach that bot process.", 502);
+    }
     return data;
   }
 
@@ -828,6 +838,8 @@ export function createSiteNotifier(config, fetchImpl = globalThis.fetch) {
 export function createOrchestrator(env = process.env) {
   const config = loadConfig(env);
   const store = BotStore.create(config);
-  const sourceStore = new SourceStore({ rootDir: config.source.rootDir, store, config });
+  const sourceStore = config.source.firebaseBucket
+    ? new FirebaseSourceStore({ bucketName: config.source.firebaseBucket, prefix: config.source.firebasePrefix, credentialsJson: config.source.firebaseServiceAccountKey, projectId: config.source.firebaseProjectId, store, config })
+    : new SourceStore({ rootDir: config.source.rootDir, store, config });
   return new BotOrchestrator({ config, store, heroku: new HerokuClient(config), sourceStore, notifier: createSiteNotifier(config) });
 }

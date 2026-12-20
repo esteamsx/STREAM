@@ -1,27 +1,31 @@
-# Render Blueprint for the ES TEAMS bot-hosting service.
-# Secrets (sync: false) are entered once in the Render dashboard and never committed.
+# Optional legacy Render Blueprint for the ES TEAMS bot-hosting service.
+# The service no longer requires a paid Render instance, persistent disk, or Render Postgres.
+# Heroku is the preferred host; if this blueprint is used, use Firebase Storage and an
+# existing PostgreSQL connection supplied as secrets.
 services:
   - type: web
     name: es-teams-bot-service
     runtime: node
-    plan: starter            # persistent disks require a paid instance type
+    plan: free
     region: oregon
     rootDir: bot-service
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /internal/health
     autoDeploy: true
-    disk:
-      name: bot-source
-      mountPath: /var/data
-      sizeGB: 5
     envVars:
       - key: NODE_VERSION
         value: "20"
-      - key: BOT_SOURCE_DIR
-        value: /var/data/bot-source
       - key: DATABASE_URL
-        fromDatabase: { name: es-teams-bot-db, property: connectionString }
+        sync: false
+      - key: FIREBASE_STORAGE_BUCKET
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_KEY
+        sync: false
+      - key: FIREBASE_STORAGE_PREFIX
+        value: es-teams-bot-source
+      - key: GOOGLE_CLOUD_PROJECT
+        sync: false
       - key: INTERNAL_API_KEY
         sync: false
       - key: SITE_BASE_URL
@@ -42,7 +46,3 @@ services:
         sync: false
       - key: BOT_PUBLIC_BASE
         sync: false
-databases:
-  - name: es-teams-bot-db
-    plan: basic-256mb
-    region: oregon

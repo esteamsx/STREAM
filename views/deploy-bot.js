@@ -98,6 +98,13 @@ input{font-family:inherit}
 .db-link-go svg{width:16px;height:16px}
 
 .db-field{margin-bottom:12px}
+.db-provider-grid,.db-plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:10px 0 14px}
+.db-provider,.db-plan{width:100%;text-align:left;border:1px solid var(--border);border-radius:12px;background:var(--card2);color:var(--text);padding:12px;transition:border-color .2s var(--ease),transform .2s var(--ease)}
+.db-provider:hover,.db-plan:hover{border-color:rgba(0,224,255,.42);transform:translateY(-1px)}
+.db-provider.active,.db-plan.active{border-color:var(--accent);box-shadow:0 0 0 1px rgba(0,224,255,.22),0 8px 24px rgba(0,224,255,.08)}
+.db-provider-title,.db-plan-title{font-weight:800;font-size:.88rem}.db-provider-sub,.db-plan-sub{font-size:.72rem;color:var(--muted);margin-top:4px;line-height:1.4}
+.db-plan-specs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.db-plan-spec{font-size:.68rem;color:var(--muted)}.db-plan-spec b{display:block;color:var(--text);font-size:.75rem;margin-top:2px}
+.db-plan-cost{margin-top:10px;color:var(--accent);font-size:.76rem;font-weight:800}.db-plan-unavailable{opacity:.55;cursor:not-allowed}.db-selection-note{font-size:.74rem;color:var(--muted);margin:-4px 0 12px;line-height:1.4}
 .db-label{display:block;font-size:.76rem;font-weight:600;color:var(--muted);margin-bottom:6px}
 .db-input{
   width:100%;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);
@@ -289,10 +296,19 @@ input{font-family:inherit}
 
     <div class="db-card">
       <div class="db-card-title">Create a server</div>
-      <div class="db-card-sub">Each server runs one bot, tied to a WhatsApp number you provide.</div>
+      <div class="db-card-sub">Choose an automated provider and a plan. Free plans use no coins; premium plans are charged only after the server claim is validated.</div>
       <form id="deployForm">
         <div class="db-field">
-          <label class="db-label" for="botLabel">Server name</label>
+          <label class="db-label">Hosting provider</label>
+          <div class="db-provider-grid" id="providerGrid"><div class="db-skel"></div><div class="db-skel"></div></div>
+        </div>
+        <div class="db-field">
+          <label class="db-label">Server plan</label>
+          <div class="db-plan-grid" id="planGrid"><div class="db-skel"></div></div>
+          <div class="db-selection-note" id="planNote">Loading verified provider plans…</div>
+        </div>
+        <div class="db-field">
+          <label class="db-label" for="botLabel">Server label</label>
           <input class="db-input" id="botLabel" maxlength="60" placeholder="e.g. My WhatsApp bot" autocomplete="off">
         </div>
         <div class="db-field">
@@ -377,7 +393,7 @@ input{font-family:inherit}
   var STAGES = [['downloading','Prepare'],['installing','Deploy'],['starting','Start'],['pairing','Pair']];
   var DAY = 86400000, HOUR = 3600000;
 
-  var state = { bots: [], cap: null, current: null, tab: 'overview', logTimer: null, tickTimer: null, listTimer: null, rolloverBot: null };
+  var state = { bots: [], cap: null, current: null, tab: 'overview', logTimer: null, tickTimer: null, listTimer: null, rolloverBot: null, catalog: null, provider: 'heroku', planId: null };
 
   function $(id){ return document.getElementById(id); }
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -408,6 +424,30 @@ input{font-family:inherit}
     return d > 0 ? d + 'd ' + (h % 24) + 'h' : h > 0 ? h + 'h ' + (m % 60) + 'm' : Math.max(m, 0) + 'm';
   }
   function modeOf(b){ return b.expiry && b.expiry.state === 'expired' ? 'expired' : b.status; }
+
+  function renderCatalog(){
+    if (!state.catalog) return;
+    var providers = state.catalog.providers || [], plans = state.catalog.plans || [];
+    var pg = $('providerGrid'); pg.innerHTML = '';
+    providers.forEach(function(p){
+      var b = el('button', 'db-provider' + (state.provider === p.id ? ' active' : '') , null); b.type = 'button';
+      b.appendChild(el('div', 'db-provider-title', p.name)); b.appendChild(el('div', 'db-provider-sub', p.available ? p.note : p.note + '. Plans are display-only.'));
+      if (!p.available) b.classList.add('db-plan-unavailable');
+      b.addEventListener('click', function(){ if (!p.available) return; state.provider = p.id; state.planId = null; renderCatalog(); }); pg.appendChild(b);
+    });
+    var grid = $('planGrid'); grid.innerHTML = '';
+    plans.filter(function(p){ return p.provider === state.provider; }).forEach(function(p){
+      var b = el('button', 'db-plan' + (state.planId === p.id ? ' active' : '') + (!p.available ? ' db-plan-unavailable' : ''), null); b.type = 'button';
+      b.appendChild(el('div', 'db-plan-title', p.name)); b.appendChild(el('div', 'db-plan-sub', p.description));
+      var specs = el('div', 'db-plan-specs'); [['RAM',p.ram],['Storage',p.storage],['CPU',p.cpu]].forEach(function(x){ var s=el('div','db-plan-spec',x[0]); s.appendChild(el('b',null,x[1])); specs.appendChild(s); }); b.appendChild(specs);
+      b.appendChild(el('div','db-plan-cost',p.coinCost ? p.coinCost + ' coins' : 'Free · no coins'));
+      b.addEventListener('click', function(){ if (!p.available) return; state.planId = p.id; renderCatalog(); }); grid.appendChild(b);
+    });
+    var selected = plans.find(function(p){ return p.id === state.planId; });
+    $('planNote').textContent = selected ? (selected.coinCost ? 'This premium claim will charge ' + selected.coinCost + ' coins. The server is reserved and the charge is refunded if automated deployment cannot start.' : 'This free claim does not spend coins.') : 'Select an available plan to continue.';
+    var btn = $('deployBtn'); btn.disabled = !selected || !selected.available;
+  }
+  function loadCatalog(){ return api('GET','/api/server-plans').then(function(d){ state.catalog=d; if (!state.planId && d.plans && d.plans.some(function(p){return p.id==='heroku-free' && p.available;})) state.planId='heroku-free'; renderCatalog(); }).catch(function(){ $('planNote').textContent='Provider plans are unavailable right now.'; $('deployBtn').disabled=true; }); }
 
   /* The countdown is computed in the browser from the server's UTC expiry timestamp; it never changes the expiry itself. */
   function expiryView(b){
@@ -470,11 +510,15 @@ input{font-family:inherit}
   $('deployForm').addEventListener('submit', function(e){
     e.preventDefault();
     var btn = $('deployBtn'), err = $('deployErr'); err.classList.remove('show');
-    btn.disabled = true; var original = btn.textContent; btn.innerHTML = '<span class="db-mini-spinner"></span> Creating…';
-    api('POST', '/api/bots/deploy', { label: $('botLabel').value, phoneNumber: $('botNumber').value }).then(function(d){
-      $('deployForm').reset(); location.hash = '#/server/' + d.id;
-    }).catch(function(x){ err.textContent = x.message; err.classList.add('show'); }).then(function(){ btn.textContent = original; renderPlan(); });
+    var selected = state.catalog && state.catalog.plans && state.catalog.plans.find(function(p){ return p.id === state.planId; });
+    if (!selected || !selected.available) { err.textContent = 'Select an available provider plan first.'; err.classList.add('show'); return; }
+    btn.disabled = true; var original = btn.textContent; btn.innerHTML = '<span class="db-mini-spinner"></span> Claiming…';
+    api('POST', '/api/server-claims', { planId: selected.id, label: $('botLabel').value, phoneNumber: $('botNumber').value }).then(function(d){
+      $('deployForm').reset(); location.hash = '#/server/' + ((d.claim && d.claim.deploymentId) || d.id);
+    }).catch(function(x){ err.textContent = x.message; err.classList.add('show'); }).then(function(){ btn.textContent = original; renderCatalog(); renderPlan(); });
   });
+
+  loadCatalog();
 
   /* ------------------------------------------------------------ server page */
   function loadServer(id, quiet){

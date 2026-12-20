@@ -59,6 +59,7 @@ import { saveThemePreference } from "./services/theme-preference.js";
 import { apiRouter } from "./routes/api.js";
 import { devApiRouter } from "./routes/dev-api.js";
 import { renderDeployBot } from "./views/deploy-bot.js";
+import { registerServerClaimRoutes } from "./services/server-claims.js";
 import { renderChannelReact } from "./views/channel-react.js";
 import { registerFootballRoutes } from "./routes/football.js";
 import { renderToolsIndex } from "./views/tools/index.js";
@@ -3255,6 +3256,10 @@ registerBotHostingRoutes(app, {
   requireAuth, requireSiteOrigin, requireAdmin, SimpleRateLimiter, botServiceFetch, getUserProfile,
   isAdminEmail, isBusinessActive: businessIsActive, isVerificationActive, verifyCaptcha, createChallenge,
   altchaKey: ALTCHA_HMAC_KEY, internalKey: INTERNAL_API_KEY, sendBotServerEmail, siteOrigin,
+});
+
+registerServerClaimRoutes(app, {
+  db, requireAuth, requireSiteOrigin, SimpleRateLimiter, botServiceFetch,
 });
 
 const CHANNEL_LINK_RE = /^https:\/\/(?:www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]{8,64}(?:\/\d{1,12})?$/;
