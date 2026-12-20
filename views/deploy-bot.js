@@ -502,9 +502,11 @@ input{font-family:inherit}
     var selected = state.catalog && state.catalog.plans && state.catalog.plans.find(function(p){ return p.id === state.planId; });
     if (!selected || !selected.available) { err.textContent = 'Select an available provider plan first.'; err.classList.add('show'); return; }
     btn.disabled = true; var original = btn.textContent; btn.innerHTML = '<span class="db-mini-spinner"></span> Claiming…';
-    api('POST', '/api/server-claims', { planId: selected.id, label: $('botLabel').value, phoneNumber: $('botNumber').value }).then(function(d){
+    var request = api('POST', '/api/server-claims', { planId: selected.id, label: $('botLabel').value, phoneNumber: $('botNumber').value });
+    var timeout = new Promise(function(_, reject){ setTimeout(function(){ reject(new Error('Deployment could not be started. Please try again shortly. Any coins charged will be refunded.')); }, 20000); });
+    Promise.race([request, timeout]).then(function(d){
       $('deployForm').reset(); location.hash = '#/server/' + ((d.claim && d.claim.deploymentId) || d.id);
-    }).catch(function(x){ err.textContent = x.message; err.classList.add('show'); }).then(function(){ btn.textContent = original; renderCatalog(); renderPlan(); });
+    }).catch(function(x){ err.textContent = x.message || 'Deployment could not be started. Any coins charged were refunded.'; err.classList.add('show'); }).then(function(){ btn.textContent = original; renderCatalog(); renderPlan(); });
   });
 
   loadCatalog();

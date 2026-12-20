@@ -75,7 +75,7 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
       await claimRef.update({ status: "provisioning", deploymentId: deployment.id, updatedAt: Date.now() });
       return res.status(201).json({ claim: { ...claim, status: "provisioning", deploymentId: deployment.id } });
     } catch (err) {
-      const deploymentError = err?.message || "Deployments are temporarily unavailable. Please try again shortly.";
+      const deploymentError = "Deployment could not be started.";
       await db.runTransaction(async (tx) => {
         const snap = await tx.get(claimRef);
         if (!snap.exists || snap.data().status !== "reserved") return;
