@@ -1,7 +1,5 @@
-# Optional legacy Render Blueprint for the ES TEAMS bot-hosting service.
-# The service no longer requires a paid Render instance, persistent disk, or Render Postgres.
-# Heroku is the preferred host; if this blueprint is used, use Firebase Storage and an
-# existing PostgreSQL connection supplied as secrets.
+# Optional legacy blueprint for the existing ES TEAMS bot-hosting service.
+# The source repository is fetched from GitHub; this does not add a hosting service or persistent disk.
 services:
   - type: web
     name: es-teams-bot-service
@@ -18,20 +16,12 @@ services:
         value: "20"
       - key: DATABASE_URL
         sync: false
-      - key: FIREBASE_STORAGE_BUCKET
-        sync: false
-      - key: FIREBASE_SERVICE_ACCOUNT_KEY
-        sync: false
-      - key: FIREBASE_STORAGE_PREFIX
-        value: es-teams-bot-source
-      - key: GOOGLE_CLOUD_PROJECT
-        sync: false
       - key: INTERNAL_API_KEY
         sync: false
       - key: SITE_BASE_URL
-        sync: false            # e.g. https://your-main-site.example
+        sync: false
       - key: HEROKU_API_KEY
-        sync: false            # or the OAuth pair below
+        sync: false
       - key: HEROKU_OAUTH_CLIENT_SECRET
         sync: false
       - key: HEROKU_OAUTH_REFRESH_TOKEN
@@ -40,6 +30,12 @@ services:
         sync: false
       - key: BOT_SESSION_MONGODB_URI
         sync: false
+      - key: BOT_GITHUB_TOKEN
+        sync: false
+      - key: BOT_GITHUB_MAX_ARCHIVE_MB
+        value: "60"
+      - key: BOT_SOURCE_MAX_UNPACKED_MB
+        value: "300"
       - key: SETTINGS_ENCRYPTION_KEY
         sync: false
       - key: BOT_BRIDGE_SECRET

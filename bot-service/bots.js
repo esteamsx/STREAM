@@ -3,8 +3,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { loadConfig, bridgeTokenFor } from "./config.js";
 import { HerokuClient, HerokuError } from "./heroku-api.js";
-import { SourceStore, SourceStoreError } from "./source-store.js";
-import { FirebaseSourceStore } from "./firebase-source-store.js";
+import { SourceStoreError } from "./source-store.js";
+import { GitHubSourceStore } from "./github-source-store.js";
 import { BotStore, ACTIVE_STATUSES, publicBot } from "./bot-store.js";
 import { deriveBotState, makeRedactor, toDisplayLines, toUserLines, userSafeError, scrubForUser, summarizeBuildFailure } from "./log-status.js";
 import { clearSession } from "./session-store.js";
@@ -120,9 +120,9 @@ export class BotOrchestrator {
 
     if (!this.heroku.usable) { this.log.error("Deploy refused: Heroku credentials are not usable."); throw generic503(); }
     if (!this.sessionStorageReady()) { this.log.error("Deploy refused: BOT_SESSION_MONGODB_URI is not set, so WhatsApp sessions could not be persisted."); throw generic503(); }
-    const active = await this.store.getActiveSourceVersion();
+    const active = await this.sourceStore.getActiveSourceVersion();
     if (!active || !this.sourceStore.storageStatus().ready) {
-      this.log.error("Deploy refused: no active admin-uploaded bot source (or source storage is not ready).");
+      this.log.error("Deploy refused: no validated GitHub bot repository is configured.");
       throw userError("Server creation is temporarily unavailable while hosting is being set up. Please try again later.", 503);
     }
 
@@ -320,7 +320,7 @@ export class BotOrchestrator {
     if (!bot) throw userError("Server not found.", 404);
     this.#assertUsable(bot);
     if (!this.heroku.usable) throw generic503();
-    const active = await this.store.getActiveSourceVersion();
+    const active = await this.sourceStore.getActiveSourceVersion();
     if (!active) throw userError("There is no bot source available to redeploy right now. Please try again later.", 503);
     const now = this.now();
     this.#clearLogCache(id);
@@ -548,7 +548,7 @@ export class BotOrchestrator {
     }
   }
 
-  /** Builds the Heroku source bundle from the admin-uploaded version recorded for this server. No network, no GitHub. */
+  /** Builds the Heroku source bundle from the GitHub commit recorded for this server. */
   async #prepareBundle(bot) {
     const key = `${bot.sourceVersionId || "active"}:${bot.sourceSha || ""}`;
     const hit = this.prepared.get(key);
@@ -839,8 +839,6 @@ export function createSiteNotifier(config, fetchImpl = globalThis.fetch) {
 export function createOrchestrator(env = process.env) {
   const config = loadConfig(env);
   const store = BotStore.create(config);
-  const sourceStore = config.source.firebaseBucket
-    ? new FirebaseSourceStore({ bucketName: config.source.firebaseBucket, prefix: config.source.firebasePrefix, credentialsJson: config.source.firebaseServiceAccountKey, projectId: config.source.firebaseProjectId, store, config })
-    : new SourceStore({ rootDir: config.source.rootDir, store, config });
+  const sourceStore = new GitHubSourceStore({ store, config });
   return new BotOrchestrator({ config, store, heroku: new HerokuClient(config), sourceStore, notifier: createSiteNotifier(config) });
 }

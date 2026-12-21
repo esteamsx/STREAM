@@ -30,8 +30,7 @@ async function setup({ heroku = {}, env = {}, latest = SHA1 } = {}) {
   const store = BotStore.create(config);
   await store.init();
   await store.pool.query("DELETE FROM bot_deployments; DELETE FROM bot_settings; DELETE FROM bot_audit; DELETE FROM bot_notifications; DELETE FROM bot_used_nonces; DELETE FROM bot_source_versions;");
-  await store.insertSourceVersion({ id: V1, originalName: "t.zip", sizeBytes: 1, sha256: "0".repeat(64), fileCount: 1, unpackedBytes: 1, uploadedBy: "test", uploadedAt: Date.now() });
-  await store.activateSourceVersion(V1, "test");
+  await store.saveGitHubSourceVersion({ id: V1, originalName: "https://github.com/esteamsx/STREAM", sizeBytes: 0, sha256: SHA1, fileCount: 0, unpackedBytes: 0, packageName: "main", uploadedBy: "test", uploadedAt: Date.now(), settingValue: JSON.stringify({ url: "https://github.com/esteamsx/STREAM", branch: "main", commitSha: SHA1 }) });
   const clock = { t: Date.now() };
   const prepared = [];
   const cleared = [];
@@ -43,6 +42,7 @@ async function setup({ heroku = {}, env = {}, latest = SHA1 } = {}) {
     log: { log() {}, warn() {}, error() {} },
     sourceStore: {
       storageStatus: () => ({ ready: true }),
+      async getActiveSourceVersion() { return store.getActiveSourceVersion(); },
       async prepareBundle({ versionId } = {}) {
         if (state.sourceError) throw state.sourceError;
         const sha = state.latest;
@@ -71,7 +71,7 @@ async function deployToRunning(ctx, uid = "u1", phone = "2349037524605") {
   throw new Error("never reached running: " + JSON.stringify(await ctx.store.get(id)));
 }
 
-test("full pipeline: uploaded ZIP source -> Heroku app -> config vars -> build -> release -> dyno -> pairing -> connected", { skip }, async () => {
+test("full pipeline: saved GitHub commit -> Heroku app -> config vars -> build -> release -> dyno -> pairing -> connected", { skip }, async () => {
   const ctx = await setup();
   try {
     await ctx.orch.setDeployApiKey("dev-api-key-123456", "admin1");
@@ -85,7 +85,7 @@ test("full pipeline: uploaded ZIP source -> Heroku app -> config vars -> build -
     assert.equal(bot.sourceSha, SHA1);
     assert.equal(bot.status, "starting");
 
-    // Config vars: same values the old runner put in the child environment, plus the Heroku-specific ones.
+    // Config vars preserve the existing bot environment and Heroku-specific values.
     assert.equal(app.config.PHONE_NUMBER, "2349037524605");
     assert.equal(app.config.ES_TEAMS_API_KEY, "dev-api-key-123456");
     assert.equal(app.config.MONGODB_URI, MONGO);
@@ -161,7 +161,7 @@ test("restarting a failed deployment re-runs it on the same Heroku app instead o
   } finally { await ctx.finish(); }
 });
 
-test("transient failures are retried: 429 from Heroku and a failed source upload", { skip }, async () => {
+test("transient failures are retried: Heroku 429 and a failed upload to Heroku's build-source API", { skip }, async () => {
   const ctx = await setup({ heroku: { rate429Times: 2, failFirstUpload: 1 } });
   try {
     const id = await deployToRunning(ctx, "u1", "2348000000003");
@@ -172,7 +172,7 @@ test("transient failures are retried: 429 from Heroku and a failed source upload
 test("a missing or invalid bot source fails the deployment cleanly, without creating a Heroku app", { skip }, async () => {
   const ctx = await setup();
   try {
-    ctx.state.sourceError = new SourceStoreError("The active bot source has no package.json.", 503, "invalid_source");
+    ctx.state.sourceError = new SourceStoreError("The active GitHub bot source has no package.json.", 503, "invalid_source");
     const { id } = await ctx.orch.deployBot("u1", { label: "x", phoneNumber: "2348000000004" });
     await ctx.drive();
     const bot = await ctx.store.get(id);
@@ -182,7 +182,7 @@ test("a missing or invalid bot source fails the deployment cleanly, without crea
   } finally { await ctx.finish(); }
 });
 
-test("with no active source version, creating a server is refused with a generic message", { skip }, async () => {
+test("with no active GitHub source snapshot, creating a server is refused with a generic message", { skip }, async () => {
   const ctx = await setup();
   try {
     await ctx.store.pool.query("UPDATE bot_source_versions SET is_active = false");
@@ -351,11 +351,10 @@ test("a new source version never rebuilds existing servers; an explicit Redeploy
     const id = await deployToRunning(ctx);
     const before = await ctx.store.get(id);
     assert.equal(before.sourceVersionNo, 1);
-    await ctx.store.insertSourceVersion({ id: V2, originalName: "v2.zip", sizeBytes: 1, sha256: "1".repeat(64), fileCount: 1, unpackedBytes: 1, uploadedBy: "test", uploadedAt: Date.now() });
-    await ctx.store.activateSourceVersion(V2, "test");
+    await ctx.store.saveGitHubSourceVersion({ id: V2, originalName: "https://github.com/esteamsx/STREAM", sizeBytes: 0, sha256: SHA2, fileCount: 0, unpackedBytes: 0, packageName: "main", uploadedBy: "test", uploadedAt: Date.now(), settingValue: JSON.stringify({ url: "https://github.com/esteamsx/STREAM", branch: "main", commitSha: SHA2 }) });
     ctx.state.latest = SHA2;
     await ctx.drive(6);
-    assert.equal((await ctx.store.get(id)).buildId, before.buildId, "uploading/activating does not touch running servers");
+    assert.equal((await ctx.store.get(id)).buildId, before.buildId, "saving a new snapshot does not touch running servers");
     await ctx.orch.restartBot("u1", id);
     assert.equal((await ctx.store.get(id)).buildId, before.buildId, "a plain restart does not rebuild either");
 

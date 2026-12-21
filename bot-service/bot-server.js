@@ -20,7 +20,6 @@ if (!INTERNAL_API_KEY) {
 }
 
 const bots = createOrchestrator();
-const BOT_UPLOAD_LIMIT = bots.config.source.maxUploadBytes + 1024;
 
 app.use((req, res, next) => {
   if (req.path === "/internal/health") return next();
@@ -67,7 +66,7 @@ const fail = (res, err, fallbackStatus, fallbackMessage) => {
 app.get("/internal/health", (req, res) => res.status(200).send("ok"));
 
 app.get("/internal/version", (req, res) => {
-  res.json({ commandRoute: true, commandBridge: bots.commandBridgeAvailable(), host: "render+heroku", sourceZip: true });
+  res.json({ commandRoute: true, commandBridge: bots.commandBridgeAvailable(), host: "heroku", sourceProvider: "github" });
 });
 
 app.get("/internal/system/storage", async (req, res) => {
@@ -187,45 +186,21 @@ app.get("/internal/admin/bots/:id/logs", async (req, res) => {
   try { res.set("Cache-Control", "no-store").json(await bots.adminLogs(req.params.id)); } catch (err) { fail(res, err, 404, "Server not found."); }
 });
 
-// ---- admin: bot source (ZIP upload, versions, file manager, audit)
+// ---- admin: GitHub bot source configuration
 const source = bots.sourceStore;
 const sourceFail = (res, err, msg) => fail(res, err, 400, msg);
 
 app.get("/internal/admin/source", async (req, res) => {
+  try { res.set("Cache-Control", "no-store").json({ ...await source.configuration(), storage: source.storageStatus() }); }
+  catch (err) { res.status(500).json({ error: "Could not load the bot source repository setting." }); }
+});
+app.post("/internal/admin/source/repository", async (req, res) => {
+  const repositoryUrl = typeof req.body?.repositoryUrl === "string" ? req.body.repositoryUrl : "";
+  if (repositoryUrl.length > 500) return res.status(400).json({ error: "The GitHub repository URL is too long." });
   try {
-    const versions = await source.list();
-    res.set("Cache-Control", "no-store").json({ storage: source.storageStatus(), versions, maxUploadMB: Math.round(bots.config.source.maxUploadBytes / 1048576) });
-  } catch (err) { res.status(500).json({ error: "Could not load bot source versions." }); }
-});
-app.post("/internal/admin/source/upload", express.raw({ type: "*/*", limit: BOT_UPLOAD_LIMIT }), async (req, res) => {
-  try {
-    const v = await source.upload({ buffer: req.body, originalName: String(req.get("x-file-name") || "source.zip"), adminId: adminOf(req), activate: req.get("x-activate") === "true" });
-    res.json({ ok: true, version: v });
-  } catch (err) { sourceFail(res, err, "Could not process that ZIP."); }
-});
-app.post("/internal/admin/source/versions/:versionId/activate", async (req, res) => {
-  try { res.json({ ok: true, version: await source.activate(req.params.versionId, adminOf(req)) }); } catch (err) { sourceFail(res, err, "Could not activate that version."); }
-});
-app.post("/internal/admin/source/versions/:versionId/reset", async (req, res) => {
-  try { res.json({ ok: true, version: await source.reset(req.params.versionId, adminOf(req)) }); } catch (err) { sourceFail(res, err, "Could not restore that version."); }
-});
-app.delete("/internal/admin/source/versions/:versionId", async (req, res) => {
-  try { res.json(await source.delete(req.params.versionId, adminOf(req))); } catch (err) { sourceFail(res, err, "Could not delete that version."); }
-});
-app.get("/internal/admin/source/files", async (req, res) => {
-  try { res.set("Cache-Control", "no-store").json(await source.browse(String(req.query.path || ""))); } catch (err) { sourceFail(res, err, "Could not list those files."); }
-});
-app.post("/internal/admin/source/files/delete", async (req, res) => {
-  try { res.json(await source.deletePaths(req.body?.paths, adminOf(req))); } catch (err) { sourceFail(res, err, "Could not delete those files."); }
-});
-app.post("/internal/admin/source/files/delete-all", async (req, res) => {
-  try { res.json(await source.deleteAll(adminOf(req))); } catch (err) { sourceFail(res, err, "Could not clear the source files."); }
-});
-app.get("/internal/admin/audit", async (req, res) => {
-  try {
-    const targetType = ["source", "server"].includes(req.query.type) ? req.query.type : null;
-    res.set("Cache-Control", "no-store").json({ events: await bots.store.listAudit({ targetType, limit: Math.min(100, Number(req.query.limit) || 50) }) });
-  } catch (err) { res.status(500).json({ error: "Could not load the audit log." }); }
+    const saved = await source.saveRepository(repositoryUrl, adminOf(req));
+    res.set("Cache-Control", "no-store").json({ ok: true, ...saved.repository, versionNo: saved.version.versionNo });
+  } catch (err) { sourceFail(res, err, "Could not validate or save that GitHub repository."); }
 });
 
 app.get("/internal/admin/deploy-api-key", async (req, res) => {

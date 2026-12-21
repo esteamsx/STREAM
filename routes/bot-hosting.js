@@ -1,11 +1,9 @@
-// Website side of the ES TEAMS bot hosting panel. Every call to the Render bot-service goes through here, with the
+// Website side of the ES TEAMS bot hosting panel. Every call to the existing bot service goes through here, with the
 // signed-in user's id and plan taken from the SERVER-SIDE profile, never from the browser.
 import crypto from "node:crypto";
-import express from "express";
 
 const SEGMENT_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const segment = (v) => (SEGMENT_RE.test(String(v ?? "")) ? String(v) : null);
-const VERSION_RE = /^[a-f0-9]{16}$/;
 export const ROLLOVER_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 /** Plan entitlement from the authenticated account: Admin > Business Premium > Premium (verified) > Free. */
@@ -41,13 +39,13 @@ export function registerBotHostingRoutes(app, deps) {
   const {
     requireAuth, requireSiteOrigin, requireAdmin, SimpleRateLimiter, botServiceFetch, getUserProfile,
     isAdminEmail, isBusinessActive, isVerificationActive, verifyCaptcha, createChallenge, altchaKey, internalKey,
-    sendBotServerEmail = null, siteOrigin = () => "", maxUploadMB = Number(process.env.BOT_SOURCE_MAX_MB) || 60,
+    sendBotServerEmail = null, siteOrigin = () => "",
   } = deps;
   const BOT_SERVICE_URL = deps.botServiceUrl ?? process.env.BOT_SERVICE_URL;
   const lim = (n, ms, key = (req) => req.uid) => new SimpleRateLimiter(n, ms, key).middleware();
   const L = {
     deploy: lim(5, 3600e3), status: lim(120, 60e3), action: lim(30, 60e3), settings: lim(20, 60e3),
-    challenge: lim(20, 3600e3), rollover: lim(6, 3600e3), upload: lim(10, 3600e3), files: lim(90, 60e3), adminRead: lim(60, 60e3),
+    challenge: lim(20, 3600e3), rollover: lim(6, 3600e3), settings: lim(20, 60e3), adminRead: lim(60, 60e3),
   };
   const planOf = (req) => planForProfile(req.userProfile, { isAdminEmail, isBusinessActive, isVerificationActive });
   const isAdminReq = (req) => isAdminEmail(req.userProfile?.email);
@@ -205,54 +203,18 @@ export function registerBotHostingRoutes(app, deps) {
     try { res.json(await botServiceFetch("/internal/system/storage")); } catch (err) { res.status(err.status || 500).json({ error: "Could not load bot hosting storage." }); }
   });
 
-  // ------------------------------------------------------------------ admin: bot source ZIP + file manager
+  // ------------------------------------------------------------------ admin: GitHub bot source repository
   app.get("/api/admin/bot-source", requireAuth, requireAdmin, L.adminRead, async (req, res) => {
-    try { res.set("Cache-Control", "no-store").json(await botServiceFetch("/internal/admin/source")); } catch (err) { send(res, err, "Could not load bot source versions."); }
+    try { res.set("Cache-Control", "no-store").json(await botServiceFetch("/internal/admin/source")); } catch (err) { send(res, err, "Could not load the bot source repository setting."); }
   });
-
-  // The ZIP is streamed on to the Render service as-is (never written to this dyno's disk, never parsed here).
-  app.post("/api/admin/bot-source/upload", requireAuth, requireSiteOrigin, requireAdmin, L.upload,
-    express.raw({ type: () => true, limit: `${maxUploadMB + 1}mb` }), async (req, res) => {
-      const body = req.body;
-      if (!Buffer.isBuffer(body) || !body.length) return res.status(400).json({ error: "Choose a ZIP file to upload." });
-      if (body.length < 4 || body.readUInt32LE(0) !== 0x04034b50) return res.status(400).json({ error: "That file is not a ZIP archive." });
-      if (!BOT_SERVICE_URL || !internalKey) return res.status(503).json({ error: "Bot service is not configured." });
-      const name = String(req.get("x-file-name") || "source.zip").replace(/[^\w.\- ]+/g, "_").slice(0, 120);
-      try {
-        const resp = await fetch(`${BOT_SERVICE_URL}/internal/admin/source/upload`, {
-          method: "POST", body,
-          headers: { "Content-Type": "application/zip", "x-internal-key": internalKey, "x-actor": String(req.uid).slice(0, 128), "x-file-name": name, "x-activate": req.get("x-activate") === "true" ? "true" : "false" },
-          signal: AbortSignal.timeout(120000),
-        });
-        const data = await resp.json().catch(() => ({}));
-        res.status(resp.ok ? 200 : (resp.status >= 400 && resp.status < 600 ? resp.status : 502)).json(resp.ok ? data : { error: data.error || "The bot service rejected that ZIP." });
-      } catch { res.status(502).json({ error: "Could not reach the bot service to store that ZIP." }); }
-    });
-
-  const versionId = (req) => (VERSION_RE.test(String(req.params.versionId)) ? req.params.versionId : null);
-  for (const [path, method, svc] of [["activate", "POST", "activate"], ["reset", "POST", "reset"]]) {
-    app.post(`/api/admin/bot-source/versions/:versionId/${path}`, requireAuth, requireSiteOrigin, requireAdmin, L.files, async (req, res) => {
-      const v = versionId(req); if (!v) return res.status(404).json({ error: "Source version not found." });
-      try { res.json(await botServiceFetch(`/internal/admin/source/versions/${v}/${svc}`, { method, headers: adminHdr(req) })); } catch (err) { send(res, err, "Could not update that version."); }
-    });
-  }
-  app.delete("/api/admin/bot-source/versions/:versionId", requireAuth, requireSiteOrigin, requireAdmin, L.files, async (req, res) => {
-    const v = versionId(req); if (!v) return res.status(404).json({ error: "Source version not found." });
-    try { res.json(await botServiceFetch(`/internal/admin/source/versions/${v}`, { method: "DELETE", headers: adminHdr(req) })); } catch (err) { send(res, err, "Could not delete that version."); }
-  });
-  app.get("/api/admin/bot-source/files", requireAuth, requireAdmin, L.files, async (req, res) => {
-    try { res.set("Cache-Control", "no-store").json(await botServiceFetch(`/internal/admin/source/files?${q({ path: String(req.query.path || "").slice(0, 500) })}`)); } catch (err) { send(res, err, "Could not list those files."); }
-  });
-  app.post("/api/admin/bot-source/files/delete", requireAuth, requireSiteOrigin, requireAdmin, L.files, async (req, res) => {
-    const paths = Array.isArray(req.body?.paths) ? req.body.paths.filter((p) => typeof p === "string" && p.length <= 500).slice(0, 500) : [];
-    try { res.json(await botServiceFetch("/internal/admin/source/files/delete", { method: "POST", headers: adminHdr(req), body: JSON.stringify({ paths }) })); } catch (err) { send(res, err, "Could not delete those files."); }
-  });
-  app.post("/api/admin/bot-source/files/delete-all", requireAuth, requireSiteOrigin, requireAdmin, L.files, async (req, res) => {
-    if (req.body?.confirm !== "DELETE ALL") return res.status(400).json({ error: "Type DELETE ALL to confirm." });
-    try { res.json(await botServiceFetch("/internal/admin/source/files/delete-all", { method: "POST", headers: adminHdr(req), body: "{}" })); } catch (err) { send(res, err, "Could not clear the source files."); }
-  });
-  app.get("/api/admin/bot-source/audit", requireAuth, requireAdmin, L.adminRead, async (req, res) => {
-    try { res.set("Cache-Control", "no-store").json(await botServiceFetch(`/internal/admin/audit?${q({ type: req.query.type === "server" ? "server" : "source", limit: 40 })}`)); } catch (err) { send(res, err, "Could not load the audit log."); }
+  app.post("/api/admin/bot-source/repository", requireAuth, requireSiteOrigin, requireAdmin, L.settings, async (req, res) => {
+    const repositoryUrl = typeof req.body?.repositoryUrl === "string" ? req.body.repositoryUrl.trim() : "";
+    if (!repositoryUrl || repositoryUrl.length > 500) return res.status(400).json({ error: "Enter a GitHub repository URL (up to 500 characters)." });
+    try {
+      res.set("Cache-Control", "no-store").json(await botServiceFetch("/internal/admin/source/repository", {
+        method: "POST", headers: adminHdr(req), body: JSON.stringify({ repositoryUrl }), timeoutMs: 55000,
+      }));
+    } catch (err) { send(res, err, "Could not validate or save that GitHub repository."); }
   });
 }
 

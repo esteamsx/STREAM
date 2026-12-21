@@ -407,6 +407,24 @@ export class BotStore {
       return rowToSource(rows[0]);
     } catch (err) { await client.query("ROLLBACK").catch(() => {}); throw err; } finally { client.release(); }
   }
+  async saveGitHubSourceVersion(v) {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('esbot-source-activate'))");
+      await client.query("UPDATE bot_source_versions SET is_active = false WHERE is_active");
+      const { rows } = await client.query(
+        `INSERT INTO bot_source_versions (id, original_name, size_bytes, sha256, file_count, unpacked_bytes, package_name, uploaded_by, uploaded_at, is_active, activated_at, activated_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,$9,$8) RETURNING *`,
+        [v.id, v.originalName, v.sizeBytes, v.sha256, v.fileCount, v.unpackedBytes, v.packageName, v.uploadedBy, v.uploadedAt]);
+      await client.query(
+        `INSERT INTO bot_settings (key, value, updated_at, updated_by) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
+        ["bot_source_repository", encryptSetting(this.settingsSecret, v.settingValue), v.uploadedAt, v.uploadedBy]);
+      await client.query("COMMIT");
+      return rowToSource(rows[0]);
+    } catch (err) { await client.query("ROLLBACK").catch(() => {}); throw err; } finally { client.release(); }
+  }
   async updateSourceVersion(id, { fileCount, unpackedBytes, modifiedAt }) {
     const { rows } = await this.pool.query("UPDATE bot_source_versions SET file_count = $2, unpacked_bytes = $3, modified_at = $4 WHERE id = $1 RETURNING *", [id, fileCount, unpackedBytes, modifiedAt]);
     return rowToSource(rows[0]);

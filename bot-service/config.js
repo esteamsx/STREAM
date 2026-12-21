@@ -51,17 +51,15 @@ export function loadConfig(env = process.env) {
       maxRetries: intIn(env.HEROKU_MAX_RETRIES, 3, 0, 6),
     },
 
-    // The bot source is the ZIP an administrator uploaded and activated. There is no GitHub download anywhere.
+    // Source archives are downloaded directly from the validated GitHub repository at its saved commit.
     source: {
-      rootDir: (env.BOT_SOURCE_DIR || "").trim(),
-      firebaseBucket: (env.FIREBASE_STORAGE_BUCKET || "").trim(),
-      firebasePrefix: (env.FIREBASE_STORAGE_PREFIX || "es-teams-bot-source").trim(),
-      firebaseServiceAccountKey: (env.FIREBASE_SERVICE_ACCOUNT_KEY || "").trim(),
-      firebaseProjectId: (env.GOOGLE_CLOUD_PROJECT || env.GCLOUD_PROJECT || "").trim(),
-      allowEphemeral: flag(env.BOT_SOURCE_ALLOW_EPHEMERAL, false),
       workDir: (env.BOT_WORK_DIR || os.tmpdir()).trim(),
-      maxUploadBytes: intIn(env.BOT_SOURCE_MAX_MB, 60, 1, 250) * 1024 * 1024,
+      maxArchiveBytes: intIn(env.BOT_GITHUB_MAX_ARCHIVE_MB, 60, 1, 250) * 1024 * 1024,
       maxUnpackedBytes: intIn(env.BOT_SOURCE_MAX_UNPACKED_MB, 300, 10, 1000) * 1024 * 1024,
+    },
+    github: {
+      token: (env.BOT_GITHUB_TOKEN || "").trim(),
+      requestTimeoutMs: intIn(env.BOT_GITHUB_TIMEOUT_MS, 20000, 2000, 25000),
     },
 
     // Where the service asks the main site to send emails (the site owns the mailer and the users' addresses).

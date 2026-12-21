@@ -147,15 +147,16 @@ const BOT_SERVICE_URL = process.env.BOT_SERVICE_URL;
 const INTERNAL_API_KEY = process.env.INTERNAL_API_KEY;
 const BOT_SERVICE_TIMEOUT_MS = 15000;
 async function botServiceFetch(pathAndQuery, options = {}) {
+  const { timeoutMs = BOT_SERVICE_TIMEOUT_MS, ...fetchOptions } = options;
   if (!BOT_SERVICE_URL || !INTERNAL_API_KEY) {
     throw Object.assign(new Error("Bot service is not configured."), { status: 503 });
   }
   let resp;
   try {
     resp = await fetch(`${BOT_SERVICE_URL}${pathAndQuery}`, {
-      ...options,
-      headers: { "Content-Type": "application/json", "x-internal-key": INTERNAL_API_KEY, ...(options.headers || {}) },
-      signal: AbortSignal.timeout(BOT_SERVICE_TIMEOUT_MS),
+      ...fetchOptions,
+      headers: { "Content-Type": "application/json", "x-internal-key": INTERNAL_API_KEY, ...(fetchOptions.headers || {}) },
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     if (err.name === "TimeoutError" || err.name === "AbortError") {
@@ -484,7 +485,7 @@ app.use(blockedApiOriginGuard);
 app.use(new DdosBurstGuard(200, 10 * 1000, 60 * 1000).middleware());
 app.use(createApiAnalyticsMiddleware(db, { increment: (value) => admin.firestore.FieldValue.increment(value) }));
 
-app.use(responseWatchdog({ timeoutMs: 30000, exemptPrefixes: ["/api/v1/hls/", "/api/channels/"] }));
+app.use(responseWatchdog({ timeoutMs: 30000, exemptPrefixes: ["/api/v1/hls/", "/api/channels/", "/api/admin/bot-source/repository"] }));
 
 app.use(domainLock);
 

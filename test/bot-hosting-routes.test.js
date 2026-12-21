@@ -152,11 +152,36 @@ test("the internal e-mail endpoint needs the shared key, only mails free users, 
   assert.equal(harness.sent[0].manageUrl, "https://site.test/deploy-bot");
 });
 
-test("ZIP upload is admin-only, must look like a ZIP, and is forwarded with the admin's id", async () => {
-  const h = harness({ profiles: { u1: { email: "u1@x.co" }, boss: { email: ADMIN } } });
-  assert.equal((await h.call("POST", "/api/admin/bot-source/upload", { uid: "u1", body: Buffer.from("PK\x03\x04zzzz", "binary") })).status, 403);
-  assert.equal((await h.call("POST", "/api/admin/bot-source/upload", { uid: "boss", body: Buffer.alloc(0) })).status, 400);
-  assert.equal((await h.call("POST", "/api/admin/bot-source/upload", { uid: "boss", body: Buffer.from("this is not a zip file") })).status, 400);
-  const files = await h.call("POST", "/api/admin/bot-source/files/delete-all", { uid: "boss", body: { confirm: "nope" } });
-  assert.equal(files.status, 400, "delete-all needs the typed confirmation");
+test("GitHub source settings are admin-only and load through the bot service", async () => {
+  const h = harness({ profiles: { u1: { email: "u1@x.co" }, boss: { email: ADMIN } }, service: async () => ({ configured: false, repositoryUrl: "", status: "not-configured" }) });
+  assert.equal((await h.call("GET", "/api/admin/bot-source", { uid: "u1" })).status, 403);
+  const result = await h.call("GET", "/api/admin/bot-source", { uid: "boss" });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, { configured: false, repositoryUrl: "", status: "not-configured" });
+  assert.equal(h.calls.at(-1).url, "/internal/admin/source");
+});
+
+test("repository URLs are validated by the bot service before the website reports success", async () => {
+  const h = harness({ profiles: { boss: { email: ADMIN } }, service: async () => ({ ok: true, url: "https://github.com/esteamsx/STREAM", fullName: "esteamsx/STREAM", branch: "main", commitSha: "a".repeat(40), versionNo: 1 }) });
+  const result = await h.call("POST", "/api/admin/bot-source/repository", { uid: "boss", body: { repositoryUrl: "https://github.com/esteamsx/STREAM" } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.fullName, "esteamsx/STREAM");
+  assert.equal(h.calls.at(-1).url, "/internal/admin/source/repository");
+  assert.equal(h.calls.at(-1).opts.method, "POST");
+  assert.equal(h.calls.at(-1).opts.timeoutMs, 55000);
+  assert.equal(h.calls.at(-1).opts.headers["x-actor"], "boss");
+  assert.deepEqual(h.calls.at(-1).body, { repositoryUrl: "https://github.com/esteamsx/STREAM" });
+});
+
+test("invalid, inaccessible, or unauthorized repositories surface bot-service validation errors without saving", async () => {
+  const h = harness({ profiles: { boss: { email: ADMIN } }, service: async () => { throw Object.assign(new Error("Private repositories require a valid BOT_GITHUB_TOKEN."), { status: 400 }); } });
+  const denied = await h.call("POST", "/api/admin/bot-source/repository", { body: { repositoryUrl: "https://github.com/esteamsx/STREAM" } });
+  assert.equal(denied.status, 401);
+  const invalid = await h.call("POST", "/api/admin/bot-source/repository", { uid: "boss", body: { repositoryUrl: "" } });
+  assert.equal(invalid.status, 400);
+  assert.equal(h.calls.length, 0, "empty URLs are not forwarded");
+  const inaccessible = await h.call("POST", "/api/admin/bot-source/repository", { uid: "boss", body: { repositoryUrl: "https://github.com/esteamsx/STREAM" } });
+  assert.equal(inaccessible.status, 400);
+  assert.match(inaccessible.body.error, /BOT_GITHUB_TOKEN/);
+  assert.equal(h.calls.length, 1);
 });

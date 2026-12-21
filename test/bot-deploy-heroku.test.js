@@ -26,15 +26,30 @@ test("every bot-service route the site calls exists in the bot service", () => {
   }
 });
 
-test("the bot service has no Firebase dependency and ships a Render blueprint with a persistent disk for uploaded bot source", () => {
+test("the bot service uses GitHub source and preserves Heroku, PostgreSQL, and MongoDB deployment dependencies", () => {
   const pkg = JSON.parse(read("../bot-service/package.json"));
-  assert.equal(pkg.dependencies["firebase-admin"], undefined);
+  assert.equal(pkg.dependencies["@google-cloud/storage"], undefined);
   assert.ok(pkg.dependencies.pg);
+  assert.ok(pkg.dependencies.mongodb);
   const blueprint = read("../bot-service/render.yaml");
-  for (const key of ["INTERNAL_API_KEY", "BOT_SESSION_MONGODB_URI", "BOT_SOURCE_DIR", "SITE_BASE_URL", "mountPath"]) assert.ok(blueprint.includes(key), `render.yaml lacks ${key}`);
-  assert.equal(fs.existsSync(new URL("../bot-service/bot-firebase.js", import.meta.url)), false);
-  assert.equal(fs.existsSync(new URL("../bot-service/github-source.js", import.meta.url)), false);
+  for (const key of ["INTERNAL_API_KEY", "BOT_SESSION_MONGODB_URI", "DATABASE_URL", "HEROKU_API_KEY", "BOT_GITHUB_TOKEN"]) assert.ok(blueprint.includes(key), `render.yaml lacks ${key}`);
+  assert.doesNotMatch(blueprint, /FIREBASE_STORAGE|FIREBASE_SERVICE_ACCOUNT|GOOGLE_CLOUD_PROJECT|mountPath/);
+  assert.ok(fs.existsSync(new URL("../bot-service/github-source-store.js", import.meta.url)));
+  assert.equal(fs.existsSync(new URL("../bot-service/firebase-source-store.js", import.meta.url)), false);
   assert.equal(fs.existsSync(new URL("../bot-service/railway.json", import.meta.url)), false);
+});
+
+test("ZIP upload and file-manager source paths are removed and the dashboard uses the existing Base URL editor pattern", () => {
+  const service = read("../bot-service/bot-server.js");
+  const routes = read("../routes/bot-hosting.js");
+  const admin = read("../views/admin.js");
+  assert.match(service, /\/internal\/admin\/source\/repository/);
+  assert.match(routes, /\/api\/admin\/bot-source\/repository/);
+  assert.doesNotMatch(service + routes, /bot-source\/upload|bot-source\/files|bot-source\/versions/);
+  assert.match(admin, /id="srcRepoUrl"/);
+  assert.match(admin, /class="cs-input"/);
+  assert.match(admin, /csBaseUrl/);
+  assert.doesNotMatch(admin, /id="srcZipFile"|id="srcFileList"|multipart\/form-data/);
 });
 
 test("plan is resolved on the server and the browser cannot supply it", () => {

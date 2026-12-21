@@ -1302,39 +1302,24 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
   </div>
 
   <div class="ad-card accent-green" id="srcCard">
-    <div class="ad-card-header" id="srcHeader">
-      <svg class="ad-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>
-      <div class="ad-card-header-title">Bot Source (ZIP)</div>
-      <svg class="ad-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
-    </div>
-    <div class="ad-card-body"><div class="ad-card-body-inner">
-      <div class="ad-tpl-status" id="srcStorage"><span>Checking storage…</span></div>
-      <div class="src-upload">
-        <label class="src-file-picker" for="srcFile">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
-          <span id="srcFileName">Choose ZIP file</span>
-          <input type="file" id="srcFile" accept=".zip,application/zip">
-        </label>
-        <label class="src-check"><input type="checkbox" id="srcActivate"><span class="src-box" aria-hidden="true"></span><span>Activate after upload</span></label>
-        <button type="button" class="ad-modal-btn primary" id="srcUploadBtn">Upload</button>
-      </div>
-      <div class="src-note">New deployments use the <b>active</b> version only. Uploading or activating a version never rebuilds servers that are already deployed.</div>
-      <div class="ad-list" id="srcVersions"></div>
-      <div class="src-sub">File manager <span id="fmVersion"></span></div>
-      <div class="fm-bar">
-        <button type="button" class="ad-modal-btn ghost" id="fmUp">↑ Up</button>
-        <div class="fm-crumb" id="fmCrumb">/</div>
-      </div>
-      <div class="fm-bar">
-        <label class="src-check"><input type="checkbox" id="fmSelectAll"><span class="src-box" aria-hidden="true"></span><span>Select all</span></label>
-        <button type="button" class="ad-modal-btn danger" id="fmDeleteSel" disabled>Delete selected</button>
-        <button type="button" class="ad-modal-btn danger" id="fmDeleteAll">Delete all</button>
-      </div>
-      <div class="ad-list" id="fmList"></div>
-      <div class="src-sub">Recent source activity</div>
-      <div class="ad-list" id="srcAudit"></div>
-    </div></div>
+  <div class="ad-card-header" id="srcHeader">
+    <svg class="ad-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>
+    <div class="ad-card-header-title">Bot Source Repository</div>
+    <svg class="ad-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
   </div>
+  <div class="ad-card-body"><div class="ad-card-body-inner">
+    <div class="cs-box">
+      <div class="cs-label"><label for="srcRepoUrl">GitHub Repository URL</label></div>
+      <div class="cs-row">
+        <input type="url" class="cs-input" id="srcRepoUrl" readonly placeholder="https://github.com/owner/repository" autocomplete="url" inputmode="url" spellcheck="false">
+        <button type="button" class="cs-icon" id="srcRepoEdit" aria-label="Edit repository URL"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button>
+        <button type="button" class="cs-icon on" id="srcRepoSave" aria-label="Validate and save repository URL" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+      </div>
+      <div class="cs-note" id="srcRepoStatus" role="status" aria-live="polite">New deployments will use the saved repository. The URL is checked for access before it is stored.</div>
+      <div class="cs-note">Public repositories work without extra setup. To use a private repository, configure <code>BOT_GITHUB_TOKEN</code> on the bot service with read access.</div>
+    </div>
+  </div></div>
+</div>
 
   <div class="ad-card accent-green" id="storageCard">
     <div class="ad-card-header" id="storageHeader">
@@ -3472,136 +3457,77 @@ function formatTplTime(ms){
   return Math.round(hrs / 24) + 'd ago';
 }
 
-function fmtBytes(n){ n = Number(n) || 0; return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
-function fmtWhen(ms){ return ms ? new Date(ms).toLocaleString() : '-'; }
-let fmPath = '';
-let srcActiveVersion = null;
+const srcRepoUrl = document.getElementById('srcRepoUrl');
+const srcRepoEdit = document.getElementById('srcRepoEdit');
+const srcRepoSave = document.getElementById('srcRepoSave');
+const srcRepoStatus = document.getElementById('srcRepoStatus');
+let srcRepoOriginal = '';
+
+function setSourceRepoEditing(editing){
+  if (editing) {
+    srcRepoOriginal = srcRepoUrl.value;
+    srcRepoUrl.removeAttribute('readonly');
+    srcRepoUrl.focus();
+    srcRepoEdit.style.display = 'none';
+    srcRepoSave.style.display = '';
+  } else {
+    srcRepoUrl.setAttribute('readonly', '');
+    srcRepoSave.style.display = 'none';
+    srcRepoEdit.style.display = '';
+  }
+}
 
 async function loadBotSource(){
-  const row = document.getElementById('srcStatusRow'), text = document.getElementById('srcStatusText');
-  const storage = document.getElementById('srcStorage'), list = document.getElementById('srcVersions');
+  const row = document.getElementById('srcStatusRow');
+  const text = document.getElementById('srcStatusText');
   try {
     const data = await getJSON('/api/admin/bot-source');
-    const st = data.storage || {};
-    storage.className = 'ad-tpl-status ' + (st.ready ? 'current' : 'stale');
-    storage.firstChild.textContent = (st.ready ? (st.provider === 'firebase-storage' ? 'Firebase Storage ready: ' : 'Storage ready: ') : 'Storage problem: ') + (st.message || '');
-    const versions = data.versions || [];
-    const active = versions.find((v) => v.isActive) || null;
-    srcActiveVersion = active;
-    row.className = 'ad-tpl-status ' + (active && st.ready ? 'current' : 'stale');
-    text.textContent = active ? 'Active bot source: v' + active.versionNo + ' (' + active.originalName + '), uploaded ' + fmtWhen(active.uploadedAt) + '.' : 'No bot source is active. Upload a ZIP and activate it before anyone can create a server.';
-    list.innerHTML = '';
-    if (!versions.length) list.innerHTML = '<div class="ad-empty">No source uploaded yet.</div>';
-    versions.forEach((v) => {
-      const r = document.createElement('div'); r.className = 'src-ver';
-      const info = document.createElement('div');
-      info.innerHTML = '<b>v' + v.versionNo + '</b> ' + esc(v.originalName) + (v.isActive ? ' <span class="src-active">ACTIVE</span>' : '') + '<small>' + fmtBytes(v.sizeBytes) + ' · ' + v.fileCount + ' files · ' + esc(fmtWhen(v.uploadedAt)) + (v.modifiedAt ? ' · edited in file manager' : '') + '</small>';
-      r.appendChild(info);
-      const acts = document.createElement('div'); acts.style.display = 'flex'; acts.style.gap = '6px';
-      const mk = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ad-modal-btn ' + cls; b.textContent = label; b.addEventListener('click', () => fn(b)); acts.appendChild(b); };
-      if (!v.isActive) mk('Activate', 'primary', (b) => srcAction(b, 'POST', '/api/admin/bot-source/versions/' + v.id + '/activate', 'Activate v' + v.versionNo + '?', 'New servers will be built from this version. Existing servers are not rebuilt.'));
-      mk('Restore files', 'ghost', (b) => srcAction(b, 'POST', '/api/admin/bot-source/versions/' + v.id + '/reset', 'Restore v' + v.versionNo + ' files?', 'Re-extracts the original ZIP and discards any file-manager deletions.'));
-      if (!v.isActive) mk('Delete', 'danger', (b) => srcAction(b, 'DELETE', '/api/admin/bot-source/versions/' + v.id, 'Delete v' + v.versionNo + '?', 'Permanently removes this version and its files.'));
-      r.appendChild(acts); list.appendChild(r);
-    });
-    loadFiles('');
-    loadSourceAudit();
+    srcRepoUrl.value = data.repositoryUrl || '';
+    srcRepoOriginal = srcRepoUrl.value;
+    setSourceRepoEditing(false);
+    const configured = !!data.configured;
+    row.className = 'ad-tpl-status ' + (configured ? 'current' : 'stale');
+    text.textContent = configured
+      ? 'GitHub source ready: ' + (data.fullName || data.repositoryUrl) + ' · ' + data.branch + ' · commit ' + String(data.commitSha || '').slice(0, 7) + '.'
+      : 'No GitHub repository is configured. Save a valid repository URL before users can deploy bots.';
+    srcRepoStatus.className = 'cs-note' + (configured ? ' good' : '');
+    srcRepoStatus.textContent = configured
+      ? 'Repository access verified. New deployments use commit ' + String(data.commitSha || '').slice(0, 7) + ' on ' + (data.branch || 'the default branch') + '.'
+      : 'New deployments will use the saved repository. The URL is checked for access before it is stored.';
   } catch (err) {
     row.className = 'ad-tpl-status stale';
-    text.textContent = 'Could not load the bot source: ' + (err.message || 'error');
+    text.textContent = 'Could not load the bot source repository: ' + (err.message || 'error');
+    srcRepoStatus.className = 'cs-note warn';
+    srcRepoStatus.textContent = err.message || 'Could not load the repository setting.';
   }
 }
 
-async function srcAction(btn, method, url, title, sub){
-  if (!(await askConfirm(title, sub))) return;
-  btn.disabled = true;
+srcRepoEdit.addEventListener('click', () => setSourceRepoEditing(true));
+srcRepoSave.addEventListener('click', async () => {
+  const repositoryUrl = srcRepoUrl.value.trim();
+  if (!repositoryUrl) { srcRepoStatus.className = 'cs-note warn'; srcRepoStatus.textContent = 'Enter a GitHub repository URL first.'; srcRepoUrl.focus(); return; }
+  srcRepoSave.disabled = true;
+  srcRepoStatus.className = 'cs-note';
+  srcRepoStatus.textContent = 'Checking GitHub access and saving…';
   try {
-    if (method === 'DELETE') await deleteReq(url); else await postJSON(url);
-    showToast('Done'); await loadBotSource();
-  } catch (err) { showToast(err.message || 'Could not do that.'); btn.disabled = false; }
-}
-
-document.getElementById('srcFile').addEventListener('change', (e) => {
-  const picker = document.querySelector('.src-file-picker'), name = document.getElementById('srcFileName');
-  const file = e.target.files && e.target.files[0];
-  name.textContent = file ? file.name : 'Choose ZIP file';
-  picker.classList.toggle('has-file', !!file);
-});
-
-document.getElementById('srcUploadBtn').addEventListener('click', async () => {
-  const input = document.getElementById('srcFile'), btn = document.getElementById('srcUploadBtn');
-  const file = input.files && input.files[0];
-  if (!file) { showToast('Choose a ZIP file first.'); return; }
-  if (!/[.]zip$/i.test(file.name)) { showToast('That is not a .zip file.'); return; }
-  btn.disabled = true; const original = btn.textContent; btn.innerHTML = '<span class="ad-spinner"></span> Uploading…';
-  try {
-    const r = await fetch('/api/admin/bot-source/upload', { method: 'POST', headers: { 'Content-Type': 'application/zip', 'x-file-name': file.name, 'x-activate': document.getElementById('srcActivate').checked ? 'true' : 'false' }, body: file });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || 'Upload failed.');
-    showToast('Uploaded v' + d.version.versionNo + (d.version.isActive ? ' and activated it.' : '.'));
-    input.value = ''; document.getElementById('srcFileName').textContent = 'Choose ZIP file'; document.querySelector('.src-file-picker').classList.remove('has-file'); await loadBotSource();
-  } catch (err) { showToast(err.message || 'Upload failed.'); }
-  finally { btn.disabled = false; btn.textContent = original; }
-});
-
-function fmSelected(){ return Array.from(document.querySelectorAll('#fmList .fm-pick:checked')).map((c) => c.dataset.path); }
-function fmSyncButtons(){ document.getElementById('fmDeleteSel').disabled = fmSelected().length === 0; }
-
-async function loadFiles(path){
-  const list = document.getElementById('fmList');
-  document.getElementById('fmSelectAll').checked = false;
-  try {
-    const d = await getJSON('/api/admin/bot-source/files?path=' + encodeURIComponent(path || ''));
-    fmPath = d.path || '';
-    document.getElementById('fmCrumb').textContent = '/' + fmPath;
-    document.getElementById('fmVersion').textContent = d.version ? '(v' + d.version.versionNo + ')' : '';
-    document.getElementById('fmUp').disabled = d.parent == null;
-    document.getElementById('fmUp').dataset.parent = d.parent == null ? '' : d.parent;
-    list.innerHTML = '';
-    if (!d.entries.length) list.innerHTML = '<div class="ad-empty">This folder is empty.</div>';
-    d.entries.forEach((e) => {
-      const rel = fmPath ? fmPath + '/' + e.name : e.name;
-      const row = document.createElement('div'); row.className = 'fm-row';
-      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'fm-pick'; cb.dataset.path = rel; cb.addEventListener('change', fmSyncButtons);
-      const pick = document.createElement('label'); pick.className = 'src-check'; const box = document.createElement('span'); box.className = 'src-box'; box.setAttribute('aria-hidden', 'true'); pick.appendChild(cb); pick.appendChild(box);
-      const name = document.createElement('div'); name.className = 'fm-name' + (e.type === 'folder' ? ' folder' : ''); name.textContent = (e.type === 'folder' ? '📁 ' : '📄 ') + e.name;
-      if (e.type === 'folder') name.addEventListener('click', () => loadFiles(rel));
-      const size = document.createElement('div'); size.className = 'fm-size'; size.textContent = e.type === 'folder' ? 'folder' : fmtBytes(e.size);
-      const del = document.createElement('button'); del.type = 'button'; del.className = 'ad-modal-btn danger'; del.textContent = 'Delete';
-      del.addEventListener('click', () => fmDelete([rel], 'Delete ' + e.name + '?'));
-      row.appendChild(pick); row.appendChild(name); row.appendChild(size); row.appendChild(del); list.appendChild(row);
-    });
-    fmSyncButtons();
+    const data = await postJSON('/api/admin/bot-source/repository', { repositoryUrl });
+    srcRepoUrl.value = data.url;
+    srcRepoOriginal = data.url;
+    setSourceRepoEditing(false);
+    srcRepoStatus.className = 'cs-note good';
+    srcRepoStatus.textContent = 'Repository verified and saved: ' + data.fullName + ' · ' + data.branch + ' · commit ' + String(data.commitSha || '').slice(0, 7) + '.';
+    showToast('GitHub repository saved.');
+    await loadBotSource();
   } catch (err) {
-    document.getElementById('fmUp').disabled = true;
-    list.innerHTML = '<div class="ad-empty">' + esc(err.message || 'Could not list files.') + '</div>';
-  }
-}
-async function fmDelete(paths, title){
-  if (!(await askConfirm(title, 'This permanently removes ' + (paths.length === 1 ? 'it' : paths.length + ' items') + ' from the active bot source. Use Restore files on the version to undo.'))) return;
-  try { await postJSON('/api/admin/bot-source/files/delete', { paths }); showToast('Deleted.'); await loadFiles(fmPath); loadSourceAudit(); }
-  catch (err) { showToast(err.message || 'Could not delete.'); }
-}
-document.getElementById('fmUp').addEventListener('click', () => loadFiles(document.getElementById('fmUp').dataset.parent || ''));
-document.getElementById('fmSelectAll').addEventListener('change', (e) => { document.querySelectorAll('#fmList .fm-pick').forEach((c) => { c.checked = e.target.checked; }); fmSyncButtons(); });
-document.getElementById('fmDeleteSel').addEventListener('click', () => { const p = fmSelected(); if (p.length) fmDelete(p, 'Delete ' + p.length + ' selected item(s)?'); });
-document.getElementById('fmDeleteAll').addEventListener('click', async () => {
-  if (!srcActiveVersion) { showToast('There is no active source to clear.'); return; }
-  const typed = window.prompt('This deletes EVERY file of the active bot source (v' + srcActiveVersion.versionNo + '). Type DELETE ALL to confirm.');
-  if (typed !== 'DELETE ALL') { if (typed !== null) showToast('Not confirmed.'); return; }
-  try { await postJSON('/api/admin/bot-source/files/delete-all', { confirm: 'DELETE ALL' }); showToast('Source cleared.'); await loadBotSource(); }
-  catch (err) { showToast(err.message || 'Could not clear the source.'); }
+    srcRepoStatus.className = 'cs-note warn';
+    srcRepoStatus.textContent = err.message || 'Could not validate or save that GitHub repository.';
+    showToast(err.message || 'Could not save the GitHub repository.');
+  } finally { srcRepoSave.disabled = false; }
 });
-
-async function loadSourceAudit(){
-  const box = document.getElementById('srcAudit');
-  try {
-    const d = await getJSON('/api/admin/bot-source/audit');
-    box.innerHTML = '';
-    if (!(d.events || []).length) { box.innerHTML = '<div class="ad-empty">No activity yet.</div>'; return; }
-    d.events.forEach((e) => { const r = document.createElement('div'); r.className = 'src-ver'; r.innerHTML = '<div>' + esc(e.action) + '<small>by ' + esc(e.actor) + ' · ' + esc(fmtWhen(e.at)) + '</small></div>'; box.appendChild(r); });
-  } catch (err) { box.innerHTML = '<div class="ad-empty">Could not load activity.</div>'; }
-}
+srcRepoUrl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !srcRepoUrl.hasAttribute('readonly')) srcRepoSave.click();
+  if (e.key === 'Escape' && !srcRepoUrl.hasAttribute('readonly')) { srcRepoUrl.value = srcRepoOriginal; setSourceRepoEditing(false); }
+});
 
 async function loadBotApiKeyStatus(){
   const row = document.getElementById('botApiKeyStatusRow');

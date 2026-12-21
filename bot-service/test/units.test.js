@@ -6,20 +6,21 @@ import path from "node:path";
 import http from "node:http";
 import { loadConfig, bridgeTokenFor } from "../config.js";
 import { HerokuClient, HerokuError } from "../heroku-api.js";
-import { rewriteProcfile, rewriteHerokuYml } from "../source-store.js";
+import { rewriteProcfile, rewriteHerokuYml } from "../github-source-store.js";
 import { deriveBotState, makeRedactor, parseLogLine, toDisplayLines, summarizeBuildFailure } from "../log-status.js";
-import { encryptSetting, decryptSetting } from "../bot-store.js";
+import { BotStore, encryptSetting, decryptSetting } from "../bot-store.js";
 
 const ts = (offsetMs = 0) => new Date(Date.UTC(2026, 11, 19, 10, 0, 0) + offsetMs).toISOString();
 const L = (offset, source, text, proc = "web.1") => `${ts(offset)} ${source}[${proc}]: ${text}`;
 
 // ---------------------------------------------------------------- config
-test("config rejects a malformed app prefix and defaults to the container stack and a 60 MB source limit", () => {
+test("config rejects a malformed app prefix and defaults to the container stack and a 60 MB GitHub archive limit", () => {
   assert.throws(() => loadConfig({ BOT_APP_PREFIX: "Bad_Prefix" }), /BOT_APP_PREFIX/);
   const cfg = loadConfig({});
   assert.equal(cfg.heroku.stack, "container");
-  assert.equal(cfg.source.maxUploadBytes, 60 * 1024 * 1024);
-  assert.equal(cfg.github, undefined);
+  assert.equal(cfg.source.maxArchiveBytes, 60 * 1024 * 1024);
+  assert.equal(cfg.github.token, "");
+  assert.equal(cfg.github.requestTimeoutMs, 20000);
 });
 
 test("config never forwards infrastructure secrets to bots, even if an operator lists them", () => {
@@ -42,6 +43,33 @@ test("stored deploy API key is encrypted at rest and tamper-evident", () => {
   assert.equal(decryptSetting("k1", enc), "my-api-key-123");
   assert.equal(decryptSetting("other", enc), null);
   assert.equal(decryptSetting("k1", enc.slice(0, -4) + "AAAA"), null);
+});
+
+test("GitHub source activation and the encrypted repository setting commit atomically", async () => {
+  const calls = [];
+  const secret = "test-encryption-secret";
+  const version = { id: "v1", originalName: "https://github.com/esteamsx/STREAM", sizeBytes: 0, sha256: "a".repeat(40), fileCount: 0, unpackedBytes: 0, packageName: "main", uploadedBy: "admin", uploadedAt: 1234, settingValue: JSON.stringify({ url: "https://github.com/esteamsx/STREAM", branch: "main", commitSha: "a".repeat(40) }) };
+  const returnedRow = { id: version.id, version_no: 1, original_name: version.originalName, size_bytes: 0, sha256: version.sha256, file_count: 0, unpacked_bytes: 0, package_name: version.packageName, uploaded_by: version.uploadedBy, uploaded_at: version.uploadedAt, is_active: true, activated_at: version.uploadedAt, activated_by: version.uploadedBy };
+  const client = {
+    async query(sql, params = []) {
+      calls.push({ sql: String(sql).trim(), params });
+      if (String(sql).includes("INSERT INTO bot_source_versions")) return { rows: [returnedRow], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+    release() { calls.push({ sql: "RELEASE" }); },
+  };
+  const store = new BotStore({ pool: { connect: async () => client }, settingsSecret: secret });
+  const row = await store.saveGitHubSourceVersion(version);
+  assert.equal(row.originalName, version.originalName);
+  assert.equal(row.isActive, true);
+  assert.match(calls[0].sql, /^BEGIN$/);
+  assert.ok(calls.some((c) => c.sql.includes("pg_advisory_xact_lock")));
+  assert.ok(calls.some((c) => c.sql.includes("UPDATE bot_source_versions SET is_active = false")));
+  const settingWrite = calls.find((c) => c.sql.includes("INSERT INTO bot_settings"));
+  assert.ok(settingWrite, "repository setting is written in the same transaction");
+  assert.equal(decryptSetting(secret, settingWrite.params[1]), version.settingValue);
+  assert.equal(calls.at(-2).sql, "COMMIT");
+  assert.equal(calls.at(-1).sql, "RELEASE");
 });
 
 // ---------------------------------------------------------------- logs / status
@@ -189,11 +217,18 @@ test("Procfile and heroku.yml rewrites keep the rest of the bot's own startup co
   assert.equal(rewriteHerokuYml("build:\n  docker:\n    web: Dockerfile\n", "b.cjs"), "build:\n  docker:\n    web: Dockerfile\nrun:\n  web: node b.cjs\n");
 });
 
-test("the GitHub download path is gone from the service", () => {
+test("the service downloads GitHub archives only through the validated, commit-pinned source store", () => {
   const dir = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
-  assert.equal(fs.existsSync(path.join(dir, "github-source.js")), false);
-  const offenders = fs.readdirSync(dir).filter((f) => /\.(js|cjs)$/.test(f)).filter((f) => /codeload\.github|api\.github\.com|BOT_REPO|GITHUB_TOKEN/.test(fs.readFileSync(path.join(dir, f), "utf8")) && f !== "config.js");
-  assert.deepEqual(offenders, []);
+  const sourcePath = path.join(dir, "github-source-store.js");
+  assert.equal(fs.existsSync(sourcePath), true);
+  const source = fs.readFileSync(sourcePath, "utf8");
+  assert.match(source, /\/repos\//);
+  assert.match(source, /\/commits\//);
+  assert.match(source, /\/zipball\/\$\{encodeURIComponent\(version\.sha256\)\}/);
+  assert.doesNotMatch(source, /BOT_REPO|codeload\.github/);
+  for (const f of fs.readdirSync(dir).filter((name) => /\.(js|cjs)$/.test(name) && !["config.js", "github-source-store.js"].includes(name))) {
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, f), "utf8"), /BOT_REPO|codeload\.github/ , `${f} must not bypass the validated source store`);
+  }
 });
 
 test("deployment code no longer references Firebase anywhere in the bot service", () => {
