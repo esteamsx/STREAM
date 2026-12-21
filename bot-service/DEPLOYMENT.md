@@ -5,17 +5,17 @@
 | Piece | Where it runs | Role |
 |---|---|---|
 | Main website (`server.js`) | existing **Heroku** app | UI, accounts, plans, ALTCHA, emails. Talks to the bot service over HTTPS with `INTERNAL_API_KEY`. |
-| **bot-service** (this folder) | **Render Web Service** (+ Persistent Disk) | Orchestrates bots: plans/limits, expiry, source ZIP store, Heroku Platform API. |
+| **bot-service** (this folder) | Existing bot-service host | Orchestrates bots: plans/limits, expiry, Firebase source store, Heroku Platform API. |
 | Orchestration data | **Render PostgreSQL** (`DATABASE_URL`, Internal Database URL) | Servers, source-version metadata, expiry clocks, notification records, audit trail. |
 | WhatsApp sessions | **MongoDB Atlas** (`BOT_SESSION_MONGODB_URI`) | One session per WhatsApp number. Survives restarts and redeploys. |
 | Bot instances | One **Heroku app** each, created via the Heroku Platform API | Run the bot from the admin-uploaded ZIP. |
-| Uploaded ZIP + extracted source | **Render Persistent Disk** at `BOT_SOURCE_DIR` | Survives restarts and redeploys of the service. Only metadata is in PostgreSQL. Nothing goes to Firestore. |
+| Uploaded ZIP + extracted source | **Firebase Storage** under `FIREBASE_STORAGE_PREFIX` | Survives restarts and redeploys without a Render disk. PostgreSQL stores version metadata; Firebase Storage stores the ZIP and extracted source. |
 
 There is **no GitHub download** any more. Deployments are built from the ZIP an administrator uploaded and **activated**. With no active version, server creation is refused (generic message to users, exact cause in the service log).
 
 ## Environment variables
 
-**bot-service (Render)**
+**bot-service**
 
 | Variable | Required | Notes |
 |---|---|---|
@@ -24,7 +24,10 @@ There is **no GitHub download** any more. Deployments are built from the ZIP an 
 | `BOT_SESSION_MONGODB_URI` | yes | Atlas connection string for a database user limited to the sessions database. |
 | `HEROKU_API_KEY` | yes* | Heroku API token (`heroku authorizations:create`) used to create/manage bot apps. *Or the OAuth pair `HEROKU_OAUTH_CLIENT_SECRET` + `HEROKU_OAUTH_REFRESH_TOKEN`. |
 | `HEROKU_TEAM` | no | Create bot apps in this team. |
-| `BOT_SOURCE_DIR` | yes | Mount path of the Persistent Disk, e.g. `/var/data/bot-source`. The service refuses uploads if this is not a separate mount (see below). |
+| `FIREBASE_STORAGE_BUCKET` | yes | Existing Firebase Storage bucket used for uploaded ZIPs and extracted source. |
+| `FIREBASE_SERVICE_ACCOUNT_KEY` | yes* | Firebase service-account JSON, unless the hosting environment supplies Application Default Credentials. |
+| `FIREBASE_STORAGE_PREFIX` | no | Object prefix for source versions. Default `es-teams-bot-source`. |
+| `GOOGLE_CLOUD_PROJECT` | recommended | Firebase/Google Cloud project ID when using the service-account configuration. |
 | `SITE_BASE_URL` | yes | Public URL of the website. Used to ask it to send expiry e-mails. |
 | `SETTINGS_ENCRYPTION_KEY` | recommended | Encrypts the stored developer API key. Falls back to `INTERNAL_API_KEY`. |
 | `BOT_BRIDGE_SECRET`, `BOT_PUBLIC_BASE`, `BOT_HEROKU_STACK`, `BOT_DYNO_SIZE`, `HEROKU_REGION` | no | Unchanged from before. |
@@ -32,20 +35,18 @@ There is **no GitHub download** any more. Deployments are built from the ZIP an 
 | `BOT_SOURCE_MAX_MB` / `BOT_SOURCE_MAX_UNPACKED_MB` | no | ZIP upload limit (default 60) / unpacked limit (default 300). |
 | `BOT_EXPIRED_RETENTION_DAYS` | no | Days an expired free server is kept stopped before automatic deletion. Default **7**. `0` = never auto-delete. |
 | `BOT_EXPIRY_SWEEP_MS` | no | Expiry/reminder sweep interval. Default 60000. |
-| `BOT_SOURCE_ALLOW_EPHEMERAL` | no | `true` only for local testing: allows a non-mounted `BOT_SOURCE_DIR`. **Never in production.** |
 
 Removed: `BOT_REPO`, `BOT_REPO_BRANCH`, `GITHUB_TOKEN`, `BOT_AUTO_UPDATE`, `BOT_UPDATE_CHECK_INTERVAL_MS`, `BOT_MAX_PER_USER`.
 
-**Website (Heroku)**: `INTERNAL_API_KEY` (same value), `BOT_SERVICE_URL` (the Render service URL), `SITE_URL`, plus the existing Gmail/ALTCHA settings. Nothing else is new.
+**Website**: `INTERNAL_API_KEY` (same value), `BOT_SERVICE_URL`, `SITE_URL`, plus the existing Gmail/ALTCHA settings. Nothing else is new.
 
-## Deploy the bot-service on Render
+## Deploy the bot-service
 
-1. Create **Render PostgreSQL**. Note the *Internal Database URL*.
-2. Create the Web Service from this repo with root directory `bot-service` (or use the `render.yaml` Blueprint). Build `npm ci --omit=dev`, start `npm start`, health check `/internal/health`.
-3. **Attach a Persistent Disk** (needs a paid instance type) mounted at `/var/data`, and set `BOT_SOURCE_DIR=/var/data/bot-source`.
-4. Add the environment variables above. Tables are created automatically on first start (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`); existing deployment rows are kept.
-5. On the website add `BOT_SERVICE_URL` and the same `INTERNAL_API_KEY`, then deploy the website.
-6. Open **Admin → Bot Source**: *Storage ready* must be green. Upload the bot ZIP and tick **Activate after upload** (the first upload is activated automatically).
+1. Keep using the existing PostgreSQL and bot-service host; no Render Persistent Disk is required.
+2. Add `FIREBASE_STORAGE_BUCKET`, `FIREBASE_SERVICE_ACCOUNT_KEY`, and `GOOGLE_CLOUD_PROJECT` to the bot-service environment, using the existing Firebase project. Keep `FIREBASE_STORAGE_PREFIX` at its default unless a separate prefix is desired.
+3. Redeploy the bot-service so it selects `FirebaseSourceStore`. Tables are created automatically on first start; existing deployment rows are kept.
+4. On the website add `BOT_SERVICE_URL` and the same `INTERNAL_API_KEY`, then deploy the website.
+5. Open **Admin → Bot Source**: *Firebase Storage ready* must be green. Upload the bot ZIP and tick **Activate after upload** (the first upload is activated automatically).
 
 A single instance is assumed (a disk can only attach to one). The expiry sweeper is safe against restarts: all state is in PostgreSQL.
 
@@ -55,7 +56,7 @@ Admin → **Bot Source (ZIP)**.
 
 * **Upload**: validated before anything is written: ZIP signature, size, entry count, unpacked size, per-file size, compression-ratio (zip-bomb) check, no absolute paths, `..`, backslashes, drive letters, control characters, symlinks/devices, encrypted entries, duplicate (case-insensitive) names. A single wrapper folder (`repo-main/`) is stripped. `package.json` must exist and parse; with the container stack `heroku.yml` and `Dockerfile` are required, otherwise a `Procfile` or `npm start`. `.env*`, `.git`, `node_modules` are never stored.
 * **Versions**: each upload is a numbered version (uploader, time, size, SHA-256, file count). **Activate** switches which version *new* deployments use. Activating or uploading never rebuilds existing servers.
-* **File manager** (active version): browse, go up, delete one item, select all / delete selected, **Delete all** (type `DELETE ALL`). It works on the persistent disk and cannot leave the version folder (no traversal, symlinks refused). **Restore files** re-extracts the untouched original ZIP. Every destructive action is written to the audit log (shown under the manager).
+* **File manager** (active version): browse, go up, delete one item, select all / delete selected, **Delete all** (type `DELETE ALL`). It uses a temporary workspace while reading and safely writes the result back to Firebase Storage; it cannot leave the version folder (no traversal, symlinks refused). **Restore files** re-extracts the untouched original ZIP. Every destructive action is written to the audit log (shown under the manager).
 * Users' servers are rebuilt from the active version only when the owner presses **Redeploy**.
 
 ## Plans, expiry and rollover
@@ -94,10 +95,10 @@ Users see only bot output and friendly progress lines. Heroku platform/audit eve
 
 ## Backup, rollback, recovery
 
-* **Source**: the Render disk can be snapshotted from the Render dashboard; each version also keeps its `original.zip`. Re-upload any ZIP to recover; **Restore files** undoes file-manager deletions.
+* **Source**: Firebase Storage contains each version and its `original.zip`; use the existing Firebase backup/export process if needed. Re-upload any ZIP to recover; **Restore files** undoes file-manager deletions.
 * **Rollback of a bad bot version**: *Activate* the previous version, then press *Redeploy* on affected servers.
 * **PostgreSQL**: enable Render's backups; to roll back the service, redeploy the previous commit (schema changes are additive and backwards compatible).
-* **Lost disk**: the service reports *Storage problem* and refuses uploads/new servers; running bots are unaffected. Attach a new disk and re-upload the ZIP.
+* **Missing Firebase configuration or objects**: the service reports *Storage problem* and refuses uploads/new servers; running bots are unaffected. Restore the Firebase Storage variables/objects and re-upload the ZIP if needed.
 
 ## Tests
 

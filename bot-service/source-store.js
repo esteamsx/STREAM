@@ -1,5 +1,6 @@
-// Admin-uploaded bot source: validated ZIP -> persistent disk tree, with versions, activation and a safe file manager.
-// Storage layout under BOT_SOURCE_DIR (must be a Render Persistent Disk mount in production):
+// Admin-uploaded bot source: validated ZIP -> durable source storage, with versions, activation and a safe file manager.
+// The production path is FirebaseSourceStore (Firebase Storage). This local store is retained for
+// disposable workspaces and explicitly configured local/testing deployments only.
 //   <root>/versions/<versionId>/original.zip   the archive exactly as uploaded
 //   <root>/versions/<versionId>/tree/...       the extracted source (this is what deployments build from)
 // Metadata (versions, uploader, active flag) lives in PostgreSQL; this module touches no other database.
@@ -72,7 +73,7 @@ export class SourceStore {
 
   storageStatus() {
     const info = { configured: !!this.rootDir, exists: false, writable: false, persistent: false, ready: false, path: null };
-    if (!this.rootDir) return { ...info, message: "BOT_SOURCE_DIR is not set. Attach a Render Persistent Disk and point BOT_SOURCE_DIR at its mount path." };
+    if (!this.rootDir) return { ...info, message: "Firebase Storage is not configured. Set FIREBASE_STORAGE_BUCKET on the bot service and redeploy it." };
     try {
       const st = fs.statSync(this.rootDir);
       info.exists = st.isDirectory();
@@ -86,7 +87,7 @@ export class SourceStore {
     info.message = info.ready ? "Persistent source storage is ready."
       : !info.exists ? "BOT_SOURCE_DIR does not exist."
       : !info.writable ? "BOT_SOURCE_DIR is not writable."
-      : "BOT_SOURCE_DIR is on the container's temporary filesystem. Attach a Render Persistent Disk and mount it there (or set BOT_SOURCE_ALLOW_EPHEMERAL=true for local testing only).";
+      : "Local source storage is on the container's temporary filesystem and is not persistent. Configure Firebase Storage with FIREBASE_STORAGE_BUCKET instead.";
     return info;
   }
 

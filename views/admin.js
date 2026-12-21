@@ -513,8 +513,18 @@ body:has(.ad-overlay.show){overflow:hidden}
 }
 .ad-tpl-status.stale{color:#FFB020}
 .src-upload{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
-.src-upload input[type=file]{flex:1;min-width:180px;font-size:.8rem;color:var(--muted)}
-.src-check{display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--muted)}
+.src-file-picker{display:inline-flex;align-items:center;gap:8px;min-width:190px;flex:1;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--card2);color:var(--muted);font-size:.78rem;font-weight:600;cursor:pointer;transition:border-color .2s,background .2s,color .2s}
+.src-file-picker:hover{border-color:var(--accent);color:var(--text);background:rgba(0,224,255,.08)}
+.src-file-picker svg{width:17px;height:17px;flex-shrink:0;color:var(--accent)}
+.src-file-picker.has-file{color:var(--text)}
+.src-file-picker input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.src-check{display:inline-flex;align-items:center;gap:7px;font-size:.78rem;color:var(--muted);cursor:pointer;user-select:none}
+.src-check input{position:absolute;opacity:0;pointer-events:none}
+.src-check .src-box{width:17px;height:17px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border-strong);border-radius:5px;background:var(--card2);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);transition:all .18s ease}
+.src-check .src-box::after{content:"";width:8px;height:4px;border-left:2px solid #071318;border-bottom:2px solid #071318;transform:rotate(-45deg) scale(0);transition:transform .15s ease}
+.src-check input:checked + .src-box{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,224,255,.12)}
+.src-check input:checked + .src-box::after{transform:rotate(-45deg) scale(1)}
+.src-check input:focus-visible + .src-box{outline:2px solid var(--accent);outline-offset:2px}
 .src-note{font-size:.74rem;color:var(--muted);margin-bottom:12px;line-height:1.4}
 .src-sub{font-weight:700;font-size:.85rem;margin:16px 0 8px}
 .src-ver{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);font-size:.8rem}
@@ -1300,9 +1310,13 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
     <div class="ad-card-body"><div class="ad-card-body-inner">
       <div class="ad-tpl-status" id="srcStorage"><span>Checking storage…</span></div>
       <div class="src-upload">
-        <input type="file" id="srcFile" accept=".zip,application/zip">
-        <label class="src-check"><input type="checkbox" id="srcActivate"> Activate after upload</label>
-        <button type="button" class="ad-modal-btn primary" id="srcUploadBtn">Upload ZIP</button>
+        <label class="src-file-picker" for="srcFile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
+          <span id="srcFileName">Choose ZIP file</span>
+          <input type="file" id="srcFile" accept=".zip,application/zip">
+        </label>
+        <label class="src-check"><input type="checkbox" id="srcActivate"><span class="src-box" aria-hidden="true"></span><span>Activate after upload</span></label>
+        <button type="button" class="ad-modal-btn primary" id="srcUploadBtn">Upload</button>
       </div>
       <div class="src-note">New deployments use the <b>active</b> version only. Uploading or activating a version never rebuilds servers that are already deployed.</div>
       <div class="ad-list" id="srcVersions"></div>
@@ -1312,7 +1326,7 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
         <div class="fm-crumb" id="fmCrumb">/</div>
       </div>
       <div class="fm-bar">
-        <label class="src-check"><input type="checkbox" id="fmSelectAll"> Select all</label>
+        <label class="src-check"><input type="checkbox" id="fmSelectAll"><span class="src-box" aria-hidden="true"></span><span>Select all</span></label>
         <button type="button" class="ad-modal-btn danger" id="fmDeleteSel" disabled>Delete selected</button>
         <button type="button" class="ad-modal-btn danger" id="fmDeleteAll">Delete all</button>
       </div>
@@ -3470,7 +3484,7 @@ async function loadBotSource(){
     const data = await getJSON('/api/admin/bot-source');
     const st = data.storage || {};
     storage.className = 'ad-tpl-status ' + (st.ready ? 'current' : 'stale');
-    storage.firstChild.textContent = (st.ready ? 'Storage ready: ' : 'Storage problem: ') + (st.message || '');
+    storage.firstChild.textContent = (st.ready ? (st.provider === 'firebase-storage' ? 'Firebase Storage ready: ' : 'Storage ready: ') : 'Storage problem: ') + (st.message || '');
     const versions = data.versions || [];
     const active = versions.find((v) => v.isActive) || null;
     srcActiveVersion = active;
@@ -3507,6 +3521,13 @@ async function srcAction(btn, method, url, title, sub){
   } catch (err) { showToast(err.message || 'Could not do that.'); btn.disabled = false; }
 }
 
+document.getElementById('srcFile').addEventListener('change', (e) => {
+  const picker = document.querySelector('.src-file-picker'), name = document.getElementById('srcFileName');
+  const file = e.target.files && e.target.files[0];
+  name.textContent = file ? file.name : 'Choose ZIP file';
+  picker.classList.toggle('has-file', !!file);
+});
+
 document.getElementById('srcUploadBtn').addEventListener('click', async () => {
   const input = document.getElementById('srcFile'), btn = document.getElementById('srcUploadBtn');
   const file = input.files && input.files[0];
@@ -3518,7 +3539,7 @@ document.getElementById('srcUploadBtn').addEventListener('click', async () => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'Upload failed.');
     showToast('Uploaded v' + d.version.versionNo + (d.version.isActive ? ' and activated it.' : '.'));
-    input.value = ''; await loadBotSource();
+    input.value = ''; document.getElementById('srcFileName').textContent = 'Choose ZIP file'; document.querySelector('.src-file-picker').classList.remove('has-file'); await loadBotSource();
   } catch (err) { showToast(err.message || 'Upload failed.'); }
   finally { btn.disabled = false; btn.textContent = original; }
 });
@@ -3542,12 +3563,13 @@ async function loadFiles(path){
       const rel = fmPath ? fmPath + '/' + e.name : e.name;
       const row = document.createElement('div'); row.className = 'fm-row';
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'fm-pick'; cb.dataset.path = rel; cb.addEventListener('change', fmSyncButtons);
+      const pick = document.createElement('label'); pick.className = 'src-check'; const box = document.createElement('span'); box.className = 'src-box'; box.setAttribute('aria-hidden', 'true'); pick.appendChild(cb); pick.appendChild(box);
       const name = document.createElement('div'); name.className = 'fm-name' + (e.type === 'folder' ? ' folder' : ''); name.textContent = (e.type === 'folder' ? '📁 ' : '📄 ') + e.name;
       if (e.type === 'folder') name.addEventListener('click', () => loadFiles(rel));
       const size = document.createElement('div'); size.className = 'fm-size'; size.textContent = e.type === 'folder' ? 'folder' : fmtBytes(e.size);
       const del = document.createElement('button'); del.type = 'button'; del.className = 'ad-modal-btn danger'; del.textContent = 'Delete';
       del.addEventListener('click', () => fmDelete([rel], 'Delete ' + e.name + '?'));
-      row.appendChild(cb); row.appendChild(name); row.appendChild(size); row.appendChild(del); list.appendChild(row);
+      row.appendChild(pick); row.appendChild(name); row.appendChild(size); row.appendChild(del); list.appendChild(row);
     });
     fmSyncButtons();
   } catch (err) {
