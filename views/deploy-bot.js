@@ -329,7 +329,7 @@ input{font-family:inherit}
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/></svg>
     Back
   </button>
-  <div class="db-nav-title" id="dbNavTitle">Bot Hosting</div>
+  <div class="db-nav-title" id="dbNavTitle">Deploy Bot</div>
   <div class="db-cap" id="capLabel">…</div>
 </div>
 
@@ -997,7 +997,7 @@ input{font-family:inherit}
       $('viewDash').hidden = true; $('viewServer').hidden = false; $('dbNavTitle').textContent = 'Server';
       $('srvPanel').dataset.tab = ''; loadServer(state.current, false);
     } else {
-      state.current = null; $('viewServer').hidden = true; $('viewDash').hidden = false; $('dbNavTitle').textContent = 'Bot Hosting'; applyOverlay(parts); loadDash();
+      state.current = null; $('viewServer').hidden = true; $('viewDash').hidden = false; $('dbNavTitle').textContent = 'Deploy Bot'; applyOverlay(parts); loadDash();
     }
   }
   window.addEventListener('hashchange', route);
