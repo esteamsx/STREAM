@@ -201,6 +201,8 @@ input{font-family:inherit}
   background:rgba(0,0,0,.6);backdrop-filter:blur(4px);opacity:0;pointer-events:none;transition:opacity .2s var(--ease);
 }
 .db-overlay.show{opacity:1;pointer-events:auto}
+.db-sheet-overlay:not(.show){visibility:hidden}
+.db-sheet-overlay.show{visibility:visible}
 .db-overlay-card{
   background:linear-gradient(155deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.05) 100%),rgba(255,255,255,.06);
   border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:22px;
@@ -867,7 +869,7 @@ input{font-family:inherit}
 
   function applyOverlay(parts){
     stopDeployPoll();
-    if (parts[1] === 'servers') { state.overlay = 'servers'; state.deployId = null; setSeg(parts[2] === 'buy' ? 'buy' : 'mine'); }
+    if (parts[1] === 'servers') { state.overlay = 'servers'; state.deployId = null; $('deployBody').innerHTML = ''; $('deployBody').classList.remove('db-empty-host'); setSeg(parts[2] === 'buy' ? 'buy' : 'mine'); }
     else if (parts[1] === 'deploy') {
       state.overlay = 'deploy';
       state.deployId = parts[2] && parts[2].length <= 64 && /^[A-Za-z0-9_-]+$/.test(parts[2]) ? parts[2] : null;
