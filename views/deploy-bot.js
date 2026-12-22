@@ -304,21 +304,24 @@ input{font-family:inherit}
   .db-nav-grid{gap:10px}
   .db-navbox{min-height:132px;padding:14px}
   .db-navbox-title{font-size:1rem}
-  /* Keep the sheet and its lower action buttons clear of the shared fixed bottom nav. */
-  .db-sheet-overlay{padding:0 0 calc(var(--bnav-h, 0px) + env(safe-area-inset-bottom,0px))}
-  .db-sheet{max-width:none;max-height:calc(100vh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px);border-radius:20px 20px 0 0;padding:18px 16px 12px}
-  .db-sheet-overlay .db-sheet{display:flex;flex-direction:column;min-height:min(430px,calc(100vh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px))}
+  /* The fixed nav is 62px tall and sits 10px above the viewport edge. */
+  .db-sheet-overlay{padding:0 0 calc(72px + env(safe-area-inset-bottom,0px))}
+  .db-sheet{max-width:none;max-height:calc(100vh - 72px - env(safe-area-inset-bottom,0px) - 24px);border-radius:20px 20px 0 0;padding:18px 16px 0}
+  .db-sheet-overlay .db-sheet{display:flex;flex-direction:column;min-height:min(430px,calc(100vh - 72px - env(safe-area-inset-bottom,0px) - 24px))}
   #serversMine{flex:1;display:flex;min-height:0}
   #deployBody{flex:1 1 auto;min-height:220px}
   #botsList{flex:1;min-width:0}
-  #botsList .db-empty,#deployBody .db-empty{box-sizing:border-box;min-height:220px;display:flex;flex-direction:column;padding:16px 0 4px}
+  #botsList .db-empty,#deployBody .db-empty{box-sizing:border-box;min-height:220px;display:flex;flex-direction:column;padding:16px 0 0}
   .db-empty-message{flex:1;display:flex;align-items:center;justify-content:center;padding:16px 0;text-align:center}
   .db-empty .db-btn{flex-shrink:0;margin-top:12px}
+  #serversBuy:not([hidden]){display:flex;flex:1;flex-direction:column}
+  #deployForm{display:flex;flex:1;flex-direction:column}
+  #deployBtn{margin-top:auto}
 }
 @supports (height: 100dvh){
   @media (max-width:600px){
-    .db-sheet{max-height:calc(100dvh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px)}
-    .db-sheet-overlay .db-sheet{min-height:min(430px,calc(100dvh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px))}
+    .db-sheet{max-height:calc(100dvh - 72px - env(safe-area-inset-bottom,0px) - 24px)}
+    .db-sheet-overlay .db-sheet{min-height:min(430px,calc(100dvh - 72px - env(safe-area-inset-bottom,0px) - 24px))}
   }
 }
 @media (max-width:360px){.db-nav-grid{grid-template-columns:1fr}.db-navbox{min-height:0}}
