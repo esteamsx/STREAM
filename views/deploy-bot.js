@@ -304,8 +304,12 @@ input{font-family:inherit}
   .db-nav-grid{gap:10px}
   .db-navbox{min-height:132px;padding:14px}
   .db-navbox-title{font-size:1rem}
-  .db-sheet-overlay{padding:0}
-  .db-sheet{max-width:none;max-height:92vh;border-radius:20px 20px 0 0;padding:18px 16px 24px}
+  /* Keep the sheet and its lower action buttons clear of the shared fixed bottom nav. */
+  .db-sheet-overlay{padding:0 0 calc(var(--bnav-h, 0px) + env(safe-area-inset-bottom,0px) + 12px)}
+  .db-sheet{max-width:none;max-height:calc(100vh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px);border-radius:20px 20px 0 0;padding:18px 16px 24px}
+}
+@supports (height: 100dvh){
+  @media (max-width:600px){.db-sheet{max-height:calc(100dvh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px)}}
 }
 @media (max-width:360px){.db-nav-grid{grid-template-columns:1fr}.db-navbox{min-height:0}}
 @media (prefers-reduced-motion:reduce){.db-navbox,.db-sheet,.db-overlay{transition:none}}
