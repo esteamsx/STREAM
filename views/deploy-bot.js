@@ -310,6 +310,8 @@ input{font-family:inherit}
   .db-sheet-overlay .db-sheet{display:flex;flex-direction:column;min-height:min(430px,calc(100vh - 72px - env(safe-area-inset-bottom,0px) - 24px))}
   #serversMine{flex:1;display:flex;min-height:0}
   #deployBody{flex:1 1 auto;min-height:220px}
+  #deployBody.db-empty-host{display:flex;flex-direction:column}
+  #deployBody.db-empty-host .db-empty{flex:1;height:auto;min-height:0}
   #botsList{flex:1;min-width:0}
   #botsList .db-empty,#deployBody .db-empty{box-sizing:border-box;height:100%;min-height:220px;display:flex;flex-direction:column;padding:16px 0 0}
   .db-empty-message{flex:1;display:flex;align-items:center;justify-content:center;padding:16px 0;text-align:center}
@@ -887,7 +889,7 @@ input{font-family:inherit}
   function renderDeployList(){
     stopDeployPoll(); state.deployMode = 'list';
     $('deployTitle').textContent = 'Deployment';
-    var body = $('deployBody'); body.innerHTML = '';
+    var body = $('deployBody'); body.innerHTML = ''; body.classList.toggle('db-empty-host', !state.bots.length);
     body.appendChild(el('div', 'db-sheet-sub', 'Choose the server you want to run your WhatsApp bot on.'));
     if (!state.bots.length) {
       var empty = el('div', 'db-empty'); empty.appendChild(el('div', 'db-empty-message', 'You need a server before you can deploy a bot.'));
@@ -915,7 +917,7 @@ input{font-family:inherit}
 
   function renderDeployConfig(){
     stopDeployPoll();
-    var id = state.deployId, b = currentDeployBot(), body = $('deployBody');
+    var id = state.deployId, b = currentDeployBot(), body = $('deployBody'); body.classList.remove('db-empty-host');
     if (!b) {
       body.innerHTML = ''; body.appendChild(el('div', 'db-skel'));
       api('GET', '/api/bots/' + id + '/status').then(function(x){ if (state.deployId !== id) return; state.deployBot = x; renderDeployConfig(); })
