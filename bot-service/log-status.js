@@ -46,7 +46,9 @@ export function toDisplayLines(rawLines, redact, limit = 300) {
   return out.slice(-limit);
 }
 
-export const BAN_MESSAGE = "This WhatsApp number has been banned by WhatsApp. Automatic restarts are paused to avoid repeated connection attempts.";
+export const LOGGED_OUT_MESSAGE = "WhatsApp logged this device out (it was removed from Linked Devices). The saved session was cleared. Use Re-pair to link again with a new pairing code.";
+const SESSION_STUCK_MESSAGE = "WhatsApp keeps rejecting the saved session. Automatic attempts stopped to protect your number. Use Re-pair to start a fresh link.";
+const BAN_MESSAGE = "This WhatsApp number has been banned by WhatsApp. Automatic restarts are paused to avoid repeated connection attempts.";
 export const FORBIDDEN_MESSAGE = "WhatsApp refused this connection (HTTP 403). Automatic restarts are paused to avoid repeated pairing attempts; check the number in WhatsApp before restarting.";
 
 /**
@@ -93,9 +95,19 @@ export function deriveBotState(rawLines, prev = {}, { since = 0 } = {}) {
     }
 
     const pair = message.match(/Pairing Code\s*:\s*([A-Za-z0-9-]{4,20})/i);
-    if (pair) { st = { ...st, status: "pairing", pairingCode: pair[1], pairingCodeAt: at || Date.now(), lastError: null }; continue; }
+    if (pair) { st = { ...st, status: "pairing", pairingCode: pair[1], pairingCodeAt: at || Date.now(), lastError: null, autoRestartDisabled: false }; continue; }
+    // The bot reports these itself and then stops trying on purpose. Treat them as final: no automatic restarts, which would
+    // look like repeated login attempts to WhatsApp.
+    if (/logged out from WhatsApp \(Linked Devices\)|This device was logged out/i.test(message)) {
+      st = { ...st, status: "needs_repair", autoRestartDisabled: true, pairingCode: null, pairingCodeAt: null, connectedAt: null, lastError: LOGGED_OUT_MESSAGE };
+      continue;
+    }
+    if (/Saved session is unreadable|Session was rejected by WhatsApp repeatedly/i.test(message)) {
+      st = { ...st, status: "needs_repair", autoRestartDisabled: true, pairingCode: null, pairingCodeAt: null, lastError: SESSION_STUCK_MESSAGE };
+      continue;
+    }
     if (/^Connected to\s*:/i.test(message)) {
-      st = { ...st, status: "connected", connectedAt: at || Date.now(), lastError: null, pairingCode: null, pairingCodeAt: null };
+      st = { ...st, status: "connected", connectedAt: at || Date.now(), lastError: null, pairingCode: null, pairingCodeAt: null, autoRestartDisabled: false };
       c = { deleteSession: 0, badMac: 0, disconnect: 0, pingFail: 0 };
       continue;
     }

@@ -4,9 +4,15 @@ import pg from "pg";
 pg.types.setTypeParser(20, (v) => Number(v)); // bigint -> number (epoch milliseconds)
 
 export const ACTIVE_STATUSES = ["downloading", "extracting", "installing", "starting", "pairing", "connected", "reconnecting"];
-export const TERMINAL_PHASES = ["failed", "stopped"];
+export const TERMINAL_PHASES = ["failed", "stopped", "empty"];
+/** next_check_at for a slot with nothing to do: far in the future so the reconciler never leases it. */
+export const NEVER_MS = 8.64e15;
+export const sessionKeyFor = (bot) => bot.sessionId || bot.phoneNumber || null;
+export const serverName = (bot) => (bot.serverNo ? `Server ${bot.serverNo}` : bot.label || "Server");
 
 const SCHEMA = `
+-- One migrator at a time (several service instances can start together); the lock is released when this statement batch commits.
+SELECT pg_advisory_xact_lock(hashtext('esbot-schema'));
 CREATE TABLE IF NOT EXISTS bot_deployments (
   id               text PRIMARY KEY,
   uid              text NOT NULL,
@@ -50,6 +56,14 @@ ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS source_version_no integer;
 ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS user_config jsonb NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS duration_days integer;
 CREATE INDEX IF NOT EXISTS bot_deployments_expiry_idx ON bot_deployments (expires_at) WHERE expires_at IS NOT NULL;
+-- Server slots: a purchased server exists before it is deployed, so it has no phone number yet. Names are system-assigned ("Server N").
+ALTER TABLE bot_deployments ALTER COLUMN phone_number DROP NOT NULL;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS server_no integer;
+ALTER TABLE bot_deployments ADD COLUMN IF NOT EXISTS session_id text;
+UPDATE bot_deployments d SET server_no = r.n, label = 'Server ' || r.n
+  FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY uid ORDER BY created_at, id)::int AS n FROM bot_deployments WHERE server_no IS NULL) r
+ WHERE d.id = r.id AND d.server_no IS NULL AND NOT EXISTS (SELECT 1 FROM bot_deployments x WHERE x.uid = d.uid AND x.server_no IS NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS bot_deployments_uid_serverno_uq ON bot_deployments (uid, server_no) WHERE server_no IS NOT NULL;
 CREATE TABLE IF NOT EXISTS bot_source_versions (
   id             text PRIMARY KEY,
   version_no     integer GENERATED ALWAYS AS IDENTITY,
@@ -111,7 +125,7 @@ const COLUMNS = {
   connectedAt: "connected_at", lastError: "last_error", stoppedByUser: "stopped_by_user", attempts: "attempts",
   repairCount: "repair_count", autoRestartDisabled: "auto_restart_disabled", phaseStartedAt: "phase_started_at",
   nextCheckAt: "next_check_at", updatedAt: "updated_at",
-  planTier: "plan_tier", planSyncedAt: "plan_synced_at", activatedAt: "activated_at", expiresAt: "expires_at", expiredAt: "expired_at",
+  serverNo: "server_no", sessionId: "session_id", planTier: "plan_tier", planSyncedAt: "plan_synced_at", activatedAt: "activated_at", expiresAt: "expires_at", expiredAt: "expired_at",
   rolloverCount: "rollover_count", lastRolloverAt: "last_rollover_at", durationDays: "duration_days", sourceVersionId: "source_version_id", sourceVersionNo: "source_version_no", userConfig: "user_config",
 };
 
@@ -125,7 +139,7 @@ export function rowToBot(row) {
     repairCount: row.repair_count, autoRestartDisabled: row.auto_restart_disabled, phaseStartedAt: row.phase_started_at,
     nextCheckAt: row.next_check_at, createdAt: row.created_at, updatedAt: row.updated_at,
     planTier: row.plan_tier, planSyncedAt: row.plan_synced_at, activatedAt: row.activated_at, expiresAt: row.expires_at, expiredAt: row.expired_at,
-  rolloverCount: row.rollover_count, lastRolloverAt: row.last_rollover_at, durationDays: row.duration_days == null ? null : Number(row.duration_days), sourceVersionId: row.source_version_id, sourceVersionNo: row.source_version_no, userConfig: row.user_config || {},
+  serverNo: row.server_no == null ? null : Number(row.server_no), sessionId: row.session_id || null, rolloverCount: row.rollover_count, lastRolloverAt: row.last_rollover_at, durationDays: row.duration_days == null ? null : Number(row.duration_days), sourceVersionId: row.source_version_id, sourceVersionNo: row.source_version_no, userConfig: row.user_config || {},
   };
 }
 
@@ -135,7 +149,7 @@ export function rowToBot(row) {
  */
 export function publicBot(bot, { admin = false, extra = {} } = {}) {
   const base = {
-    id: bot.id, label: bot.label, phoneNumber: bot.phoneNumber, status: bot.status,
+    id: bot.id, label: serverName(bot), name: serverName(bot), serverNo: bot.serverNo ?? null, assigned: !!bot.phoneNumber, phoneNumber: bot.phoneNumber || null, status: bot.status,
     pairingCode: bot.pairingCode ?? null, pairingCodeAt: bot.pairingCodeAt ?? null, connectedAt: bot.connectedAt ?? null,
     lastError: bot.lastError ?? null, stoppedByUser: !!bot.stoppedByUser, createdAt: bot.createdAt, updatedAt: bot.updatedAt,
     plan: bot.planTier, durationDays: bot.durationDays ?? null, expiresAt: bot.expiresAt ?? null, rolloverCount: bot.rolloverCount || 0,
@@ -225,24 +239,103 @@ export class BotStore {
    * creation, so concurrent requests can never push an account past its plan. Every record the user still has counts
    * (running, stopped, failed or expired); deleting a server is what frees its slot.
    */
-  async createDeployment({ id, uid, label, phoneNumber, plan, limit, maxActive, sourceVersion = null, durationDays = null }) {
+  async #nextServerNo(client, uid) {
+    // Lowest free positive number for this user: Server 1, Server 2, ... A deleted number is reused, so names stay compact.
+    const { rows } = await client.query("SELECT server_no FROM bot_deployments WHERE uid = $1 AND server_no IS NOT NULL ORDER BY server_no", [uid]);
+    let n = 1;
+    for (const r of rows) { if (r.server_no === n) n++; else if (r.server_no > n) break; }
+    return n;
+  }
+
+  async #assertUserCap(client, uid, limit) {
+    if (limit == null) return;
+    const mine = await client.query("SELECT count(*)::int AS n FROM bot_deployments WHERE uid = $1", [uid]);
+    if (mine.rows[0].n >= limit) throw Object.assign(new Error(`Your plan allows ${limit} server${limit === 1 ? "" : "s"} and you already have ${mine.rows[0].n}. Delete one or upgrade your plan to add more.`), { code: "user_cap" });
+  }
+
+  async #assertGlobalCap(client, maxActive) {
+    const active = await client.query("SELECT count(*)::int AS n FROM bot_deployments WHERE status = ANY($1)", [ACTIVE_STATUSES]);
+    if (active.rows[0].n >= maxActive) throw Object.assign(new Error("The hosting platform is at capacity right now. Please try again later."), { code: "global_cap" });
+  }
+
+  /**
+   * Buys one server slot: no phone number, no Heroku app yet. The name ("Server N") and the session id are assigned here and
+   * never come from the user. The plan cap is enforced under the same advisory lock as every other creation.
+   */
+  async createSlot({ id, uid, plan, limit, durationDays = null }) {
     const client = await this.pool.connect();
     const now = Date.now();
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(hashtext('esbot-capacity'))");
-      if (limit != null) {
-        const mine = await client.query("SELECT count(*)::int AS n FROM bot_deployments WHERE uid = $1", [uid]);
-        if (mine.rows[0].n >= limit) throw Object.assign(new Error(`Your plan allows ${limit} server${limit === 1 ? "" : "s"} and you already have ${mine.rows[0].n}. Delete one or upgrade your plan to add more.`), { code: "user_cap" });
-      }
-      const active = await client.query("SELECT count(*)::int AS n FROM bot_deployments WHERE status = ANY($1)", [ACTIVE_STATUSES]);
-      if (active.rows[0].n >= maxActive) throw Object.assign(new Error("The hosting platform is at capacity right now. Please try again later."), { code: "global_cap" });
+      await this.#assertUserCap(client, uid, limit);
+      const n = await this.#nextServerNo(client, uid);
+      const { rows } = await client.query(
+        `INSERT INTO bot_deployments (id, uid, label, phone_number, status, phase, phase_started_at, next_check_at, created_at, updated_at, plan_tier, plan_synced_at, duration_days, server_no, session_id)
+         VALUES ($1,$2,$3,NULL,'unassigned','empty',$4,$5,$4,$4,$6,$4,$7,$8,$9) RETURNING *`,
+        [id, uid, `Server ${n}`, now, NEVER_MS, plan, durationDays, n, `srv_${id}`],
+      );
+      await client.query("COMMIT");
+      return rowToBot(rows[0]);
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** Attaches a WhatsApp number to an empty slot and queues its deployment. Exactly one deployment per slot. */
+  async assignNumber(id, uid, { phoneNumber, maxActive, sourceVersion = null }) {
+    const client = await this.pool.connect();
+    const now = Date.now();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('esbot-capacity'))");
+      const cur = await client.query("SELECT * FROM bot_deployments WHERE id = $1 FOR UPDATE", [id]);
+      const bot = rowToBot(cur.rows[0]);
+      if (!bot || bot.uid !== uid) throw Object.assign(new Error("Server not found."), { code: "not_found" });
+      if (bot.phase !== "empty" || bot.phoneNumber) throw Object.assign(new Error("This server already has a bot deployed on it."), { code: "occupied" });
+      await this.#assertGlobalCap(client, maxActive);
+      const dup = await client.query("SELECT 1 FROM bot_deployments WHERE phone_number = $1 AND id <> $2", [phoneNumber, id]);
+      if (dup.rowCount) throw Object.assign(new Error("That number is already used by another server. Use a different number, or delete/unlink the other server first."), { code: "duplicate" });
+      const { rows } = await client.query(
+        `UPDATE bot_deployments SET phone_number = $2, status = 'downloading', phase = 'prepare', last_error = NULL, pairing_code = NULL, pairing_code_at = NULL,
+                connected_at = NULL, stopped_by_user = false, attempts = 0, repair_count = 0, auto_restart_disabled = false,
+                source_version_id = $3, source_version_no = $4, phase_started_at = $5, next_check_at = $5, updated_at = $5
+          WHERE id = $1 RETURNING *`,
+        [id, phoneNumber, sourceVersion ? sourceVersion.id : null, sourceVersion ? sourceVersion.versionNo : null, now],
+      );
+      await client.query("COMMIT");
+      return rowToBot(rows[0]);
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      if (err && err.code === "23505") throw Object.assign(new Error("That number is already used by another server."), { code: "duplicate" });
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Enforces the plan cap, the global cap and the one-bot-per-number rule atomically (one advisory lock serialises every
+   * creation). Used for the direct "create and deploy in one step" path. The name is always system-assigned.
+   */
+  async createDeployment({ id, uid, phoneNumber, plan, limit, maxActive, sourceVersion = null, durationDays = null }) {
+    const client = await this.pool.connect();
+    const now = Date.now();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('esbot-capacity'))");
+      await this.#assertUserCap(client, uid, limit);
+      await this.#assertGlobalCap(client, maxActive);
       const dup = await client.query("SELECT 1 FROM bot_deployments WHERE phone_number = $1", [phoneNumber]);
       if (dup.rowCount) throw Object.assign(new Error("That number already has a server. Delete it first to create another."), { code: "duplicate" });
+      const n = await this.#nextServerNo(client, uid);
       const { rows } = await client.query(
-        `INSERT INTO bot_deployments (id, uid, label, phone_number, status, phase, phase_started_at, next_check_at, created_at, updated_at, plan_tier, plan_synced_at, source_version_id, source_version_no, duration_days)
-         VALUES ($1,$2,$3,$4,'downloading','prepare',$5,$5,$5,$5,$6,$5,$7,$8,$9) RETURNING *`,
-        [id, uid, label, phoneNumber, now, plan, sourceVersion ? sourceVersion.id : null, sourceVersion ? sourceVersion.versionNo : null, durationDays],
+        `INSERT INTO bot_deployments (id, uid, label, phone_number, status, phase, phase_started_at, next_check_at, created_at, updated_at, plan_tier, plan_synced_at, source_version_id, source_version_no, duration_days, server_no, session_id)
+         VALUES ($1,$2,$3,$4,'downloading','prepare',$5,$5,$5,$5,$6,$5,$7,$8,$9,$10,$11) RETURNING *`,
+        [id, uid, `Server ${n}`, phoneNumber, now, plan, sourceVersion ? sourceVersion.id : null, sourceVersion ? sourceVersion.versionNo : null, durationDays, n, `srv_${id}`],
       );
       await client.query("COMMIT");
       return rowToBot(rows[0]);
@@ -276,7 +369,7 @@ export class BotStore {
     const { rows } = await this.pool.query(
       `UPDATE bot_deployments SET next_check_at = $2
         WHERE id IN (SELECT id FROM bot_deployments
-                      WHERE next_check_at <= $1 AND phase NOT IN ('failed','stopped')
+                      WHERE next_check_at <= $1 AND phase NOT IN ('failed','stopped','empty')
                       ORDER BY next_check_at ASC LIMIT $3 FOR UPDATE SKIP LOCKED)
         RETURNING *`,
       [now, now + leaseMs, limit],

@@ -54,10 +54,15 @@ test("weekly activity signals display in a bounded three-column scroll area", ()
 
 test("admin dashboard gains responsive navigation without removing existing cards or bindings", () => {
   const admin = read("../views/admin.js");
-  assert.match(admin, /<div class="ad-dashboard">[\s\S]*?<nav class="ad-sidebar" aria-label="Admin sections">[\s\S]*?<main class="ad-dashboard-main">[\s\S]*?<div class="ad-wrap">/);
-  for (const [id, label] of [["adminOverview", "Overview"], ["adminPlatform", "Platform"], ["adminFinance", "Finance &amp; Rewards"], ["adminModeration", "Users &amp; Moderation"], ["adminBots", "Bot Deployments"]]) {
-    assert.match(admin, new RegExp(`href="#${id}"`));
-    if (id !== "adminOverview") assert.match(admin, new RegExp(`id="${id}">${label}<`));
+  // The long sidebar of anchor links was replaced by category boxes (one category visible at a time); the wrapper markup is unchanged.
+  assert.match(admin, /<div class="ad-dashboard">[\s\S]*?<main class="ad-dashboard-main">[\s\S]*?<div class="ad-wrap">/);
+  assert.doesNotMatch(admin, /<nav class="ad-sidebar"/);
+  assert.match(admin, /Admin category navigation/);
+  assert.match(admin, /id="adminOverview"/);
+  // The old section anchors still exist (deep links keep working) and map onto categories.
+  for (const [id, label] of [["adminPlatform", "Platform"], ["adminFinance", "Finance &amp; Rewards"], ["adminModeration", "Users &amp; Moderation"], ["adminBots", "Bot Deployments"]]) {
+    assert.match(admin, new RegExp(`id="${id}">${label}<`));
+    assert.match(admin, new RegExp(`${id}:'`));
   }
   const existingCards = ["maintenanceCard", "coinsCard", "fakeCoinsCard", "weeklyActivityReviewCard", "pageLocksCard", "pushCard", "bonusCard", "tpCodeCard", "withdrawalsCard", "cryptoDepositsCard", "faceIdsCard", "giveawayCard", "deviceBansCard", "crlogCard", "csCard", "adsCard", "promoReviewsCard", "usersCard", "bannedCard", "verifyCard", "botsCard", "storageCard", "dbUsageCard"];
   for (const id of existingCards) assert.equal((admin.match(new RegExp(`id="${id}"`, "g")) || []).length, 1, `${id} remains exactly once`);

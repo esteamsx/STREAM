@@ -44,7 +44,7 @@ export function registerBotHostingRoutes(app, deps) {
   const BOT_SERVICE_URL = deps.botServiceUrl ?? process.env.BOT_SERVICE_URL;
   const lim = (n, ms, key = (req) => req.uid) => new SimpleRateLimiter(n, ms, key).middleware();
   const L = {
-    deploy: lim(5, 3600e3), status: lim(120, 60e3), action: lim(30, 60e3), settings: lim(20, 60e3),
+    deploy: lim(5, 3600e3), deployNumber: lim(10, 3600e3), status: lim(120, 60e3), action: lim(30, 60e3), settings: lim(20, 60e3),
     challenge: lim(20, 3600e3), rollover: lim(6, 3600e3), settings: lim(20, 60e3), adminRead: lim(60, 60e3),
   };
   const planOf = (req) => planForProfile(req.userProfile, { isAdminEmail, isBusinessActive, isVerificationActive });
@@ -71,10 +71,16 @@ export function registerBotHostingRoutes(app, deps) {
   app.post("/api/bots/deploy", requireAuth, requireSiteOrigin, L.deploy, async (req, res) => {
     try {
       // The plan is resolved here from the account record. Anything the browser sends as "plan" is ignored.
-      const { label, phoneNumber } = req.body || {};
-      res.json(await botServiceFetch("/internal/bots/deploy", { method: "POST", body: JSON.stringify({ uid: req.uid, label, phoneNumber, plan: planOf(req), isAdmin: isAdminReq(req) }) }));
+      const { phoneNumber } = req.body || {};
+      res.json(await botServiceFetch("/internal/bots/deploy", { method: "POST", body: JSON.stringify({ uid: req.uid, phoneNumber, plan: planOf(req), isAdmin: isAdminReq(req) }) }));
     } catch (err) { send(res, err, "Could not create the server."); }
   });
+
+  // Deployment step: put a WhatsApp bot on one of the user's own (purchased) servers. The server decides the name; the browser only sends a number.
+  app.post("/api/bots/:id/deploy", requireAuth, requireSiteOrigin, L.deployNumber, withId(async (req, res, id) => {
+    const { phoneNumber } = req.body || {};
+    res.json(await botServiceFetch(`/internal/bots/${id}/deploy`, { method: "POST", body: JSON.stringify({ uid: req.uid, phoneNumber, isAdmin: isAdminReq(req) }) }));
+  }));
 
   app.get("/api/bots/:id/status", requireAuth, L.status, withId(async (req, res, id) => {
     res.set("Cache-Control", "no-store").json(await botServiceFetch(`/internal/bots/${id}/status?${q({ uid: req.uid, plan: planOf(req) })}`));
@@ -86,11 +92,11 @@ export function registerBotHostingRoutes(app, deps) {
     res.set("Cache-Control", "no-store").json(await botServiceFetch(`/internal/bots/${id}/settings?${q({ uid: req.uid })}`));
   }));
   app.post("/api/bots/:id/settings", requireAuth, requireSiteOrigin, L.settings, withId(async (req, res, id) => {
-    const { label, config } = req.body || {};
-    res.json(await botServiceFetch(`/internal/bots/${id}/settings`, { method: "POST", body: JSON.stringify({ uid: req.uid, label, config }) }));
+    const { config } = req.body || {}; // server names are assigned by the system; a "label" from the browser is ignored
+    res.json(await botServiceFetch(`/internal/bots/${id}/settings`, { method: "POST", body: JSON.stringify({ uid: req.uid, config }) }));
   }));
 
-  for (const action of ["stop", "start", "restart", "redeploy"]) {
+  for (const action of ["stop", "start", "restart", "redeploy", "repair", "unlink"]) {
     app.post(`/api/bots/:id/${action}`, requireAuth, requireSiteOrigin, L.action, withId(async (req, res, id) => {
       res.json(await botServiceFetch(`/internal/bots/${id}/${action}`, { method: "POST", body: JSON.stringify({ uid: req.uid }) }));
     }));

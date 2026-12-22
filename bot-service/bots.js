@@ -5,7 +5,7 @@ import { loadConfig, bridgeTokenFor } from "./config.js";
 import { HerokuClient, HerokuError } from "./heroku-api.js";
 import { SourceStoreError } from "./source-store.js";
 import { GitHubSourceStore } from "./github-source-store.js";
-import { BotStore, ACTIVE_STATUSES, publicBot } from "./bot-store.js";
+import { BotStore, ACTIVE_STATUSES, publicBot, sessionKeyFor } from "./bot-store.js";
 import { deriveBotState, makeRedactor, toDisplayLines, toUserLines, userSafeError, scrubForUser, summarizeBuildFailure } from "./log-status.js";
 import { clearSession } from "./session-store.js";
 import { normalizePlan, serverLimitFor, planHasExpiry, freeExpiryFrom, expiryFrom, expiryInfo, rolloverDecision, sweepAction, PLAN_LABELS, DAY_MS } from "./plans.js";
@@ -85,6 +85,8 @@ export class BotOrchestrator {
     const key = await this.deployApiKey();
     const vars = { PHONE_NUMBER: bot.phoneNumber, SELF_URL: bot.appUrl, ...this.config.passthroughValues, ...(bot.userConfig || {}) };
     if (this.config.session.mongoUri) vars.MONGODB_URI = this.config.session.mongoUri;
+    // Each server has its own WhatsApp session. Older servers have no session_id and keep using their phone number as the key.
+    if (bot.sessionId) vars.SESSION_ID = bot.sessionId;
     if (this.config.commandBridge) vars.ESTEAMS_BRIDGE_TOKEN = bridgeTokenFor(this.config, bot.appName);
     if (key) vars.ES_TEAMS_API_KEY = key;
     return vars;
@@ -110,9 +112,7 @@ export class BotOrchestrator {
     return bot.status;
   }
 
-  #cleanLabel(label) { return (label || "My Bot").toString().replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) || "My Bot"; }
-
-  async deployBot(uid, { label, phoneNumber } = {}, { plan = "free", isAdmin = false, durationDays = null } = {}) {
+  async deployBot(uid, { phoneNumber } = {}, { plan = "free", isAdmin = false, durationDays = null } = {}) {
     const cleanNumber = isValidPhoneNumber(phoneNumber);
     if (!cleanNumber) throw userError("Enter a valid phone number, digits only (with country code, no + or spaces).");
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(String(uid || ""))) throw userError("Invalid account.", 400);
@@ -132,7 +132,7 @@ export class BotOrchestrator {
 
     const id = crypto.randomBytes(12).toString("base64url");
     try {
-      await this.store.createDeployment({ id, uid, label: this.#cleanLabel(label), phoneNumber: cleanNumber, plan: effectivePlan, limit: serverLimitFor(effectivePlan), maxActive: this.config.maxActiveBots, sourceVersion: active, durationDays: effectivePlan === "premium" ? durationDays : null });
+      await this.store.createDeployment({ id, uid, phoneNumber: cleanNumber, plan: effectivePlan, limit: serverLimitFor(effectivePlan), maxActive: this.config.maxActiveBots, sourceVersion: active, durationDays: effectivePlan === "premium" ? durationDays : null });
     } catch (err) {
       if (err.code) throw userError(err.message, err.code === "global_cap" ? 503 : 400);
       this.log.error("Could not record deployment:", err.message);
@@ -142,6 +142,94 @@ export class BotOrchestrator {
     await this.store.audit({ actor: uid, actorRole: isAdmin ? "admin" : "user", action: "server.create", targetType: "server", targetId: id, ownerUid: uid, detail: { plan: effectivePlan, sourceVersion: active.versionNo } }).catch(() => {});
     this.kick();
     return { id };
+  }
+
+  #deployPrechecks() {
+    if (!this.heroku.usable) { this.log.error("Deploy refused: Heroku credentials are not usable."); throw generic503(); }
+    if (!this.sessionStorageReady()) { this.log.error("Deploy refused: BOT_SESSION_MONGODB_URI is not set, so WhatsApp sessions could not be persisted."); throw generic503(); }
+  }
+
+  /** Buys a server slot. No number, no name from the user, nothing is built yet. */
+  async createServerSlot(uid, { plan = "free", isAdmin = false, durationDays = null } = {}) {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(String(uid || ""))) throw userError("Invalid account.", 400);
+    const effectivePlan = isAdmin ? "admin" : normalizePlan(plan);
+    const id = crypto.randomBytes(12).toString("base64url");
+    let slot;
+    try {
+      slot = await this.store.createSlot({ id, uid, plan: effectivePlan, limit: serverLimitFor(effectivePlan), durationDays: effectivePlan === "premium" ? durationDays : null });
+    } catch (err) {
+      if (err.code) throw userError(err.message, 400);
+      this.log.error("Could not create server slot:", err.message);
+      throw userError("Could not add the server. Please try again.", 500);
+    }
+    await this.store.audit({ actor: uid, actorRole: isAdmin ? "admin" : "user", action: "server.slot_create", targetType: "server", targetId: id, ownerUid: uid, detail: { plan: effectivePlan, serverNo: slot.serverNo } }).catch(() => {});
+    return { id, serverNo: slot.serverNo, name: `Server ${slot.serverNo}` };
+  }
+
+  /** Deploys a WhatsApp bot onto one owned, empty slot with the given number. */
+  async deployToServer(uid, id, { phoneNumber } = {}, { isAdmin = false } = {}) {
+    const cleanNumber = isValidPhoneNumber(phoneNumber);
+    if (!cleanNumber) throw userError("Enter a valid phone number, digits only (with country code, no + or spaces).");
+    const bot = await this.getOwned(uid, id);
+    this.#assertUsable(bot);
+    if (bot.phase !== "empty" || bot.phoneNumber) throw userError("This server already has a bot on it. Use Re-pair, or unlink it to use another number.");
+    this.#deployPrechecks();
+    const active = await this.sourceStore.getActiveSourceVersion();
+    if (!active || !this.sourceStore.storageStatus().ready) {
+      this.log.error("Deploy refused: no validated GitHub bot repository is configured.");
+      throw userError("Deployment is temporarily unavailable while hosting is being set up. Please try again later.", 503);
+    }
+    const cutoff = this.now() - 3600 * 1000;
+    this.deployTimes = this.deployTimes.filter((t) => t > cutoff);
+    if (this.deployTimes.length >= this.config.deploysPerHour) throw userError("Too many servers were started recently. Please try again later.", 429);
+    let assigned;
+    try {
+      assigned = await this.withLock(id, () => this.store.assignNumber(id, uid, { phoneNumber: cleanNumber, maxActive: this.config.maxActiveBots, sourceVersion: active }));
+    } catch (err) {
+      if (err.code) throw userError(err.message, err.code === "global_cap" ? 503 : err.code === "not_found" ? 404 : 400);
+      this.log.error("Could not start deployment:", err.message);
+      throw userError("Could not start the deployment. Please try again.", 500);
+    }
+    this.deployTimes.push(this.now());
+    await this.#audit(assigned, uid, isAdmin ? "admin" : "user", "server.deploy", { sourceVersion: active.versionNo });
+    this.kick();
+    return { id, name: `Server ${assigned.serverNo}` };
+  }
+
+  /**
+   * Re-pair: clears THIS server's saved WhatsApp session on purpose and restarts it so it shows a fresh pairing code.
+   * Limited to 3 per server per hour; WhatsApp flags numbers that are linked over and over.
+   */
+  async repairBot(uid, id) {
+    const bot = await this.getOwned(uid, id);
+    return this.withLock(id, async () => {
+      const cur = await this.store.get(id);
+      this.#assertUsable(cur);
+      if (!cur.phoneNumber || cur.phase === "empty") throw userError("Choose a WhatsApp number in Deployment first.");
+      const since = this.now() - 3600 * 1000;
+      const recent = (await this.store.listAudit({ targetId: id, actions: ["server.repair"], limit: 10 })).filter((a) => a.at >= since).length;
+      if (recent >= 3) throw userError("This server was re-paired 3 times in the last hour. Wait a while before linking again to protect your number.", 429);
+      try { await this.clearSessionFn(this.config.session.mongoUri, sessionKeyFor(cur)); }
+      catch (err) { this.log.error(`Could not clear stored session for ${id}:`, err.message); throw userError("Could not clear the saved session. Please try again.", 500); }
+      await this.#restart(id, uid, "user", { action: "server.repair", force: false });
+      return { ok: true };
+    });
+  }
+
+  /** Unlinks the number from a server (session cleared, app stopped) so the slot can be used with another number. */
+  async unlinkBot(uid, id) {
+    const bot = await this.getOwned(uid, id);
+    return this.withLock(id, async () => {
+      const cur = await this.store.get(id);
+      if (!cur.phoneNumber || cur.phase === "empty") throw userError("This server has no number linked.");
+      await this.#scaleDown(cur);
+      try { await this.clearSessionFn(this.config.session.mongoUri, sessionKeyFor(cur)); }
+      catch (err) { this.log.error(`Could not clear stored session for ${id}:`, err.message); throw userError("Could not clear the saved session. Please try again.", 500); }
+      this.#clearLogCache(id);
+      await this.store.update(id, { phoneNumber: null, status: "unassigned", phase: "empty", pairingCode: null, pairingCodeAt: null, connectedAt: null, lastError: null, stoppedByUser: false, repairCount: 0, autoRestartDisabled: false, attempts: 0, nextCheckAt: 8.64e15, phaseStartedAt: this.now() });
+      await this.#audit(cur, uid, "user", "server.unlink");
+      return { ok: true };
+    });
   }
 
   async getOwned(uid, id) {
@@ -158,9 +246,11 @@ export class BotOrchestrator {
 
   async listBotsForUser(uid, plan = null) {
     if (plan) await this.syncPlanForUid(uid, plan, { actor: "system" });
-    return (await this.store.listForUid(uid)).map((b) => this.decorate(b));
+    return this.#byServerNo(await this.store.listForUid(uid)).map((b) => this.decorate(b));
   }
-  async adminListBotsForUser(uid) { return (await this.store.listForUid(uid)).map((b) => this.decorate(b, { admin: true })); }
+  /** Server 1, Server 2, ... in number order (rows without a number, if any, go last). */
+  #byServerNo(rows) { return [...rows].sort((a, b) => (a.serverNo ?? 1e9) - (b.serverNo ?? 1e9) || a.createdAt - b.createdAt); }
+  async adminListBotsForUser(uid) { return this.#byServerNo(await this.store.listForUid(uid)).map((b) => this.decorate(b, { admin: true })); }
   async adminListDeployingUsers() { return this.store.adminUserSummary(); }
   countActiveBots() { return this.store.countActive(); }
   countBotsForUser(uid) { return this.store.countForUid(uid); }
@@ -214,14 +304,6 @@ export class BotOrchestrator {
   adminRestartBot(id, adminId = "admin") { return this.getAny(id).then((b) => this.withLock(id, () => this.#restart(b.id, adminId, "admin", { force: true }))); }
   adminDeleteBot(id, adminId = "admin") { return this.getAny(id).then((b) => this.withLock(id, () => this.#delete(b.id, adminId, "admin"))); }
 
-  async renameBot(uid, id, label) {
-    const bot = await this.getOwned(uid, id);
-    const clean = this.#cleanLabel(label);
-    await this.store.update(bot.id, { label: clean });
-    await this.#audit(bot, uid, "user", "server.rename", {});
-    return { ok: true, label: clean };
-  }
-
   /** Only the allow-listed settings can ever be set; values are validated and applied to the Heroku app on the next restart. */
   async updateUserConfig(uid, id, input) {
     const bot = await this.getOwned(uid, id);
@@ -274,6 +356,7 @@ export class BotOrchestrator {
   async #stop(id, actor, role) {
     const bot = await this.store.get(id);
     if (!bot) throw userError("Server not found.", 404);
+    if (bot.phase === "empty") throw userError("Nothing is deployed on this server yet.");
     await this.#scaleDown(bot);
     await this.store.update(id, { status: "stopped", phase: "stopped", stoppedByUser: true, pairingCode: null, pairingCodeAt: null, nextCheckAt: this.now() + 3600 * 1000 });
     this.#clearLogCache(id);
@@ -292,6 +375,7 @@ export class BotOrchestrator {
     const bot = await this.store.get(id);
     if (!bot) throw userError("Server not found.", 404);
     if (!force) this.#assertUsable(bot);
+    if (bot.phase === "empty" || !bot.phoneNumber) throw userError("Choose a WhatsApp number in Deployment first.");
     if (!this.heroku.usable) throw generic503();
     const now = this.now();
     const fresh = { stoppedByUser: false, lastError: null, pairingCode: null, pairingCodeAt: null, repairCount: 0, autoRestartDisabled: false, attempts: 0, phaseStartedAt: now, nextCheckAt: now };
@@ -319,6 +403,7 @@ export class BotOrchestrator {
     const bot = await this.store.get(id);
     if (!bot) throw userError("Server not found.", 404);
     this.#assertUsable(bot);
+    if (bot.phase === "empty" || !bot.phoneNumber) throw userError("Choose a WhatsApp number in Deployment first.");
     if (!this.heroku.usable) throw generic503();
     const active = await this.sourceStore.getActiveSourceVersion();
     if (!active) throw userError("There is no bot source available to redeploy right now. Please try again later.", 503);
@@ -334,7 +419,7 @@ export class BotOrchestrator {
     const bot = await this.store.get(id);
     if (!bot) throw userError("Server not found.", 404);
     if (bot.appName) await this.#heroku(() => this.heroku.deleteApp(bot.appName));
-    try { await this.clearSessionFn(this.config.session.mongoUri, bot.phoneNumber); }
+    try { const key = sessionKeyFor(bot); if (key) await this.clearSessionFn(this.config.session.mongoUri, key); }
     catch (err) { this.log.error(`Could not clear stored session for ${id}:`, err.message); }
     await this.store.delete(id);
     this.#clearLogCache(id);
@@ -489,7 +574,7 @@ export class BotOrchestrator {
     try {
       for (let hops = 0; hops < 8; hops++) {
         const bot = await this.store.get(id);
-        if (!bot || ["failed", "stopped"].includes(bot.phase) || bot.stoppedByUser) return;
+        if (!bot || ["failed", "stopped", "empty"].includes(bot.phase) || bot.stoppedByUser) return;
         if (bot.nextCheckAt > this.now() + 1500 && hops > 0) return;
         let outcome;
         try {
@@ -707,7 +792,7 @@ export class BotOrchestrator {
     }
 
     // Bans / WhatsApp refusals / repeated disconnects: stop the dyno so it does not keep re-attempting to link.
-    if (status === "disconnected" || (status === "needs_repair" && bot.repairCount >= this.config.maxAutoRepairs)) {
+    if (status === "disconnected" || (status === "needs_repair" && (derived.autoRestartDisabled || bot.repairCount >= this.config.maxAutoRepairs))) {
       await this.heroku.updateFormation(bot.appName, "web", { quantity: 0 }).catch(() => {});
       await this.store.update(bot.id, { ...patch, status, phase: "stopped", nextCheckAt: now + 3600 * 1000 });
       return null;

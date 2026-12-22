@@ -99,8 +99,25 @@ function parseChannelLink(link) {
   return { invite: match[1], serverId: match[2] || null };
 }
 
+// Uses the bot template's hardened channel client when present (it never feeds non-JSON bytes to JSON.parse and reports
+// unsupported answers honestly). Older templates fall back to the library call, with the same error translation.
+function loadChannelClient() {
+  try { return require(path.join(__dirname, "lib", "newsletter.js")); } catch (err) {
+    if (err && err.code === "MODULE_NOT_FOUND" && /newsletter\.js/.test(String(err.message))) return null;
+    throw err;
+  }
+}
+
 async function channelJidFor(sock, invite) {
-  const meta = await sock.newsletterMetadata("invite", invite);
+  const client = loadChannelClient();
+  let meta;
+  try {
+    meta = client ? await client.newsletterMetadata(sock, "invite", invite) : await sock.newsletterMetadata("invite", invite);
+  } catch (err) {
+    const text = client ? client.describeChannelError(err) : String((err && err.message) || err);
+    if (/not valid JSON|Unexpected token/i.test(text)) throw new Error("WhatsApp answered in a format this bot cannot read, so the channel could not be looked up. Nothing was sent.");
+    throw new Error(text);
+  }
   const jid = meta && (meta.id || meta.jid);
   if (!jid) throw new Error("Could not resolve that channel.");
   return jid;

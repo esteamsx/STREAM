@@ -60,7 +60,7 @@ input{font-family:inherit}
 .ad-back svg{width:18px;height:18px}
 .ad-nav-title{font-family:var(--font-display);font-weight:700;font-size:.95rem}
 
-.ad-dashboard{width:min(1760px,100%);margin:0 auto;padding:14px 24px 36px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:22px;align-items:start;position:relative;z-index:1}
+.ad-dashboard{width:min(1480px,100%);margin:0 auto;padding:14px 24px 36px;display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:start;position:relative;z-index:1}
 .ad-sidebar{
   position:sticky;top:78px;align-self:start;display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:18px;
   background:linear-gradient(155deg,rgba(255,255,255,.13),rgba(255,255,255,.025) 44%,rgba(255,255,255,.06)),rgba(18,20,32,.58);
@@ -77,7 +77,7 @@ input{font-family:inherit}
 .ad-wrap>.ad-section-label{margin:8px 0 0}
 .ad-wrap>.ad-card{min-width:0;margin-bottom:0}
 #weeklyActivityReviewCard,#adsCard,#promoReviewsCard,#botsCard{grid-column:1/-1}
-@media(max-width:1080px){.ad-dashboard{grid-template-columns:190px minmax(0,1fr);gap:16px;padding-right:16px;padding-left:16px}}
+@media(max-width:1080px){.ad-dashboard{gap:16px;padding-right:16px;padding-left:16px}}
 @media(max-width:820px){
   .ad-dashboard{display:block;padding:0 14px 24px}
   .ad-sidebar{position:sticky;top:58px;z-index:9;flex-direction:row;align-items:center;gap:6px;margin:8px 0 0;padding:7px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:15px}
@@ -778,6 +778,44 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
 .aa-chart .bar:hover{opacity:.8}
 .aa-skel{height:64px;border-radius:12px;background:linear-gradient(90deg,var(--card2),var(--dark3),var(--card2));background-size:200% 100%;animation:aaSk 1.4s linear infinite}
 @keyframes aaSk{to{background-position:-200% 0}}
+
+/* ---- category navigation (replaces the long single-column scroll) ---- */
+.ad-cats{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;scroll-margin-top:72px}
+.ad-cat{
+  --cat:var(--accent);position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:9px;text-align:left;color:var(--text);
+  min-height:118px;padding:14px;border-radius:16px;border:1px solid rgba(255,255,255,.16);overflow:hidden;font-family:inherit;cursor:pointer;
+  background:linear-gradient(155deg,rgba(255,255,255,.1),rgba(255,255,255,.02) 40%,rgba(255,255,255,.04) 100%),rgba(255,255,255,.045);
+  box-shadow:0 12px 30px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.12);
+  transition:transform .25s var(--ease),border-color .25s var(--ease),box-shadow .25s var(--ease);
+}
+:root[data-theme="light"] .ad-cat{background:linear-gradient(155deg,rgba(255,255,255,.5),rgba(255,255,255,.16) 40%,rgba(255,255,255,.24) 100%);border:1px solid rgba(255,255,255,.55);box-shadow:0 12px 30px rgba(20,20,28,.09),inset 0 1px 0 rgba(255,255,255,.6)}
+.ad-cat::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--cat) 24%,transparent),transparent 62%);opacity:.8;transition:opacity .25s var(--ease)}
+.ad-cat>*{position:relative}
+.ad-cat:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--cat) 55%,transparent)}
+.ad-cat:active{transform:scale(.985)}
+.ad-cat.active{border-color:var(--cat);box-shadow:0 12px 34px color-mix(in srgb,var(--cat) 28%,transparent),inset 0 1px 0 rgba(255,255,255,.16)}
+.ad-cat.active::before{opacity:1}
+.ad-cat-ico{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--cat);background:color-mix(in srgb,var(--cat) 16%,transparent);border:1px solid color-mix(in srgb,var(--cat) 40%,transparent)}
+.ad-cat-ico svg{width:19px;height:19px}
+.ad-cat-title{display:block;font-family:var(--font-display);font-weight:700;font-size:.95rem;line-height:1.2}
+.ad-cat-sub{display:block;font-size:.72rem;color:var(--muted);line-height:1.35;margin-top:3px}
+.ad-cat-count{margin-top:auto;font-size:.64rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:20px;background:rgba(255,255,255,.08);color:var(--muted)}
+.ad-cat.active .ad-cat-count{background:color-mix(in srgb,var(--cat) 20%,transparent);color:var(--cat)}
+.ad-cat-empty{grid-column:1/-1;text-align:center;color:var(--muted);font-size:.84rem;padding:26px 10px}
+.ad-wrap.ad-cat-mode>.ad-section-label{display:none}
+.ad-wrap.ad-cat-mode>.ad-card[data-ad-cat]:not([data-ad-active]){display:none}
+@media(max-width:820px){.ad-cats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ad-cat{min-height:104px;padding:12px}}
+@media(max-width:620px){
+  /* once a category is open on a phone the boxes shrink to a swipeable strip so the content starts right below */
+  .ad-cats.has-active{display:flex;overflow-x:auto;gap:8px;padding:2px 2px 6px;scrollbar-width:none;overscroll-behavior-x:contain;position:sticky;top:58px;z-index:9;margin:0 -2px}
+  .ad-cats.has-active::-webkit-scrollbar{display:none}
+  .ad-cats.has-active .ad-cat{flex:0 0 auto;min-height:0;flex-direction:row;align-items:center;gap:8px;padding:8px 12px;border-radius:13px}
+  .ad-cats.has-active .ad-cat-sub,.ad-cats.has-active .ad-cat-count{display:none}
+  .ad-cats.has-active .ad-cat-ico{width:26px;height:26px;border-radius:8px}
+  .ad-cats.has-active .ad-cat-ico svg{width:15px;height:15px}
+  .ad-cats.has-active .ad-cat-title{font-size:.78rem;white-space:nowrap}
+}
+@media(prefers-reduced-motion:reduce){.ad-cat{transition:none}}
 </style>
 </head>
 <body>
@@ -797,15 +835,6 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
 </div>
 
 <div class="ad-dashboard">
-  <nav class="ad-sidebar" aria-label="Admin sections">
-    <div class="ad-sidebar-label">Workspace</div>
-    <a class="ad-sidebar-link" href="#adminOverview">Overview</a>
-    <a class="ad-sidebar-link" href="#adminPlatform">Platform</a>
-    <a class="ad-sidebar-link" href="#adminFinance">Finance &amp; Rewards</a>
-    <a class="ad-sidebar-link" href="#adminModeration">Users &amp; Moderation</a>
-    <a class="ad-sidebar-link" href="#adminBots">Bot Deployments</a>
-    <a class="ad-sidebar-link" href="#businessPremiumUsers">Business Premium Users</a>
-  </nav>
   <main class="ad-dashboard-main">
 <div class="ad-wrap">
 
@@ -1347,6 +1376,81 @@ body:has(#adsOverlay.show) .ad-analytics-fab{opacity:0;pointer-events:none}
 </div>
   </main>
 </div>
+
+<script nonce="__CSP_NONCE__">
+/* Admin category navigation. It only decides which existing cards are visible; no card is moved, removed or re-rendered. */
+(function(){
+  var ICON = {
+    platform:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
+    coins:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.5 9.8c0-1 1.1-1.8 2.5-1.8s2.5.8 2.5 1.8-1.1 1.6-2.5 1.9-2.5.9-2.5 1.9S10.6 15.4 12 15.4s2.5-.8 2.5-1.8"/>',
+    payments:'<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10.5h18M7 15h3"/>',
+    business:'<rect x="3" y="7.5" width="18" height="12" rx="2"/><path d="M9 7.5V6a2 2 0 012-2h2a2 2 0 012 2v1.5M3 13h18"/>',
+    moderation:'<path d="M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.500-7.5-5-7.5-9.500V6L12 3z"/><path d="M9 12l2.200 2.200L15.500 10"/>',
+    channels:'<path d="M4 11v3a1 1 0 001 1h2l5 4V6L7 10H5a1 1 0 00-1 1z"/><path d="M16 9a4.500 4.500 0 010 6M18.500 6.500a8 8 0 010 11"/>',
+    bots:'<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4.500M9 13h.01M15 13h.01M9.500 16.500h5"/><circle cx="12" cy="3.600" r=".9"/>'
+  };
+  var CATS = [
+    { id:'platform',   title:'Platform',          sub:'Maintenance, page locks, push, activity and achievements', color:'#00E0FF', cards:['maintenanceCard','pageLocksCard','pushCard','weeklyActivityReviewCard','achAdminCard'] },
+    { id:'coins',      title:'Coins & Rewards',   sub:'Coin balances, bonus codes and giveaways',                 color:'#F5C518', cards:['coinsCard','fakeCoinsCard','bonusCard','giveawayCard'] },
+    { id:'payments',   title:'Payments & Codes',  sub:'Plan codes, withdrawals and crypto deposits',              color:'#12C48B', cards:['tpCodeCard','movieApiCodeCard','withdrawalsCard','cryptoDepositsCard'] },
+    { id:'business',   title:'Business',          sub:'Business verification and Business Premium users',         color:'#a98bff', cards:['businessCard','businessPremiumUsers'] },
+    { id:'moderation', title:'Users & Moderation',sub:'Accounts, bans, verification, reviews, face IDs, devices', color:'#FF3B5C', cards:['usersCard','bannedCard','verifyCard','promoReviewsCard','faceIdsCard','deviceBansCard'] },
+    { id:'channels',   title:'Channels & Ads',    sub:'Channel reactions, channel service and advertising',       color:'#ff5cb8', cards:['crlogCard','csCard','adsCard'] },
+    { id:'bots',       title:'Bot Deployments',   sub:'Servers, bot source, deployment and database storage',     color:'#7c5cff', cards:['botsCard','srcCard','storageCard','dbUsageCard'] }
+  ];
+  var wrap = document.querySelector('.ad-wrap'), hero = document.getElementById('adminOverview');
+  if (!wrap || !hero) return;
+  var KEY = 'esAdminCategory', cards = {}, boxes = {};
+  var found = 0;
+  CATS.forEach(function(c){
+    c.els = c.cards.map(function(id){ return document.getElementById(id); }).filter(Boolean);
+    c.els.forEach(function(el){ el.setAttribute('data-ad-cat', c.id); cards[el.id] = c.id; });
+    found += c.els.length;
+  });
+  if (!found) return; // markup changed unexpectedly: leave every card visible
+
+  var nav = document.createElement('div'); nav.className = 'ad-cats'; nav.id = 'adCats'; nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'Admin categories');
+  CATS.forEach(function(c){
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'ad-cat'; b.style.setProperty('--cat', c.color); b.setAttribute('aria-pressed', 'false'); b.dataset.cat = c.id;
+    b.innerHTML = '<span class="ad-cat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICON[c.id] + '</svg></span>' +
+      '<span><span class="ad-cat-title"></span><span class="ad-cat-sub"></span></span><span class="ad-cat-count"></span>';
+    b.querySelector('.ad-cat-title').textContent = c.title; b.querySelector('.ad-cat-sub').textContent = c.sub;
+    b.querySelector('.ad-cat-count').textContent = c.els.length + (c.els.length === 1 ? ' section' : ' sections');
+    b.addEventListener('click', function(){ setCat(active === c.id ? null : c.id, true); });
+    nav.appendChild(b); boxes[c.id] = b;
+  });
+  var empty = document.createElement('div'); empty.className = 'ad-cat-empty'; empty.id = 'adCatEmpty'; empty.textContent = 'Choose a category above to open its tools.';
+  hero.insertAdjacentElement('afterend', nav); nav.insertAdjacentElement('afterend', empty);
+  wrap.classList.add('ad-cat-mode');
+
+  var active = null;
+  function setCat(id, scroll){
+    if (id && !boxes[id]) id = null;
+    active = id;
+    Object.keys(cards).forEach(function(cid){ var el = document.getElementById(cid); if (!el) return; if (cards[cid] === id) el.setAttribute('data-ad-active', ''); else el.removeAttribute('data-ad-active'); });
+    CATS.forEach(function(c){ var on = c.id === id; boxes[c.id].classList.toggle('active', on); boxes[c.id].setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    nav.classList.toggle('has-active', !!id); empty.hidden = !!id;
+    if (id) requestAnimationFrame(function(){ var b = boxes[id]; if (nav.scrollWidth > nav.clientWidth + 2) nav.scrollLeft = Math.max(0, b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2); });
+    try { if (id) localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch (e) {}
+    if (scroll && id) { var first = document.querySelector('.ad-wrap > .ad-card[data-ad-active]'); if (first) setTimeout(function(){ var r = nav.getBoundingClientRect(); window.scrollTo({ top: Math.max(0, window.scrollY + r.top - 66), behavior: 'smooth' }); }, 30); }
+  }
+
+  var ANCHORS = { adminPlatform:'platform', adminFinance:'coins', adminModeration:'moderation', adminBots:'bots', businessPremiumUsers:'business', 'fake-coins':'coins' };
+  function catFromHash(){
+    var h = (location.hash || '').replace(/^#/, '');
+    if (!h) return undefined;
+    if (/^business=/.test(h) || h.indexOf('business-premium-users') !== -1) return 'business';
+    if (h === 'adminOverview') return null;
+    if (ANCHORS[h]) return ANCHORS[h];
+    if (cards[h]) return cards[h];
+    return undefined;
+  }
+  function fromHash(){ var c = catFromHash(); if (c === undefined) return false; setCat(c, false); return true; }
+  window.addEventListener('hashchange', fromHash);
+  if (!fromHash()) { var saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {} setCat(saved && boxes[saved] ? saved : null, false); }
+  window.__adminSetCategory = setCat;
+})();
+</script>
 
 <div class="ad-overlay" id="dbUsageOverlay" role="dialog" aria-modal="true" aria-label="Database usage">
   <div class="ad-modal ad-modal-wide">

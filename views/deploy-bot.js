@@ -256,6 +256,60 @@ input{font-family:inherit}
 .db-overlay-card.wide{max-width:400px}
 .db-overlay-card altcha-widget{display:block;margin:0 0 14px}
 
+/* ---- Servers / Deployment navigation + glass sheets ---- */
+.db-nav-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+.db-navbox{
+  position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:12px;text-align:left;color:inherit;min-height:150px;padding:18px;
+  border-radius:16px;border:1px solid rgba(255,255,255,.16);overflow:hidden;
+  background:linear-gradient(155deg,rgba(255,255,255,.1),rgba(255,255,255,.02) 40%,rgba(255,255,255,.04) 100%),rgba(255,255,255,.045);
+  box-shadow:0 16px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.12);
+  transition:transform .25s var(--ease),border-color .25s var(--ease),box-shadow .25s var(--ease);
+}
+:root[data-theme="light"] .db-navbox{background:linear-gradient(155deg,rgba(255,255,255,.5),rgba(255,255,255,.16) 40%,rgba(255,255,255,.24) 100%);border:1px solid rgba(255,255,255,.55);box-shadow:0 16px 40px rgba(20,20,28,.1),inset 0 1px 0 rgba(255,255,255,.6)}
+.db-navbox::before{content:"";position:absolute;inset:0;opacity:.9;pointer-events:none;transition:opacity .25s var(--ease)}
+.db-navbox-servers::before{background:radial-gradient(120% 90% at 0% 0%,rgba(0,224,255,.2),transparent 60%)}
+.db-navbox-deploy::before{background:radial-gradient(120% 90% at 100% 0%,rgba(124,92,255,.26),transparent 60%)}
+.db-navbox:hover{transform:translateY(-2px)}
+.db-navbox-servers:hover{border-color:rgba(0,224,255,.5)}
+.db-navbox-deploy:hover{border-color:rgba(124,92,255,.6)}
+.db-navbox:active{transform:scale(.985)}
+.db-navbox>*{position:relative}
+.db-navbox-icon{width:44px;height:44px;border-radius:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.db-navbox-servers .db-navbox-icon{background:rgba(0,224,255,.14);border:1px solid rgba(0,224,255,.35);color:var(--accent)}
+.db-navbox-deploy .db-navbox-icon{background:rgba(124,92,255,.18);border:1px solid rgba(124,92,255,.45);color:#b9a6ff}
+.db-navbox-icon svg{width:22px;height:22px}
+.db-navbox-title{display:block;font-family:var(--font-display);font-weight:700;font-size:1.08rem}
+.db-navbox-sub{display:block;font-size:.76rem;color:var(--muted);line-height:1.4;margin-top:3px}
+.db-navbox-badge{margin-top:auto;font-size:.68rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:3px 10px;border-radius:20px;background:rgba(255,255,255,.08);color:var(--text)}
+.db-sheet-overlay{align-items:flex-end}
+.db-sheet{max-width:560px;max-height:88vh;overflow-y:auto;overscroll-behavior:contain;transform:translateY(24px) scale(.98);transition:transform .35s var(--ease);padding:20px}
+.db-overlay.show .db-sheet{transform:none}
+.db-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.db-sheet-head .db-overlay-title{margin-bottom:0}
+.db-sheet-close{width:32px;height:32px;border-radius:50%;border:1px solid var(--border-strong);background:var(--card2);color:var(--text);font-size:1.1rem;line-height:1;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.db-sheet-close:hover{color:var(--accent);border-color:var(--accent)}
+.db-sheet-sub{font-size:.8rem;color:var(--muted);margin-bottom:14px}
+.db-seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--dark3);border:1px solid var(--border);margin-bottom:14px}
+.db-seg button{flex:1;border:none;background:none;color:var(--muted);font-size:.8rem;font-weight:700;padding:9px 8px;border-radius:9px;transition:all .2s var(--ease)}
+.db-seg button.active{background:var(--card2);color:var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.db-status-unassigned{background:rgba(124,92,255,.18);color:#b9a6ff}
+.db-slot-ico{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:rgba(0,224,255,.12);color:var(--accent);font-family:var(--font-mono);font-size:.8rem;font-weight:700;flex-shrink:0}
+.db-info{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.db-info div{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:9px 11px;font-size:.72rem;color:var(--muted);min-width:0}
+.db-info b{display:block;color:var(--text);font-size:.84rem;font-weight:600;margin-top:2px;overflow-wrap:anywhere;line-height:1.3}
+.db-step{display:flex;align-items:center;gap:8px;font-size:.74rem;color:var(--muted);margin:0 0 12px}
+.db-step button{background:none;border:none;color:var(--accent);font-weight:700;font-size:.74rem;padding:0}
+.db-note{font-size:.78rem;color:var(--muted);background:rgba(245,166,35,.08);border:1px solid rgba(245,166,35,.25);border-radius:10px;padding:10px 12px;margin:10px 0;line-height:1.45}
+@media (max-width:600px){
+  .db-nav-grid{gap:10px}
+  .db-navbox{min-height:132px;padding:14px}
+  .db-navbox-title{font-size:1rem}
+  .db-sheet-overlay{padding:0}
+  .db-sheet{max-width:none;max-height:92vh;border-radius:20px 20px 0 0;padding:18px 16px 24px}
+}
+@media (max-width:360px){.db-nav-grid{grid-template-columns:1fr}.db-navbox{min-height:0}}
+@media (prefers-reduced-motion:reduce){.db-navbox,.db-sheet,.db-overlay{transition:none}}
+
 </style>
 </head>
 <body>
@@ -289,32 +343,18 @@ input{font-family:inherit}
       </div>
     </div>
 
-    <div class="db-card">
-      <div class="db-card-title">Create a server</div>
-      <div class="db-card-sub">Choose how long you want the server to run. Premium servers stop when their term ends and never renew automatically.</div>
-      <form id="deployForm">
-        <div class="db-field">
-          <label class="db-label" for="planSelect">Server duration</label>
-          <select class="db-plan-select" id="planSelect"><option value="">Loading plans…</option></select>
-          <div class="db-plan-panel" id="planPanel"></div>
-          <div class="db-selection-note" id="planNote">Loading verified provider plans…</div>
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="botLabel">Server label</label>
-          <input class="db-input" id="botLabel" maxlength="60" placeholder="e.g. My WhatsApp bot" autocomplete="off">
-        </div>
-        <div class="db-field">
-          <label class="db-label" for="botNumber">WhatsApp number</label>
-          <input class="db-input" id="botNumber" placeholder="e.g. 2348012345678" autocomplete="off" inputmode="numeric">
-          <div class="db-hint">Digits only, with country code, no + or spaces. You'll get a pairing code to enter in WhatsApp → Linked Devices → Link with phone number.</div>
-        </div>
-        <button type="submit" class="db-btn" id="deployBtn">Create server</button>
-        <div class="db-hint" id="deployReason" style="margin-top:8px"></div>
-        <div class="db-err" id="deployErr"></div>
-      </form>
+    <div class="db-nav-grid">
+      <button type="button" class="db-navbox db-navbox-servers" id="navServers">
+        <span class="db-navbox-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></span>
+        <span><span class="db-navbox-title">Servers</span><span class="db-navbox-sub">Buy a server, or view and manage the ones you own.</span></span>
+        <span class="db-navbox-badge" id="navServersBadge">…</span>
+      </button>
+      <button type="button" class="db-navbox db-navbox-deploy" id="navDeploy">
+        <span class="db-navbox-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3.5 1.5 6 5 6 9l-3 3H9l-3-3c0-4 2.5-7.500 6-9z"/><circle cx="12" cy="10" r="1.6"/><path d="M9 18l-1 3 4-2 4 2-1-3"/></svg></span>
+        <span><span class="db-navbox-title">Deployment</span><span class="db-navbox-sub">Pick a server, enter your WhatsApp number and get a pairing code.</span></span>
+        <span class="db-navbox-badge" id="navDeployBadge">…</span>
+      </button>
     </div>
-
-    <div id="botsList"><div class="db-skel"></div><div class="db-skel"></div></div>
 
     <a class="db-card db-link-card" href="/channel-react">
       <div class="db-link-body">
@@ -349,6 +389,45 @@ input{font-family:inherit}
 
 </div>
 
+<div class="db-overlay db-sheet-overlay" id="serversOverlay">
+  <div class="db-overlay-card db-sheet" role="dialog" aria-modal="true" aria-labelledby="serversTitle">
+    <div class="db-sheet-head">
+      <div class="db-overlay-title" id="serversTitle">Servers</div>
+      <button type="button" class="db-sheet-close" id="serversClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="db-sheet-sub" id="serversSub">Loading…</div>
+    <div class="db-seg" id="serversSeg">
+      <button type="button" data-seg="mine" class="active">My servers</button>
+      <button type="button" data-seg="buy">Buy a server</button>
+    </div>
+    <div id="serversMine"><div id="botsList"><div class="db-skel"></div><div class="db-skel"></div></div></div>
+    <div id="serversBuy" hidden>
+      <form id="deployForm">
+        <div class="db-field">
+          <label class="db-label" for="planSelect">Server duration</label>
+          <select class="db-plan-select" id="planSelect"><option value="">Loading plans…</option></select>
+          <div class="db-plan-panel" id="planPanel"></div>
+          <div class="db-selection-note" id="planNote">Loading verified provider plans…</div>
+        </div>
+        <div class="db-hint" style="margin:0 0 12px">Each server is one deployment slot and is named automatically (Server 1, Server 2, …). You choose the WhatsApp number later, under Deployment.</div>
+        <button type="submit" class="db-btn" id="deployBtn">Buy server</button>
+        <div class="db-hint" id="deployReason" style="margin-top:8px"></div>
+        <div class="db-err" id="deployErr"></div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="db-overlay db-sheet-overlay" id="deployOverlay">
+  <div class="db-overlay-card db-sheet" role="dialog" aria-modal="true" aria-labelledby="deployTitle">
+    <div class="db-sheet-head">
+      <div class="db-overlay-title" id="deployTitle">Deployment</div>
+      <button type="button" class="db-sheet-close" id="deployClose" aria-label="Close">&times;</button>
+    </div>
+    <div id="deployBody"></div>
+  </div>
+</div>
+
 <div class="db-overlay" id="confirmOverlay">
   <div class="db-overlay-card">
     <div class="db-overlay-title" id="confirmTitle">Are you sure?</div>
@@ -378,14 +457,14 @@ input{font-family:inherit}
   var STATUS_LABELS = {
     downloading:'Preparing', extracting:'Preparing', starting:'Starting', installing:'Deploying', pairing:'Awaiting pairing',
     connected:'Running', reconnecting:'Reconnecting', stopped:'Stopped', crashed:'Failed', needs_repair:'Needs re-pair',
-    disconnected:'Disconnected', expired:'Expired'
+    disconnected:'Disconnected', expired:'Expired', unassigned:'Not deployed'
   };
   var DEPLOYING = ['downloading','extracting','installing','starting','reconnecting'];
   var ACTIVE = ['downloading','extracting','installing','starting','pairing','connected','reconnecting'];
   var STAGES = [['downloading','Prepare'],['installing','Deploy'],['starting','Start'],['pairing','Pair']];
   var DAY = 86400000, HOUR = 3600000;
 
-  var state = { bots: [], cap: null, current: null, tab: 'overview', logTimer: null, tickTimer: null, listTimer: null, rolloverBot: null, catalog: null, entitlements: {}, planId: null };
+  var state = { overlay: null, seg: 'mine', deployId: null, deployTimer: null, deployBusy: false, bots: [], cap: null, current: null, tab: 'overview', logTimer: null, tickTimer: null, listTimer: null, rolloverBot: null, catalog: null, entitlements: {}, planId: null };
 
   function $(id){ return document.getElementById(id); }
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -409,7 +488,7 @@ input{font-family:inherit}
     o.addEventListener('click', function(e){ if (e.target === o) close(); }, { once: true });
     nok.addEventListener('click', function(){ close(); onConfirm(); });
   }
-  function maskNumber(n){ n = String(n || ''); return n.length <= 6 ? n : n.slice(0, 3) + '••••' + n.slice(-3); }
+  function maskNumber(n){ n = String(n || ''); if (!n) return 'Not linked'; return n.length <= 6 ? n : n.slice(0, 3) + '••••' + n.slice(-3); }
   function fmtDateTime(ms){ return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); }
   function fmtUptime(ms){
     var m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
@@ -456,23 +535,23 @@ input{font-family:inherit}
   function statusBadge(b){
     var m = modeOf(b); var s = el('span', 'db-status db-status-' + m, STATUS_LABELS[m] || m); return s;
   }
-  function serverCard(b){
+  function serverCard(b, target){
     var card = el('button', 'db-server'); card.type = 'button';
     var head = el('div', 'db-bot-head'); head.style.marginBottom = '0';
-    head.appendChild(el('div', 'db-bot-name', b.label)); head.appendChild(statusBadge(b)); card.appendChild(head);
+    head.appendChild(el('span', 'db-slot-ico', String(b.serverNo || '#'))); head.appendChild(el('div', 'db-bot-name', b.label)); head.appendChild(statusBadge(b)); card.appendChild(head);
     var meta = el('div', 'db-server-meta');
     function kv(k, v){ var s = el('span'); s.appendChild(document.createTextNode(k + ' ')); s.appendChild(el('b', null, v)); meta.appendChild(s); }
-    kv('ID', b.id.slice(0, 8)); kv('Number', maskNumber(b.phoneNumber)); kv('Plan', b.planLabel || 'Free');
+    kv('Number', maskNumber(b.phoneNumber)); kv('Plan', b.planLabel || 'Free');
     if (b.status === 'connected' && b.connectedAt && modeOf(b) !== 'expired') kv('Uptime', fmtUptime(Date.now() - b.connectedAt));
     card.appendChild(meta);
     var ev = expiryView(b);
     if (ev) { var chip = el('div', 'db-exp db-exp-' + ev.level, ev.text); chip.dataset.expFor = b.id; card.appendChild(chip); }
-    card.addEventListener('click', function(){ location.hash = '#/server/' + b.id; });
+    card.addEventListener('click', function(){ location.hash = (target || '#/server/') + b.id; });
     return card;
   }
   function renderList(){
     var list = $('botsList'); list.innerHTML = '';
-    if (!state.bots.length) { list.appendChild(el('div', 'db-card db-empty', 'No servers yet. Create your first one above.')); return; }
+    if (!state.bots.length) { var empty = el('div', 'db-empty', 'You have no servers yet.'); var go = el('button', 'db-btn', 'Buy your first server'); go.type = 'button'; go.addEventListener('click', function(){ location.hash = '#/servers/buy'; }); empty.appendChild(go); list.appendChild(empty); return; }
     state.bots.forEach(function(b){ list.appendChild(serverCard(b)); });
   }
   function renderPlan(){
@@ -481,13 +560,14 @@ input{font-family:inherit}
     $('planLine').textContent = c.planLabel + ' plan · ' + c.mine + ' of ' + limit + ' server' + (limit === 1 ? '' : 's') + ' used';
     var chip = $('planChip'); chip.hidden = false; chip.className = 'db-chip db-chip-' + c.plan; chip.textContent = c.planLabel;
     $('capLabel').textContent = c.mine + '/' + limit;
+    $('serversSub').textContent = c.mine + ' of ' + limit + ' server' + (limit === 1 ? '' : 's') + ' used on the ' + c.planLabel + ' plan.';
     var atCap = c.maxMine != null && c.mine >= c.maxMine;
     var btn = $('deployBtn'); btn.disabled = atCap; btn.classList.toggle('db-btn-dead', atCap);
     $('deployReason').textContent = atCap ? 'Your ' + c.planLabel + ' plan allows ' + c.maxMine + ' server' + (c.maxMine === 1 ? '' : 's') + '. Delete one' + (c.plan === 'free' ? ', or upgrade to Premium (5 servers) or Business Premium (15 servers).' : ' to add another.') : (c.plan === 'free' ? 'Free servers run for 5 days and can be rolled over when 3 days or less remain. Premium servers never expire.' : '');
   }
   function loadDash(){
     return Promise.all([api('GET', '/api/bots'), api('GET', '/api/bots/cap')]).then(function(r){
-      state.bots = r[0].bots || []; state.cap = r[1]; renderList(); renderPlan(); scheduleList();
+      state.bots = r[0].bots || []; state.cap = r[1]; renderList(); renderPlan(); renderNavBadges(); refreshOverlays(); scheduleList();
     }).catch(function(){ scheduleList(true); });
   }
   function scheduleList(failed){
@@ -501,12 +581,13 @@ input{font-family:inherit}
     var btn = $('deployBtn'), err = $('deployErr'); err.classList.remove('show');
     var selected = state.catalog && state.catalog.plans && state.catalog.plans.find(function(p){ return p.id === state.planId; });
     if (!selected || !selected.available) { err.textContent = 'Select an available provider plan first.'; err.classList.add('show'); return; }
-    btn.disabled = true; var original = btn.textContent; btn.innerHTML = '<span class="db-mini-spinner"></span> Claiming…';
-    var request = api('POST', '/api/server-claims', { planId: selected.id, label: $('botLabel').value, phoneNumber: $('botNumber').value });
-    var timeout = new Promise(function(_, reject){ setTimeout(function(){ reject(new Error('Deployment could not be started. Please try again shortly. Any coins charged will be refunded.')); }, 20000); });
+    btn.disabled = true; var original = btn.textContent; btn.innerHTML = '<span class="db-mini-spinner"></span> Adding server…';
+    var request = api('POST', '/api/server-claims', { planId: selected.id });
+    var timeout = new Promise(function(_, reject){ setTimeout(function(){ reject(new Error('The server could not be added. Please try again shortly. Any coins charged will be refunded.')); }, 20000); });
     Promise.race([request, timeout]).then(function(d){
-      $('deployForm').reset(); location.hash = '#/server/' + ((d.claim && d.claim.deploymentId) || d.id);
-    }).catch(function(x){ err.textContent = x.message || 'Deployment could not be started. Any coins charged were refunded.'; err.classList.add('show'); }).then(function(){ btn.textContent = original; renderCatalog(); renderPlan(); });
+      var nm = d.server && d.server.name ? d.server.name : 'Server';
+      toast(nm + ' added. Open Deployment to put your bot on it.'); setSeg('mine'); return loadDash();
+    }).catch(function(x){ err.textContent = x.message || 'The server could not be added. Any coins charged were refunded.'; err.classList.add('show'); }).then(function(){ btn.textContent = original; renderCatalog(); renderPlan(); });
   });
 
   loadCatalog();
@@ -558,22 +639,49 @@ input{font-family:inherit}
     else activityTab(card);
   }
 
-  function overviewTab(card, b){
-    card.appendChild(el('div', 'db-card-title', 'Overview'));
+  /* Progress, pairing code and error for one server. Used by the server page and by the Deployment sheet. */
+  function statusBlock(b){
+    var box = el('div');
     var idx = -1; STAGES.forEach(function(s, i){ if (s[0] === b.status || (b.status === 'extracting' && i === 0)) idx = i; });
     if (idx !== -1 && modeOf(b) !== 'expired') {
       var pr = el('div', 'db-progress'); var tr = el('div', 'db-progress-track'); var fill = el('div', 'db-progress-fill'); fill.style.width = Math.round((idx + 1) / STAGES.length * 100) + '%'; tr.appendChild(fill); pr.appendChild(tr);
-      var lb = el('div', 'db-progress-labels'); STAGES.forEach(function(s, i){ lb.appendChild(el('span', i < idx ? 'done' : i === idx ? 'active' : '', s[1])); }); pr.appendChild(lb); card.appendChild(pr);
+      var lb = el('div', 'db-progress-labels'); STAGES.forEach(function(s, i){ lb.appendChild(el('span', i < idx ? 'done' : i === idx ? 'active' : '', s[1])); }); pr.appendChild(lb); box.appendChild(pr);
     }
     if (b.status === 'pairing' && b.pairingCode) {
       var row = el('div', 'db-pairing-row'); row.appendChild(el('div', 'db-pairing-code', b.pairingCode));
-      var cp = el('button', 'db-copy-btn', 'Copy'); cp.type = 'button'; cp.addEventListener('click', function(){ copyText(b.pairingCode, cp); }); row.appendChild(cp); card.appendChild(row);
-      card.appendChild(el('div', 'db-pairing-help', 'Enter this in WhatsApp → Linked Devices → Link with phone number'));
+      var cp = el('button', 'db-copy-btn', 'Copy'); cp.type = 'button'; cp.addEventListener('click', function(){ copyText(b.pairingCode, cp); }); row.appendChild(cp); box.appendChild(row);
+      box.appendChild(el('div', 'db-pairing-help', 'Enter this in WhatsApp → Linked Devices → Link with phone number'));
+    } else if (b.status === 'pairing') {
+      box.appendChild(el('div', 'db-pairing-help', 'Generating your pairing code…'));
     }
-    if (b.lastError) { var er = el('div', 'db-bot-meta db-bot-err', b.lastError); card.appendChild(er); }
+    if (b.status === 'connected') box.appendChild(el('div', 'db-note', 'Your bot is connected and running on ' + b.label + '.'));
+    if (b.lastError) box.appendChild(el('div', 'db-bot-meta db-bot-err', b.lastError));
+    if (b.status === 'needs_repair') {
+      var rp = el('button', 'db-btn', 'Re-pair this server'); rp.type = 'button'; rp.style.marginTop = '4px';
+      rp.addEventListener('click', function(){ askRepair(b); }); box.appendChild(rp);
+    }
+    return box;
+  }
+  function askRepair(b){
+    confirmAction('Re-pair ' + b.label + '?', 'This clears the saved WhatsApp session for this server only and gives you a new pairing code. Also remove the old linked device in WhatsApp. Limited to 3 times per hour to protect your number.', function(){
+      api('POST', '/api/bots/' + b.id + '/repair').then(function(){ toast('Re-pairing started'); return afterPower(b.id); }).catch(function(e){ toast(e.message); });
+    }, 'Re-pair');
+  }
+  function afterPower(id){
+    if (state.current === id) return loadServer(id, true).then(function(){ renderTab(false); });
+    return loadDash().then(function(){ if (state.deployId === id) renderDeployConfig(); });
+  }
+
+  function overviewTab(card, b){
+    card.appendChild(el('div', 'db-card-title', 'Overview'));
+    if (!b.assigned) {
+      card.appendChild(el('div', 'db-note', 'No bot is deployed on this server yet. Open Deployment to enter your WhatsApp number and get a pairing code.'));
+      var dep = el('button', 'db-btn', 'Deploy a bot on ' + b.label); dep.type = 'button'; dep.style.marginBottom = '14px';
+      dep.addEventListener('click', function(){ location.hash = '#/deploy/' + b.id; }); card.appendChild(dep);
+    } else card.appendChild(statusBlock(b));
     var exp = el('span'); exp.id = 'ovExpiry';
     var rows = [
-      ['Server name', b.label], ['Server ID', b.id], ['WhatsApp number', b.phoneNumber],
+      ['Server name', b.label], ['Server ID', b.id], ['WhatsApp number', b.phoneNumber || 'Not linked yet'],
       ['Status', STATUS_LABELS[modeOf(b)] || modeOf(b)], ['Plan', b.planLabel || 'Free'],
       ['Bot version', b.sourceVersion ? 'v' + b.sourceVersion : 'Not deployed yet'], ['Created', fmtDateTime(b.createdAt)]
     ];
@@ -626,6 +734,11 @@ input{font-family:inherit}
     var running = ACTIVE.indexOf(b.status) !== -1 && b.phase !== 'stopped';
     var expired = modeOf(b) === 'expired';
     var busy = DEPLOYING.indexOf(b.status) !== -1;
+    if (!b.assigned) {
+      card.appendChild(el('div', 'db-note', 'Nothing is deployed on this server yet, so there is nothing to start or stop.'));
+      var go = el('button', 'db-btn', 'Go to Deployment'); go.type = 'button'; go.addEventListener('click', function(){ location.hash = '#/deploy/' + b.id; }); card.appendChild(go);
+      return;
+    }
     var grid = el('div', 'db-power'); card.appendChild(grid);
     function item(label, cls, act, disabledWhy, confirm){
       var w = el('div', 'db-power-item'); var btn = el('button', 'db-btn ' + cls, label); btn.type = 'button';
@@ -637,19 +750,20 @@ input{font-family:inherit}
     item('Start', '', 'start', whyExpired || (running ? 'Already running.' : null), ['Start this server?', 'It reconnects using its saved WhatsApp session.']);
     item('Stop', 'db-btn-ghost', 'stop', !running ? 'Not running.' : null, ['Stop this server?', 'It stays saved, and you can start it again without re-pairing.']);
     item('Restart', 'db-btn-ghost', 'restart', whyExpired || (busy ? 'Wait for the current step to finish.' : null), ['Restart this server?', 'It reconnects using its saved session. No new pairing code unless the session is no longer valid.']);
+    item('Re-pair', 'db-btn-ghost', 'repair', whyExpired || (busy ? 'Wait for the current step to finish.' : null), ['Re-pair this server?', 'Clears the saved WhatsApp session for this server only and shows a new pairing code. Limited to 3 per hour.']);
+    item('Use another number', 'db-btn-ghost', 'unlink', busy ? 'Wait for the current step to finish.' : null, ['Unlink this number?', 'Stops the bot and clears its WhatsApp session. The server stays yours, empty, so you can deploy another number on it.']);
     item('Redeploy', 'db-btn-ghost', 'redeploy', whyExpired || (busy ? 'Wait for the current step to finish.' : null), ['Redeploy this server?', 'This rebuilds it from the latest bot version. Your WhatsApp session is kept.']);
   }
   function doPower(act, btn){
     btn.disabled = true;
-    api('POST', '/api/bots/' + state.current + '/' + act).then(function(){ toast('Done'); return loadServer(state.current, true); })
+    api('POST', '/api/bots/' + state.current + '/' + act).then(function(){ toast(act === 'unlink' ? 'Number unlinked' : 'Done'); return loadServer(state.current, true); })
       .catch(function(e){ toast(e.message); }).then(function(){ renderTab(false); });
   }
 
   function settingsTab(card, b){
     card.appendChild(el('div', 'db-card-title', 'Settings'));
     var f = el('div'); card.appendChild(f);
-    var nameWrap = el('div', 'db-field'); nameWrap.appendChild(el('label', 'db-label', 'Server name'));
-    var name = el('input', 'db-input'); name.maxLength = 60; name.value = b.label; nameWrap.appendChild(name); f.appendChild(nameWrap);
+    f.appendChild(el('div', 'db-hint', b.label + ' is named automatically and cannot be renamed.'));
     var cfg = el('div'); cfg.appendChild(el('div', 'db-hint', 'Loading options…')); f.appendChild(cfg);
     var save = el('button', 'db-btn', 'Save changes'); save.type = 'button'; save.style.marginTop = '14px'; f.appendChild(save);
     f.appendChild(el('div', 'db-hint', 'Option changes apply the next time the server restarts.'));
@@ -665,7 +779,7 @@ input{font-family:inherit}
     save.addEventListener('click', function(){
       var config = {}; Object.keys(inputs).forEach(function(k){ config[k] = inputs[k].type === 'checkbox' ? inputs[k].checked : inputs[k].value.trim(); });
       save.disabled = true;
-      api('POST', '/api/bots/' + b.id + '/settings', { label: name.value, config: config }).then(function(){ toast('Saved'); return loadServer(b.id, true); }).catch(function(e){ toast(e.message); }).then(function(){ save.disabled = false; });
+      api('POST', '/api/bots/' + b.id + '/settings', { config: config }).then(function(){ toast('Saved'); return loadServer(b.id, true); }).catch(function(e){ toast(e.message); }).then(function(){ save.disabled = false; });
     });
     var danger = el('div', 'db-card'); danger.style.marginTop = '18px'; danger.style.borderColor = 'rgba(255,59,92,.4)';
     danger.appendChild(el('div', 'db-card-title', 'Delete server'));
@@ -710,6 +824,164 @@ input{font-family:inherit}
     });
   });
 
+
+  /* ------------------------------------------------------------ Servers + Deployment sheets */
+  function renderNavBadges(){
+    var n = state.bots.length;
+    var ready = state.bots.filter(function(b){ return !b.assigned && modeOf(b) !== 'expired'; }).length;
+    var live = state.bots.filter(function(b){ return b.status === 'connected'; }).length;
+    $('navServersBadge').textContent = n ? n + ' server' + (n === 1 ? '' : 's') : 'None yet';
+    $('navDeployBadge').textContent = !n ? 'Buy a server first' : ready ? ready + ' ready to deploy' : live + ' running';
+  }
+  function setSeg(seg){
+    state.seg = seg === 'buy' ? 'buy' : 'mine';
+    document.querySelectorAll('#serversSeg button').forEach(function(x){ x.classList.toggle('active', x.dataset.seg === state.seg); });
+    $('serversMine').hidden = state.seg !== 'mine'; $('serversBuy').hidden = state.seg !== 'buy';
+  }
+  function syncOverlays(){
+    $('serversOverlay').classList.toggle('show', state.overlay === 'servers');
+    $('deployOverlay').classList.toggle('show', state.overlay === 'deploy');
+    document.body.style.overflow = state.overlay ? 'hidden' : '';
+  }
+  function closeSheets(){ location.hash = '#/'; }
+  function stopDeployPoll(){ clearInterval(state.deployTimer); state.deployTimer = null; }
+
+  function applyOverlay(parts){
+    stopDeployPoll();
+    if (parts[1] === 'servers') { state.overlay = 'servers'; state.deployId = null; setSeg(parts[2] === 'buy' ? 'buy' : 'mine'); }
+    else if (parts[1] === 'deploy') {
+      state.overlay = 'deploy';
+      state.deployId = parts[2] && parts[2].length <= 64 && /^[A-Za-z0-9_-]+$/.test(parts[2]) ? parts[2] : null;
+    } else { state.overlay = null; state.deployId = null; }
+    syncOverlays();
+    if (state.overlay === 'deploy') { if (state.deployId) renderDeployConfig(); else renderDeployList(); }
+  }
+  function refreshOverlays(){
+    if (state.overlay !== 'deploy') return;
+    if (!state.deployId) { renderDeployList(); return; }
+    var b = currentDeployBot();
+    if (b && state.deployMode === (b.assigned ? 'status' : 'form')) paintDeployStatus(); else renderDeployConfig();
+  }
+  function currentDeployBot(){
+    var id = state.deployId; if (!id) return null;
+    return state.bots.find(function(x){ return x.id === id; }) || (state.deployBot && state.deployBot.id === id ? state.deployBot : null);
+  }
+
+  function renderDeployList(){
+    stopDeployPoll(); state.deployMode = 'list';
+    $('deployTitle').textContent = 'Deployment';
+    var body = $('deployBody'); body.innerHTML = '';
+    body.appendChild(el('div', 'db-sheet-sub', 'Choose the server you want to run your WhatsApp bot on.'));
+    if (!state.bots.length) {
+      var empty = el('div', 'db-empty', 'You need a server before you can deploy a bot.');
+      var go = el('button', 'db-btn', 'Buy a server'); go.type = 'button'; go.addEventListener('click', function(){ location.hash = '#/servers/buy'; });
+      empty.appendChild(go); body.appendChild(empty); return;
+    }
+    state.bots.forEach(function(b){
+      var card = serverCard(b, '#/deploy/');
+      var m = modeOf(b);
+      var hint = m === 'expired' ? 'Expired. Open the server page to renew it.' : !b.assigned ? 'Available. Tap to deploy your bot here.' : b.status === 'connected' ? 'Running. Tap for details.' : 'Tap for details.';
+      card.appendChild(el('div', 'db-hint', hint));
+      if (m === 'expired') card.addEventListener('click', function(e){ e.stopImmediatePropagation(); location.hash = '#/server/' + b.id; }, true);
+      body.appendChild(card);
+    });
+  }
+
+  function infoGrid(b){
+    var g = el('div', 'db-info');
+    var ev = expiryView(b);
+    [['Server', b.label], ['Server ID', b.id.slice(0, 8)], ['Plan', b.planLabel || 'Free'], ['Term', ev ? ev.text : 'No expiry']].forEach(function(x){
+      var d = el('div', null, x[0]); d.appendChild(el('b', null, x[1])); g.appendChild(d);
+    });
+    return g;
+  }
+
+  function renderDeployConfig(){
+    stopDeployPoll();
+    var id = state.deployId, b = currentDeployBot(), body = $('deployBody');
+    if (!b) {
+      body.innerHTML = ''; body.appendChild(el('div', 'db-skel'));
+      api('GET', '/api/bots/' + id + '/status').then(function(x){ if (state.deployId !== id) return; state.deployBot = x; renderDeployConfig(); })
+        .catch(function(){ toast('Server not found'); location.hash = '#/deploy'; });
+      return;
+    }
+    $('deployTitle').textContent = b.label;
+    body.innerHTML = '';
+    var step = el('div', 'db-step'); var back = el('button', null, '\u2039 All servers'); back.type = 'button';
+    back.addEventListener('click', function(){ location.hash = '#/deploy'; }); step.appendChild(back); body.appendChild(step);
+    body.appendChild(infoGrid(b));
+    if (modeOf(b) === 'expired') {
+      body.appendChild(el('div', 'db-note', 'This server has expired. Renew or roll it over from its server page before deploying.'));
+      var mg = el('button', 'db-btn db-btn-ghost', 'Open server page'); mg.type = 'button'; mg.addEventListener('click', function(){ location.hash = '#/server/' + b.id; }); body.appendChild(mg);
+      state.deployMode = 'expired'; return;
+    }
+    if (!b.assigned) { state.deployMode = 'form'; deployForm(body, b); return; }
+    state.deployMode = 'status';
+    var holder = el('div'); holder.id = 'deployStatus'; body.appendChild(holder);
+    var actions = el('div', 'db-bot-actions'); actions.style.marginTop = '12px';
+    var mgr = el('button', 'db-btn db-btn-ghost', 'Manage server'); mgr.type = 'button'; mgr.addEventListener('click', function(){ location.hash = '#/server/' + b.id; });
+    actions.appendChild(mgr); body.appendChild(actions);
+    paintDeployStatus(); startDeployPoll();
+  }
+
+  function deployForm(body, b){
+    var f = el('form'); f.noValidate = true;
+    var field = el('div', 'db-field'); field.appendChild(el('label', 'db-label', 'WhatsApp number'));
+    var input = el('input', 'db-input'); input.id = 'deployNumber'; input.placeholder = 'e.g. 2348012345678'; input.setAttribute('inputmode', 'numeric'); input.autocomplete = 'off'; input.maxLength = 24;
+    field.appendChild(input);
+    field.appendChild(el('div', 'db-hint', 'Digits only, with country code, no + or spaces. This server will run the bot for this number.'));
+    f.appendChild(field);
+    f.appendChild(el('div', 'db-note', 'After you continue, a pairing code appears here. Enter it in WhatsApp \u2192 Linked Devices \u2192 Link with phone number. It takes about a minute to prepare.'));
+    var btn = el('button', 'db-btn', 'Generate pairing code'); btn.type = 'submit'; f.appendChild(btn);
+    var err = el('div', 'db-err'); f.appendChild(err);
+    f.addEventListener('submit', function(e){
+      e.preventDefault(); err.classList.remove('show');
+      var digits = input.value.replace(/[^0-9]/g, '');
+      if (digits.length < 7 || digits.length > 15) { err.textContent = 'Enter a valid number with country code, digits only.'; err.classList.add('show'); return; }
+      if (state.deployBusy) return; state.deployBusy = true;
+      btn.disabled = true; btn.innerHTML = '<span class="db-mini-spinner"></span> Starting\u2026';
+      api('POST', '/api/bots/' + b.id + '/deploy', { phoneNumber: digits }).then(function(){
+        return api('GET', '/api/bots/' + b.id + '/status');
+      }).then(function(x){
+        state.deployBot = x; var i = state.bots.findIndex(function(y){ return y.id === x.id; }); if (i !== -1) state.bots[i] = x;
+        renderDeployConfig(); renderList(); renderNavBadges();
+      }).catch(function(x2){ err.textContent = x2.message || 'Could not start the deployment.'; err.classList.add('show'); btn.disabled = false; btn.textContent = 'Generate pairing code'; })
+        .then(function(){ state.deployBusy = false; });
+    });
+    body.appendChild(f);
+    setTimeout(function(){ try { input.focus({ preventScroll: true }); } catch (e) {} }, 350);
+  }
+
+  function paintDeployStatus(){
+    var holder = $('deployStatus'), b = currentDeployBot(); if (!holder || !b) return;
+    var head = el('div', 'db-bot-head'); head.appendChild(el('div', 'db-bot-name', 'Deployment status')); head.appendChild(statusBadge(b));
+    holder.innerHTML = ''; holder.appendChild(head);
+    var meta = el('div', 'db-bot-meta db-mono', 'Number ' + (b.phoneNumber || 'Not linked')); holder.appendChild(meta);
+    holder.appendChild(statusBlock(b));
+  }
+  function startDeployPoll(){
+    stopDeployPoll(); var id = state.deployId;
+    state.deployTimer = setInterval(function(){
+      if (document.hidden || state.overlay !== 'deploy' || state.deployId !== id) return;
+      var b = currentDeployBot(); if (!b) return;
+      var live = DEPLOYING.indexOf(b.status) !== -1 || b.status === 'pairing';
+      if (!live) return;
+      api('GET', '/api/bots/' + id + '/status').then(function(x){
+        if (state.deployId !== id) return;
+        state.deployBot = x; var i = state.bots.findIndex(function(y){ return y.id === id; }); if (i !== -1) state.bots[i] = x;
+        paintDeployStatus();
+      }).catch(function(){});
+    }, 6000);
+  }
+
+  $('navServers').addEventListener('click', function(){ location.hash = '#/servers'; });
+  $('navDeploy').addEventListener('click', function(){ location.hash = '#/deploy'; });
+  $('serversClose').addEventListener('click', closeSheets);
+  $('deployClose').addEventListener('click', closeSheets);
+  ['serversOverlay', 'deployOverlay'].forEach(function(id){ $(id).addEventListener('click', function(e){ if (e.target === $(id)) closeSheets(); }); });
+  $('serversSeg').addEventListener('click', function(e){ var t = e.target.closest('button'); if (t) setSeg(t.dataset.seg); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && state.overlay && !$('confirmOverlay').classList.contains('show')) closeSheets(); });
+
   /* ------------------------------------------------------------ routing + live countdown */
   function route(){
     clearTimeout(state.listTimer); stopTimers();
@@ -717,14 +989,15 @@ input{font-family:inherit}
     var m = parts[0] === '#' && parts[1] === 'server' && parts[2] && parts[2].length <= 64 && /^[A-Za-z0-9_-]+$/.test(parts[2]) ? [null, parts[2], parts[3]] : null;
     if (m) {
       state.current = m[1]; state.tab = ['overview','console','power','settings','activity'].indexOf(m[2]) !== -1 ? m[2] : 'overview';
+      state.overlay = null; syncOverlays();
       $('viewDash').hidden = true; $('viewServer').hidden = false; $('dbNavTitle').textContent = 'Server';
       $('srvPanel').dataset.tab = ''; loadServer(state.current, false);
     } else {
-      state.current = null; $('viewServer').hidden = true; $('viewDash').hidden = false; $('dbNavTitle').textContent = 'Bot Hosting'; loadDash();
+      state.current = null; $('viewServer').hidden = true; $('viewDash').hidden = false; $('dbNavTitle').textContent = 'Bot Hosting'; applyOverlay(parts); loadDash();
     }
   }
   window.addEventListener('hashchange', route);
-  $('dbBackBtn').addEventListener('click', function(){ if (state.current) location.hash = '#/'; else location.href = '/'; });
+  $('dbBackBtn').addEventListener('click', function(){ if (state.overlay === 'deploy' && state.deployId) location.hash = '#/deploy'; else if (state.overlay || state.current) location.hash = '#/'; else location.href = '/'; });
   $('srvTabs').addEventListener('click', function(e){
     var t = e.target.closest('.db-tab'); if (!t) return; location.hash = '#/server/' + state.current + '/' + t.dataset.tab;
   });
@@ -733,8 +1006,8 @@ input{font-family:inherit}
   setInterval(function(){
     if (document.hidden) return;
     state.bots.forEach(function(b){
-      var ev = expiryView(b); var chip = document.querySelector('[data-exp-for="' + b.id + '"]');
-      if (ev && chip) { chip.className = 'db-exp db-exp-' + ev.level; chip.textContent = ev.text; }
+      var ev = expiryView(b);
+      if (ev) document.querySelectorAll('[data-exp-for="' + b.id + '"]').forEach(function(chip){ chip.className = 'db-exp db-exp-' + ev.level; chip.textContent = ev.text; });
       if (ev && ev.expired && !wasExpired[b.id] && b.expiry && b.expiry.state === 'active') { wasExpired[b.id] = true; if (!state.current) loadDash(); }
     });
     var s = state.server;
@@ -744,7 +1017,7 @@ input{font-family:inherit}
     }
   }, 1000);
 
-  document.addEventListener('visibilitychange', function(){ if (!document.hidden) route(); else { clearTimeout(state.listTimer); stopTimers(); } });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) { if (state.overlay === 'deploy' && state.deployMode === 'form') loadDash(); else route(); } else { clearTimeout(state.listTimer); stopTimers(); stopDeployPoll(); } });
   route();
 })();
 </script>

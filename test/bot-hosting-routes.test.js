@@ -185,3 +185,36 @@ test("invalid, inaccessible, or unauthorized repositories surface bot-service va
   assert.match(inaccessible.body.error, /BOT_GITHUB_TOKEN/);
   assert.equal(h.calls.length, 1);
 });
+
+test("deploying onto a server sends only the signed-in uid and the number; spoofed uid/plan/admin/label are ignored", async () => {
+  const h = harness({ profiles: { u1: { email: "u1@x.co" } }, service: async () => ({ id: "srv", name: "Server 1" }) });
+  const r = await h.call("POST", "/api/bots/:id/deploy", { uid: "u1", params: { id: "abc123" }, body: { phoneNumber: "2348000000000", uid: "victim", isAdmin: true, plan: "business", label: "My Premium Server" } });
+  assert.equal(r.status, 200);
+  const c = h.calls.at(-1);
+  assert.equal(c.url, "/internal/bots/abc123/deploy");
+  assert.deepEqual(c.body, { uid: "u1", phoneNumber: "2348000000000", isAdmin: false });
+});
+
+test("deploy / re-pair / unlink validate the server id like every other route and require sign-in", async () => {
+  const h = harness({ profiles: { u1: { email: "u1@x.co" } } });
+  for (const [path] of [["/api/bots/:id/deploy"], ["/api/bots/:id/repair"], ["/api/bots/:id/unlink"]]) {
+    assert.equal((await h.call("POST", path, { params: { id: "abc123" } })).status, 401);
+    assert.equal((await h.call("POST", path, { uid: "u1", params: { id: "../x" } })).status, 404);
+  }
+  assert.equal(h.calls.length, 0);
+});
+
+test("re-pair and unlink are forwarded for the signed-in user only", async () => {
+  const h = harness({ profiles: { u1: { email: "u1@x.co" } }, service: async () => ({ ok: true }) });
+  await h.call("POST", "/api/bots/:id/repair", { uid: "u1", params: { id: "abc123" }, body: { uid: "victim" } });
+  await h.call("POST", "/api/bots/:id/unlink", { uid: "u1", params: { id: "abc123" } });
+  assert.deepEqual(h.calls.map((c) => [c.url, c.body.uid]), [["/internal/bots/abc123/repair", "u1"], ["/internal/bots/abc123/unlink", "u1"]]);
+});
+
+test("server names are system-assigned: a label in the settings request is not forwarded", async () => {
+  const h = harness({ profiles: { u1: { email: "u1@x.co" } }, service: async () => ({ ok: true }) });
+  await h.call("POST", "/api/bots/:id/settings", { uid: "u1", params: { id: "abc123" }, body: { label: "30 Days Server", config: { PREFIX: "." } } });
+  const sent = h.calls.at(-1).body;
+  assert.equal("label" in sent, false);
+  assert.deepEqual(sent.config, { PREFIX: "." });
+});

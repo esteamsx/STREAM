@@ -102,9 +102,21 @@ app.get("/internal/bots", async (req, res) => {
 
 app.post("/internal/bots/deploy", async (req, res) => {
   try {
-    const { uid, isAdmin, label, phoneNumber, plan, durationDays } = req.body || {};
-    res.json(await bots.deployBot(uid, { label, phoneNumber }, { plan, durationDays, isAdmin: isAdmin === true }));
+    const { uid, isAdmin, phoneNumber, plan, durationDays } = req.body || {};
+    res.json(await bots.deployBot(uid, { phoneNumber }, { plan, durationDays, isAdmin: isAdmin === true }));
   } catch (err) { fail(res, err, 400, "Could not create the server."); }
+});
+
+// Server slots: buy first (no number, system-assigned name), deploy later.
+app.post("/internal/bots/slots", async (req, res) => {
+  try {
+    const { uid, isAdmin, plan, durationDays } = req.body || {};
+    res.json(await bots.createServerSlot(uid, { plan, durationDays, isAdmin: isAdmin === true }));
+  } catch (err) { fail(res, err, 400, "Could not add the server."); }
+});
+app.post("/internal/bots/:id/deploy", async (req, res) => {
+  try { res.json(await bots.deployToServer(req.body?.uid, req.params.id, { phoneNumber: req.body?.phoneNumber }, { isAdmin: req.body?.isAdmin === true })); }
+  catch (err) { fail(res, err, 400, "Could not deploy on this server."); }
 });
 
 app.post("/internal/plans/sync", async (req, res) => {
@@ -126,8 +138,7 @@ app.get("/internal/bots/:id/settings", async (req, res) => {
 });
 app.post("/internal/bots/:id/settings", async (req, res) => {
   try {
-    const { uid, label, config } = req.body || {};
-    if (typeof label === "string") await bots.renameBot(uid, req.params.id, label);
+    const { uid, config } = req.body || {}; // server names are system-assigned; a "label" is ignored on purpose
     res.json(config && typeof config === "object" ? await bots.updateUserConfig(uid, req.params.id, config) : { ok: true });
   } catch (err) { fail(res, err, 400, "Could not save settings."); }
 });
@@ -140,7 +151,7 @@ app.post("/internal/bots/:id/rollover", async (req, res) => {
   catch (err) { fail(res, err, 400, "Could not roll over this server."); }
 });
 
-for (const [name, method, msg] of [["stop", "stopBot", "Could not stop the server."], ["start", "startBot", "Could not start the server."], ["restart", "restartBot", "Could not restart the server."], ["redeploy", "redeployBot", "Could not redeploy the server."]]) {
+for (const [name, method, msg] of [["stop", "stopBot", "Could not stop the server."], ["repair", "repairBot", "Could not re-pair the server."], ["unlink", "unlinkBot", "Could not unlink the number."], ["start", "startBot", "Could not start the server."], ["restart", "restartBot", "Could not restart the server."], ["redeploy", "redeployBot", "Could not redeploy the server."]]) {
   app.post(`/internal/bots/:id/${name}`, async (req, res) => {
     try { res.json(await bots[method](req.body?.uid, req.params.id)); }
     catch (err) { fail(res, err, 400, msg); }

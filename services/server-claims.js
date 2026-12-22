@@ -25,7 +25,8 @@ export function publicServerCatalog(entitlements = {}) {
 }
 
 const cleanText = (value, max) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);
-const claimIdFor = (uid, planId, phoneNumber) => crypto.createHash("sha256").update(`${uid}|${planId}|${phoneNumber}`).digest("hex").slice(0, 40);
+// A purchase is one server slot. Each purchase gets its own id; naming ("Server N") and the WhatsApp number come later, from the system and the Deployment step.
+const newClaimId = () => crypto.randomBytes(20).toString("hex");
 
 export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOrigin, SimpleRateLimiter, botServiceFetch, isVerificationActive, isBusinessActive }) {
   const read = new SimpleRateLimiter(60, 60_000, (req) => req.uid).middleware();
@@ -47,17 +48,15 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
     const planId = cleanText(req.body?.planId, 64);
     const plan = SERVER_PLANS[planId];
     const coinCost = plan ? coinCostForPlan(plan, entitlementsFor(req)) : null;
-    const label = cleanText(req.body?.label || "My Server", 60) || "My Server";
-    const phoneNumber = cleanText(req.body?.phoneNumber, 20).replace(/[^0-9]/g, "");
     if (!plan || !plan.available || !plan.automated) return res.status(409).json({ error: "That server plan is not available for automated claims." });
-    if (!/^\d{7,15}$/.test(phoneNumber)) return res.status(400).json({ error: "Enter a valid phone number with country code, digits only." });
 
-    const claimId = claimIdFor(req.uid, planId, phoneNumber);
+    const claimId = newClaimId();
     const claimRef = db.collection("serverClaims").doc(claimId);
     let claim;
+    try {
     await db.runTransaction(async (tx) => {
       const [existing, userSnap] = await Promise.all([tx.get(claimRef), tx.get(db.collection("users").doc(req.uid))]);
-      if (existing.exists) throw Object.assign(new Error("You already claimed this plan for that number."), { status: 409 });
+      if (existing.exists) throw Object.assign(new Error("This purchase was already processed."), { status: 409 });
       if (!userSnap.exists) throw Object.assign(new Error("Account not found."), { status: 404 });
       const user = userSnap.data() || {};
       if (coinLedgerMismatch(user)) throw Object.assign(new Error("Your coin balance failed a security check. Contact support."), { status: 409 });
@@ -66,16 +65,24 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
       const now = Date.now();
       const ledger = coinCost ? appendCoinLedger(tx, db.collection("users").doc(req.uid), user, -coinCost, "server_claim", { claimId, planId, durationDays: plan.durationDays }) : {};
       if (coinCost) tx.update(db.collection("users").doc(req.uid), { coinBalance: admin.firestore.FieldValue.increment(-coinCost), ...ledger });
-      claim = { uid: req.uid, claimId, planId, tier: plan.tier, durationDays: plan.durationDays, label, phoneNumber, coinCost, status: "reserved", createdAt: now, updatedAt: now, deploymentId: null, error: null };
+      claim = { uid: req.uid, claimId, planId, tier: plan.tier, durationDays: plan.durationDays, coinCost, status: "reserved", createdAt: now, updatedAt: now, deploymentId: null, error: null };
       tx.create(claimRef, claim);
     });
+    } catch (err) {
+      // Express 4 does not catch async errors: without this a failed check (not enough coins, ...) left the request hanging.
+      if (err && Number.isInteger(err.status)) return res.status(err.status).json({ error: err.message });
+      console.error("[server-claims] purchase failed:", err && err.message);
+      return res.status(500).json({ error: "Could not complete the purchase. No coins were charged." });
+    }
 
     try {
-      const deployment = await botServiceFetch("/internal/bots/deploy", { method: "POST", body: JSON.stringify({ uid: req.uid, label, phoneNumber, plan: plan.tier, durationDays: plan.durationDays, isAdmin: false }) });
-      await claimRef.update({ status: "provisioning", deploymentId: deployment.id, updatedAt: Date.now() });
-      return res.status(201).json({ claim: { ...claim, status: "provisioning", deploymentId: deployment.id } });
+      const slot = await botServiceFetch("/internal/bots/slots", { method: "POST", body: JSON.stringify({ uid: req.uid, plan: plan.tier, durationDays: plan.durationDays, isAdmin: false }) });
+      await claimRef.update({ status: "ready", deploymentId: slot.id, serverNo: slot.serverNo, updatedAt: Date.now() });
+      return res.status(201).json({ claim: { ...claim, status: "ready", deploymentId: slot.id, serverNo: slot.serverNo }, server: { id: slot.id, name: slot.name } });
     } catch (err) {
-      const deploymentError = "Deployment could not be started.";
+      // 4xx answers from the hosting service are written for users (plan limit reached, ...). Anything else stays generic.
+      const userFacing = [400, 403, 409, 429].includes(err.status) ? String(err.message || "").slice(0, 200) : "";
+      const deploymentError = userFacing || "The server could not be added.";
       await db.runTransaction(async (tx) => {
         const snap = await tx.get(claimRef);
         if (!snap.exists || snap.data().status !== "reserved") return;
@@ -88,7 +95,7 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
         }
         tx.update(claimRef, { status: "failed", error: `${deploymentError} Coins were refunded.`, updatedAt: Date.now() });
       });
-      const status = err.status === 503 ? 503 : 502;
+      const status = userFacing ? err.status : err.status === 503 ? 503 : 502;
       return res.status(status).json({ error: `${deploymentError} Any coins charged were refunded.`, coinsRefunded: true });
     }
   });

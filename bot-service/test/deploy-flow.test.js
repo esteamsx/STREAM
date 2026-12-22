@@ -191,7 +191,7 @@ test("with no active GitHub source snapshot, creating a server is refused with a
 });
 
 test("plan limits: Free 1, Premium 5, Business Premium 15, admins unlimited; one per number; global cap", { skip }, async () => {
-  const ctx = await setup({ env: { BOT_MAX_ACTIVE: "40" } });
+  const ctx = await setup({ env: { BOT_MAX_ACTIVE: "40", BOT_DEPLOYS_PER_HOUR: "1000" } });
   try {
     await ctx.orch.deployBot("u1", { phoneNumber: "2348000000011" }, { plan: "free" });
     await assert.rejects(() => ctx.orch.deployBot("u1", { phoneNumber: "2348000000012" }, { plan: "free" }), /plan allows 1 server/);
@@ -288,10 +288,12 @@ test("stop scales to zero, restart brings it back, delete removes the app and cl
     assert.equal(app.formation.quantity, 1);
     assert.equal((await ctx.store.get(id)).status, "starting");
 
+    const sessionId = (await ctx.store.get(id)).sessionId;
+    assert.equal(sessionId, `srv_${id}`, "every new server has its own session id");
     await ctx.orch.deleteBot("u1", id);
     assert.equal(ctx.mock.state.apps.size, 0);
     assert.equal(await ctx.store.get(id), null);
-    assert.deepEqual(ctx.cleared, [[MONGO, "2349037524605"]]);
+    assert.deepEqual(ctx.cleared, [[MONGO, sessionId]], "the server's own session is cleared, keyed by server not by phone number");
   } finally { await ctx.finish(); }
 });
 
@@ -452,4 +454,197 @@ test("the real command bridge serves wacheck and channel reactions over HTTP, au
     await store.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ======================================================================================================
+// Server slots: buy first, deploy later. Names and session ids are system-assigned.
+// ======================================================================================================
+test("a purchased server is an empty slot named by the system: no number, no Heroku app, no build", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const a = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    const b = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    assert.deepEqual([a.name, b.name], ["Server 1", "Server 2"]);
+    await ctx.drive(3);
+    assert.equal(ctx.mock.state.apps.size, 0, "nothing is built for an empty slot");
+    const list = await ctx.orch.listBotsForUser("u1");
+    assert.deepEqual(list.map((x) => [x.name, x.assigned, x.status, x.phoneNumber]), [["Server 1", false, "unassigned", null], ["Server 2", false, "unassigned", null]]);
+    assert.ok(!list.some((x) => "appName" in x));
+    // slots count towards the plan limit but not towards the active-bot cap
+    assert.equal((await ctx.orch.capInfo("u1", "premium")).mine, 2);
+    assert.equal(await ctx.orch.countActiveBots(), 0);
+  } finally { await ctx.finish(); }
+});
+
+test("slot numbers are sequential per user, independent between users, and a freed number is reused", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const s = [];
+    for (let i = 0; i < 3; i++) s.push(await ctx.orch.createServerSlot("u1", { plan: "premium" }));
+    assert.equal((await ctx.orch.createServerSlot("u2", { plan: "premium" })).name, "Server 1");
+    await ctx.orch.deleteBot("u1", s[1].id);
+    assert.equal((await ctx.orch.createServerSlot("u1", { plan: "premium" })).name, "Server 2", "Server 2 was freed");
+    assert.equal((await ctx.orch.createServerSlot("u1", { plan: "premium" })).name, "Server 4");
+  } finally { await ctx.finish(); }
+});
+
+test("plan limits apply to slots, even under concurrent purchases", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const res = await Promise.allSettled(Array.from({ length: 8 }, () => ctx.orch.createServerSlot("u1", { plan: "free" })));
+    assert.equal(res.filter((r) => r.status === "fulfilled").length, 1, "Free allows exactly one");
+    assert.match(String(res.find((r) => r.status === "rejected").reason.message), /plan allows 1 server/);
+    const pr = await Promise.allSettled(Array.from({ length: 9 }, () => ctx.orch.createServerSlot("p1", { plan: "premium" })));
+    assert.equal(pr.filter((r) => r.status === "fulfilled").length, 5);
+    const nums = (await ctx.orch.listBotsForUser("p1")).map((b) => b.serverNo).sort();
+    assert.deepEqual(nums, [1, 2, 3, 4, 5], "no duplicate numbers even under races");
+  } finally { await ctx.finish(); }
+});
+
+test("deploying onto a slot: its own session id reaches the bot, and the slot keeps its name and identity", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const slot = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    const other = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    const r = await ctx.orch.deployToServer("u1", slot.id, { phoneNumber: "+234 903 752 4605" });
+    assert.equal(r.name, "Server 1");
+    for (let i = 0; i < 12; i++) { await ctx.drive(); if ((await ctx.store.get(slot.id)).phase === "running") break; }
+    const bot = await ctx.store.get(slot.id);
+    assert.equal(bot.phase, "running");
+    assert.equal(bot.serverNo, 1);
+    assert.equal(bot.label, "Server 1");
+    const app = ctx.mock.state.apps.get(bot.appName);
+    assert.equal(app.config.PHONE_NUMBER, "2349037524605");
+    assert.equal(app.config.SESSION_ID, `srv_${slot.id}`);
+    assert.equal(ctx.mock.state.apps.size, 1, "the other slot got no app");
+    assert.equal((await ctx.store.get(other.id)).phase, "empty");
+    // already occupied
+    await assert.rejects(() => ctx.orch.deployToServer("u1", slot.id, { phoneNumber: "2348000000099" }), /already has a bot/);
+    // the same number cannot run on two servers
+    await assert.rejects(() => ctx.orch.deployToServer("u1", other.id, { phoneNumber: "2349037524605" }), /already used by another server/);
+    // ownership
+    await assert.rejects(() => ctx.orch.deployToServer("u2", other.id, { phoneNumber: "2348000000098" }), /Server not found/);
+    await assert.rejects(() => ctx.orch.deployToServer("u1", other.id, { phoneNumber: "12" }), /valid phone number/);
+  } finally { await ctx.finish(); }
+});
+
+test("simultaneous deploy requests for one slot start exactly one deployment", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const slot = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    const res = await Promise.allSettled([1, 2, 3, 4].map((i) => ctx.orch.deployToServer("u1", slot.id, { phoneNumber: `23480000000${i}0` })));
+    assert.equal(res.filter((r) => r.status === "fulfilled").length, 1);
+  } finally { await ctx.finish(); }
+});
+
+test("an empty slot cannot be started, restarted, stopped or redeployed", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const slot = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    for (const op of ["startBot", "restartBot", "redeployBot", "stopBot", "repairBot", "unlinkBot"]) {
+      await assert.rejects(() => ctx.orch[op]("u1", slot.id), /Choose a WhatsApp number|Nothing is deployed|no number linked/, op);
+    }
+    assert.equal(ctx.mock.state.apps.size, 0);
+  } finally { await ctx.finish(); }
+});
+
+test("each server has its own session: deleting one never clears another's, and legacy servers keep the phone-number key", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const a = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    const b = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    await ctx.orch.deployToServer("u1", a.id, { phoneNumber: "2348000000001" });
+    await ctx.orch.deployToServer("u1", b.id, { phoneNumber: "2348000000002" });
+    const [A, B] = [await ctx.store.get(a.id), await ctx.store.get(b.id)];
+    assert.notEqual(A.sessionId, B.sessionId);
+    await ctx.orch.deleteBot("u1", a.id);
+    assert.deepEqual(ctx.cleared.map((c) => c[1]), [A.sessionId]);
+    // a row created before this feature has no session id and is keyed by its number
+    await ctx.store.pool.query("UPDATE bot_deployments SET session_id = NULL WHERE id = $1", [b.id]);
+    await ctx.orch.deleteBot("u1", b.id);
+    assert.deepEqual(ctx.cleared.map((c) => c[1]), [A.sessionId, "2348000000002"]);
+  } finally { await ctx.finish(); }
+});
+
+test("WhatsApp logout: the dyno is stopped, nothing is retried automatically, and the reason is shown", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const slot = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    await ctx.orch.deployToServer("u1", slot.id, { phoneNumber: "2349037524605" });
+    for (let i = 0; i < 12; i++) { await ctx.drive(); if ((await ctx.store.get(slot.id)).phase === "running") break; }
+    const app = ctx.mock.state.apps.get((await ctx.store.get(slot.id)).appName);
+    app.dynos = [{ type: "web", state: "up" }];
+    app.logs.push(logLine(app.name, "Connected to : 2349037524605", ctx.clock.t));
+    await ctx.drive(2, 31000);
+    assert.equal((await ctx.store.get(slot.id)).status, "connected");
+    app.logs.push(logLine(app.name, "This device was logged out from WhatsApp (Linked Devices) and the saved session was cleared. Not retrying automatically, because repeated login attempts risk a ban. To link again, restart the service once and enter the new pairing code.", ctx.clock.t));
+    const restartsBefore = ctx.mock.state.calls.filter((c) => /DELETE \/apps\/[^/]+\/dynos/.test(`${c.method} ${c.path}`)).length;
+    await ctx.drive(3, 301000); // a connected server is re-checked every 5 minutes
+    const bot = await ctx.store.get(slot.id);
+    assert.equal(bot.status, "needs_repair");
+    assert.equal(bot.phase, "stopped");
+    assert.equal(app.formation.quantity, 0, "the dyno is stopped");
+    assert.equal(bot.repairCount, 0, "no automatic repair restarts were attempted");
+    assert.equal(ctx.mock.state.calls.filter((c) => /DELETE \/apps\/[^/]+\/dynos/.test(`${c.method} ${c.path}`)).length, restartsBefore);
+    assert.match((await ctx.orch.getBotStatus("u1", slot.id)).lastError, /Re-pair/);
+  } finally { await ctx.finish(); }
+});
+
+test("Re-pair clears only this server's session, restarts it, and is limited to 3 per hour", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const slot = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    await ctx.orch.deployToServer("u1", slot.id, { phoneNumber: "2349037524605" });
+    for (let i = 0; i < 12; i++) { await ctx.drive(); if ((await ctx.store.get(slot.id)).phase === "running") break; }
+    const sid = (await ctx.store.get(slot.id)).sessionId;
+    for (let i = 0; i < 3; i++) await ctx.orch.repairBot("u1", slot.id);
+    assert.deepEqual(ctx.cleared.map((c) => c[1]), [sid, sid, sid]);
+    assert.equal((await ctx.store.get(slot.id)).status, "starting");
+    await assert.rejects(() => ctx.orch.repairBot("u1", slot.id), /3 times in the last hour/);
+    assert.equal(ctx.cleared.length, 3, "a refused re-pair does not touch the session");
+    await assert.rejects(() => ctx.orch.repairBot("u2", slot.id), /Server not found/);
+  } finally { await ctx.finish(); }
+});
+
+test("Unlink returns the slot to empty (session cleared, app stopped) and the slot can take another number", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    const slot = await ctx.orch.createServerSlot("u1", { plan: "premium" });
+    await ctx.orch.deployToServer("u1", slot.id, { phoneNumber: "2349037524605" });
+    for (let i = 0; i < 12; i++) { await ctx.drive(); if ((await ctx.store.get(slot.id)).phase === "running") break; }
+    const before = await ctx.store.get(slot.id);
+    const app = ctx.mock.state.apps.get(before.appName);
+    await ctx.orch.unlinkBot("u1", slot.id);
+    const after = await ctx.store.get(slot.id);
+    assert.equal(after.phase, "empty");
+    assert.equal(after.phoneNumber, null);
+    assert.equal(after.serverNo, before.serverNo, "same slot, same name");
+    assert.equal(app.formation.quantity, 0);
+    assert.deepEqual(ctx.cleared.map((c) => c[1]), [before.sessionId]);
+    await ctx.drive(3);
+    assert.equal((await ctx.store.get(slot.id)).phase, "empty", "the reconciler leaves it alone");
+    await ctx.orch.deployToServer("u1", slot.id, { phoneNumber: "2348000000777" });
+    for (let i = 0; i < 12; i++) { await ctx.drive(); if ((await ctx.store.get(slot.id)).phase === "running") break; }
+    assert.equal(ctx.mock.state.apps.size, 1, "the existing Heroku app is reused");
+    assert.equal(ctx.mock.state.apps.get(before.appName).config.PHONE_NUMBER, "2348000000777");
+  } finally { await ctx.finish(); }
+});
+
+test("existing rows are migrated: sequential names per user, old labels replaced, session keyed by number until re-created", { skip }, async () => {
+  const ctx = await setup();
+  try {
+    await ctx.store.pool.query("DROP INDEX IF EXISTS bot_deployments_uid_serverno_uq");
+    const now = Date.now();
+    for (const [i, id] of ["m1", "m2", "m3"].entries()) {
+      await ctx.store.pool.query(`INSERT INTO bot_deployments (id, uid, label, phone_number, status, phase, phase_started_at, next_check_at, created_at, updated_at, plan_tier, plan_synced_at) VALUES ($1,'old','30 Days Server',$2,'connected','running',$3,$3,$3,$3,'premium',$3)`, [id, `23400000000${i}`, now + i]);
+    }
+    await ctx.store.pool.query("UPDATE bot_deployments SET server_no = NULL, session_id = NULL");
+    await ctx.store.init();
+    const rows = await ctx.orch.listBotsForUser("old");
+    assert.deepEqual(rows.map((r) => r.name), ["Server 1", "Server 2", "Server 3"]);
+    assert.ok(rows.every((r) => r.sessionId === undefined || r.sessionId === null));
+    assert.equal((await ctx.store.get("m1")).sessionId, null, "legacy sessions keep their phone-number key");
+    await ctx.store.init(); // idempotent
+    assert.deepEqual((await ctx.orch.listBotsForUser("old")).map((r) => r.name), ["Server 1", "Server 2", "Server 3"]);
+  } finally { await ctx.finish(); }
 });
