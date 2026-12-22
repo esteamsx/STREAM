@@ -311,7 +311,7 @@ input{font-family:inherit}
   #serversMine{flex:1;display:flex;min-height:0}
   #deployBody{flex:1 1 auto;min-height:220px}
   #botsList{flex:1;min-width:0}
-  #botsList .db-empty,#deployBody .db-empty{box-sizing:border-box;min-height:220px;display:flex;flex-direction:column;padding:16px 0 0}
+  #botsList .db-empty,#deployBody .db-empty{box-sizing:border-box;height:100%;min-height:220px;display:flex;flex-direction:column;padding:16px 0 0}
   .db-empty-message{flex:1;display:flex;align-items:center;justify-content:center;padding:16px 0;text-align:center}
   .db-empty .db-btn{flex-shrink:0;margin-top:12px}
   #serversBuy:not([hidden]){display:flex;flex:1;flex-direction:column}
