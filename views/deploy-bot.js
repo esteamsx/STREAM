@@ -311,6 +311,7 @@ input{font-family:inherit}
   .db-sheet{max-width:none;max-height:calc(100vh - 72px - env(safe-area-inset-bottom,0px) - 24px);border-radius:20px 20px 0 0;padding:18px 16px 0}
   .db-sheet-overlay .db-sheet{display:flex;flex-direction:column;min-height:min(430px,calc(100vh - 72px - env(safe-area-inset-bottom,0px) - 24px))}
   #serversMine{flex:1;display:flex;min-height:0}
+  #serversMine[hidden]{display:none!important}
   #deployBody{flex:1 1 auto;min-height:220px}
   #deployBody.db-empty-host{display:flex;flex-direction:column}
   #deployBody.db-empty-host .db-empty{flex:1;height:auto;min-height:0}
