@@ -307,15 +307,16 @@ input{font-family:inherit}
   /* Keep the sheet and its lower action buttons clear of the shared fixed bottom nav. */
   .db-sheet-overlay{padding:0 0 calc(var(--bnav-h, 0px) + env(safe-area-inset-bottom,0px))}
   .db-sheet{max-width:none;max-height:calc(100vh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px);border-radius:20px 20px 0 0;padding:18px 16px 12px}
-  #serversOverlay .db-sheet{display:flex;flex-direction:column;min-height:min(430px,calc(100vh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px))}
+  .db-sheet-overlay .db-sheet{display:flex;flex-direction:column;min-height:min(430px,calc(100vh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px))}
   #serversMine{flex:1;display:flex;min-height:0}
+  #deployBody{min-height:180px}
   #botsList{flex:1;min-width:0}
   #botsList .db-empty{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:16px 0 4px}
 }
 @supports (height: 100dvh){
   @media (max-width:600px){
     .db-sheet{max-height:calc(100dvh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px)}
-    #serversOverlay .db-sheet{min-height:min(430px,calc(100dvh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px))}
+    .db-sheet-overlay .db-sheet{min-height:min(430px,calc(100dvh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px))}
   }
 }
 @media (max-width:360px){.db-nav-grid{grid-template-columns:1fr}.db-navbox{min-height:0}}
