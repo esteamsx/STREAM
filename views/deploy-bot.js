@@ -305,7 +305,7 @@ input{font-family:inherit}
   .db-navbox{min-height:132px;padding:14px}
   .db-navbox-title{font-size:1rem}
   /* Keep the sheet and its lower action buttons clear of the shared fixed bottom nav. */
-  .db-sheet-overlay{padding:0 0 calc(var(--bnav-h, 0px) + env(safe-area-inset-bottom,0px) + 12px)}
+  .db-sheet-overlay{padding:0 0 calc(var(--bnav-h, 0px) + env(safe-area-inset-bottom,0px))}
   .db-sheet{max-width:none;max-height:calc(100vh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px);border-radius:20px 20px 0 0;padding:18px 16px 24px}
 }
 @supports (height: 100dvh){
