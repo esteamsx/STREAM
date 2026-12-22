@@ -309,9 +309,11 @@ input{font-family:inherit}
   .db-sheet{max-width:none;max-height:calc(100vh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px);border-radius:20px 20px 0 0;padding:18px 16px 12px}
   .db-sheet-overlay .db-sheet{display:flex;flex-direction:column;min-height:min(430px,calc(100vh - var(--bnav-h, 0px) - env(safe-area-inset-bottom,0px) - 24px))}
   #serversMine{flex:1;display:flex;min-height:0}
-  #deployBody{min-height:180px}
+  #deployBody{flex:1 1 auto;min-height:220px}
   #botsList{flex:1;min-width:0}
-  #botsList .db-empty{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:16px 0 4px}
+  #botsList .db-empty,#deployBody .db-empty{box-sizing:border-box;min-height:220px;display:flex;flex-direction:column;padding:16px 0 4px}
+  .db-empty-message{flex:1;display:flex;align-items:center;justify-content:center;padding:16px 0;text-align:center}
+  .db-empty .db-btn{flex-shrink:0;margin-top:12px}
 }
 @supports (height: 100dvh){
   @media (max-width:600px){
@@ -563,7 +565,7 @@ input{font-family:inherit}
   }
   function renderList(){
     var list = $('botsList'); list.innerHTML = '';
-    if (!state.bots.length) { var empty = el('div', 'db-empty', 'You have no servers yet.'); var go = el('button', 'db-btn', 'Buy your first server'); go.type = 'button'; go.addEventListener('click', function(){ location.hash = '#/servers/buy'; }); empty.appendChild(go); list.appendChild(empty); return; }
+    if (!state.bots.length) { var empty = el('div', 'db-empty'); empty.appendChild(el('div', 'db-empty-message', 'You have no servers yet.')); var go = el('button', 'db-btn', 'Buy your first server'); go.type = 'button'; go.addEventListener('click', function(){ location.hash = '#/servers/buy'; }); empty.appendChild(go); list.appendChild(empty); return; }
     state.bots.forEach(function(b){ list.appendChild(serverCard(b)); });
   }
   function renderPlan(){
@@ -885,7 +887,7 @@ input{font-family:inherit}
     var body = $('deployBody'); body.innerHTML = '';
     body.appendChild(el('div', 'db-sheet-sub', 'Choose the server you want to run your WhatsApp bot on.'));
     if (!state.bots.length) {
-      var empty = el('div', 'db-empty', 'You need a server before you can deploy a bot.');
+      var empty = el('div', 'db-empty'); empty.appendChild(el('div', 'db-empty-message', 'You need a server before you can deploy a bot.'));
       var go = el('button', 'db-btn', 'Buy a server'); go.type = 'button'; go.addEventListener('click', function(){ location.hash = '#/servers/buy'; });
       empty.appendChild(go); body.appendChild(empty); return;
     }
