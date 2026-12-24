@@ -9,6 +9,14 @@ function fail(message, status = 502) {
   return Object.assign(new Error(message), { status });
 }
 
+// API users only ever see these neutral messages; the real reason is written to the server log.
+const UNAVAILABLE = "The download service is temporarily unavailable. Please try again shortly.";
+const UNPROCESSABLE = "We couldn't prepare a download for this video. Please try again or choose another one.";
+function providerFail(reason, message = UNPROCESSABLE) {
+  console.error("[youtube-download]", reason);
+  return fail(message);
+}
+
 async function findVideo(query) {
   const searched = await ytsearch(query).catch(() => null);
   const video = searched && searched.videos && searched.videos[0];
@@ -31,9 +39,7 @@ async function fetchPrinceResult(video, format) {
       signal: controller.signal,
     });
   } catch (err) {
-    throw fail(err && err.name === "AbortError"
-      ? "PrinceTech download request timed out."
-      : "Could not reach the PrinceTech download service.");
+    throw providerFail(err && err.name === "AbortError" ? "provider timeout" : "provider unreachable", UNAVAILABLE);
   } finally {
     clearTimeout(timer);
   }
@@ -42,22 +48,22 @@ async function fetchPrinceResult(video, format) {
   try {
     payload = await response.json();
   } catch {
-    throw fail("PrinceTech returned an unreadable response.");
+    throw providerFail(`unreadable response (HTTP ${response.status})`, UNAVAILABLE);
   }
 
   const result = payload && payload.result;
   const downloadUrl = result && (result.download_url || result.downloadUrl);
   if (!response.ok || payload.success !== true || typeof downloadUrl !== "string" || !downloadUrl.trim()) {
-    throw fail("PrinceTech could not process that YouTube video.");
+    throw providerFail(`rejected the video (HTTP ${response.status})`);
   }
 
   try {
     await assertPublicHttpUrl(downloadUrl);
   } catch {
-    throw fail("PrinceTech returned a link that cannot be downloaded.");
+    throw providerFail("returned an unsafe link");
   }
   if (!(await probeMedia(downloadUrl))) {
-    throw fail("PrinceTech returned a link that is not downloadable.");
+    throw providerFail("returned a dead link");
   }
 
   return {

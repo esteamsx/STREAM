@@ -430,7 +430,7 @@ router.get("/api/v1/dev/mp3", requireDevApiKey, mp3Limiter, async (req, res) => 
       expires_at: new Date(Date.now() + DL_TTL_MS).toISOString(),
     });
   } catch (err) {
-    res.status(err.status || 502).json({ error: err.message || "Could not fetch that track." });
+    res.status(err.status || 502).json({ error: (err.status && err.message) || "Could not fetch that track." });
   }
 });
 
@@ -458,7 +458,7 @@ router.get("/api/v1/dev/mp4", requireDevApiKey, mp4Limiter, async (req, res) => 
       expires_at: new Date(Date.now() + DL_TTL_MS).toISOString(),
     });
   } catch (err) {
-    res.status(err.status || 502).json({ error: err.message || "Could not fetch that video." });
+    res.status(err.status || 502).json({ error: (err.status && err.message) || "Could not fetch that video." });
   }
 });
 
