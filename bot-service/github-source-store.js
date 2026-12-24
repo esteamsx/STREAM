@@ -157,6 +157,28 @@ export class GitHubSourceStore {
     return { version, repository: { url: validated.url, fullName: validated.fullName, branch: validated.branch, commitSha: validated.commitSha } };
   }
 
+  /**
+   * Called at the start of every new deployment: moves the saved source to the newest commit of the saved repository.
+   * Without this a deployment keeps building the commit that was current when the URL was saved.
+   * Throws if GitHub cannot be asked, so old files are never deployed silently.
+   */
+  async refresh() {
+    this.refreshing ||= this.#refresh().finally(() => { this.refreshing = null; });
+    return this.refreshing;
+  }
+
+  async #refresh() {
+    const active = await this.getActiveSourceVersion();
+    if (!active) return null;
+    const latest = await this.validateRepository(active.originalName);
+    if (latest.commitSha === active.sha256 && latest.branch === active.packageName) return active;
+    // An administrator may have saved another repository while GitHub was answering: theirs wins.
+    const current = await this.getActiveSourceVersion();
+    if (current?.id !== active.id) return current;
+    await this.saveRepository(active.originalName, "auto-refresh");
+    return this.getActiveSourceVersion();
+  }
+
   async getActiveSourceVersion() {
     const version = await this.store.getActiveSourceVersion();
     return isGitHubVersion(version) ? version : null;

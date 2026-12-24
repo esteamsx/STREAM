@@ -103,6 +103,7 @@ export class BotOrchestrator {
 
   // ------------------------------------------------------------------ public operations
   retentionMs() { return this.config.expiredRetentionMs; }
+  #sweepOptions() { return { retentionMs: this.retentionMs(), paidExpiryFrom: this.config.paidExpiryFrom }; }
 
   /** Adds the derived (never stored) expiry/plan view and removes internal detail from user-facing text. */
   decorate(bot, { admin = false } = {}) {
@@ -127,7 +128,7 @@ export class BotOrchestrator {
 
     if (!this.heroku.usable) { this.log.error("Deploy refused: Heroku credentials are not usable."); throw generic503(); }
     if (!this.sessionStorageReady()) { this.log.error("Deploy refused: BOT_SESSION_MONGODB_URI is not set, so WhatsApp sessions could not be persisted."); throw generic503(); }
-    const active = await this.sourceStore.getActiveSourceVersion();
+    const active = await this.#latestSource();
     if (!active || !this.sourceStore.storageStatus().ready) {
       this.log.error("Deploy refused: no validated GitHub bot repository is configured.");
       throw userError("Server creation is temporarily unavailable while hosting is being set up. Please try again later.", 503);
@@ -149,6 +150,15 @@ export class BotOrchestrator {
     await this.store.audit({ actor: uid, actorRole: isAdmin ? "admin" : "user", action: "server.create", targetType: "server", targetId: id, ownerUid: uid, detail: { plan: effectivePlan, sourceVersion: active.versionNo } }).catch(() => {});
     this.kick();
     return { id };
+  }
+
+  /** The saved repository at its newest commit. Only new deployments and redeploys move it; running builds stay pinned. */
+  async #latestSource() {
+    if (typeof this.sourceStore.refresh !== "function") return this.sourceStore.getActiveSourceVersion();
+    try { return await this.sourceStore.refresh(); } catch (err) {
+      this.log.error("Could not fetch the latest bot source from GitHub:", err.message);
+      throw userError("Could not fetch the latest bot files right now. Please try again in a minute.", 503);
+    }
   }
 
   #deployPrechecks() {
@@ -181,7 +191,7 @@ export class BotOrchestrator {
     this.#assertUsable(bot);
     if (bot.phase !== "empty" || bot.phoneNumber) throw userError("This server already has a bot on it. Use Re-pair, or unlink it to use another number.");
     this.#deployPrechecks();
-    const active = await this.sourceStore.getActiveSourceVersion();
+    const active = await this.#latestSource();
     if (!active || !this.sourceStore.storageStatus().ready) {
       this.log.error("Deploy refused: no validated GitHub bot repository is configured.");
       throw userError("Deployment is temporarily unavailable while hosting is being set up. Please try again later.", 503);
@@ -412,7 +422,7 @@ export class BotOrchestrator {
     this.#assertUsable(bot);
     if (bot.phase === "empty" || !bot.phoneNumber) throw userError("Choose a WhatsApp number in Deployment first.");
     if (!this.heroku.usable) throw generic503();
-    const active = await this.sourceStore.getActiveSourceVersion();
+    const active = await this.#latestSource();
     if (!active) throw userError("There is no bot source available to redeploy right now. Please try again later.", 503);
     const now = this.now();
     this.#clearLogCache(id);
@@ -511,12 +521,12 @@ export class BotOrchestrator {
     try {
       const now = this.now();
       for (const bot of await this.store.listExpiring(300)) {
-        const action = sweepAction(bot, now, { retentionMs: this.retentionMs() });
+        const action = sweepAction(bot, now, this.#sweepOptions());
         try {
           if (action === "remind") summary.reminded += (await this.#notify(bot, "expiry_reminder")) ? 1 : 0;
           else if (action === "expire") summary.expired += (await this.#expire(bot.id)) ? 1 : 0;
           else if (action === "delete") summary.deleted += (await this.withLock(bot.id, () => this.#autoDelete(bot.id))) ? 1 : 0;
-          if (action === "expire") await this.#notify(await this.store.get(bot.id), "expired");
+          if (action === "expire" && !(Number(bot.durationDays) > 0)) await this.#notify(await this.store.get(bot.id), "expired");
         } catch (err) { this.log.error(`Expiry handling failed for ${bot.id}:`, err.message); }
       }
     } finally { this.sweeping = false; }
@@ -527,7 +537,7 @@ export class BotOrchestrator {
   async #expire(id) {
     return this.withLock(id, async () => {
       const done = await this.store.withBotLock(id, async (client, bot) => {
-        if (sweepAction(bot, this.now(), { retentionMs: this.retentionMs() }) !== "expire") return null;
+        if (sweepAction(bot, this.now(), this.#sweepOptions()) !== "expire") return null;
         await this.store.updateInTx(client, id, { expiredAt: this.now(), status: "stopped", phase: "stopped", pairingCode: null, pairingCodeAt: null, nextCheckAt: this.now() + 3600 * 1000 });
         await this.store.audit({ actor: "system", actorRole: "system", action: "server.expired", targetType: "server", targetId: id, ownerUid: bot.uid, detail: { expiresAt: bot.expiresAt } }, client);
         return bot;
@@ -541,7 +551,7 @@ export class BotOrchestrator {
 
   async #autoDelete(id) {
     const bot = await this.store.get(id);
-    if (!bot || sweepAction(bot, this.now(), { retentionMs: this.retentionMs() }) !== "delete") return false;
+    if (!bot || sweepAction(bot, this.now(), this.#sweepOptions()) !== "delete") return false;
     await this.#delete(id, "system", "system");
     return true;
   }

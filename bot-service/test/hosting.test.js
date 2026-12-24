@@ -66,3 +66,11 @@ test("user console hides platform audit events, router lines, e-mails, IPs, app 
   assert.match(all, /Starting your bot/); assert.match(all, /exit code 1/); assert.match(all, /2348012345678@s\.whatsapp\.net/, "WhatsApp ids are the owner's own data and stay");
   assert.equal(scrubForUser("see esbot-0123456789 now"), "see [server] now");
 });
+
+test("paid terms stop at expiry, wait for the enforcement date, and are never auto-deleted", () => {
+  const now = 1_000 * DAY_MS, server = { planTier: "premium", durationDays: 60, expiresAt: now - 30 * DAY_MS };
+  assert.equal(sweepAction(server, now, { paidExpiryFrom: now + DAY_MS }), "none");
+  assert.equal(sweepAction(server, now, { paidExpiryFrom: now }), "expire");
+  assert.equal(sweepAction({ ...server, expiredAt: now }, now), "none");
+  assert.equal(expiryInfo(server, now).deleteAt, null);
+});

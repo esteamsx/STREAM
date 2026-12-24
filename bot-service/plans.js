@@ -35,8 +35,9 @@ export function expiryInfo(server, now, { retentionMs = 7 * DAY_MS } = {}) {
   if (!server.expiresAt) return { state: "pending", expiresAt: null, remainingMs: null, level: "none", label: "Starts counting once the server is live", rolloverEligible: false };
   const remainingMs = Number(server.expiresAt) - now;
   if (remainingMs <= 0) {
-    const deleteAt = retentionMs > 0 ? Number(server.expiresAt) + retentionMs : null;
-    return { state: "expired", expiresAt: Number(server.expiresAt), remainingMs: 0, level: "expired", label: "Expired", deleteAt, rolloverEligible: deleteAt == null || now < deleteAt };
+    const paid = Number(server.durationDays) > 0;
+    const deleteAt = !paid && retentionMs > 0 ? Number(server.expiresAt) + retentionMs : null;
+    return { state: "expired", expiresAt: Number(server.expiresAt), remainingMs: 0, level: "expired", label: "Expired", deleteAt, rolloverEligible: !paid && (deleteAt == null || now < deleteAt) };
   }
   const days = Math.ceil(remainingMs / DAY_MS);
   let level = "none", label;
@@ -63,8 +64,11 @@ export function rolloverDecision(server, now, opts = {}) {
 }
 
 /** What the sweeper should do with this server right now. */
-export function sweepAction(server, now, { retentionMs = 7 * DAY_MS } = {}) {
+export function sweepAction(server, now, { retentionMs = 7 * DAY_MS, paidExpiryFrom = 0 } = {}) {
   if (!planHasExpiry(server) || !server.expiresAt) return "none";
+  // Paid terms stop the dyno but are never auto-deleted. Nothing paid is stopped before `paidExpiryFrom`,
+  // so servers that were already overdue when this rule arrived get notice first.
+  if (Number(server.durationDays) > 0) return !server.expiredAt && now >= Math.max(Number(server.expiresAt), paidExpiryFrom) ? "expire" : "none";
   const remaining = Number(server.expiresAt) - now;
   if (remaining > 0) return remaining <= REMINDER_BEFORE_MS ? "remind" : "none";
   if (!server.expiredAt) return "expire";

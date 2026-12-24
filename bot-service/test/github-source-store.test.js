@@ -149,3 +149,16 @@ test("archive size and bot project requirements are checked before bundling", as
   const saved = await ctx.source.saveRepository("https://github.com/esteamsx/STREAM", "admin");
   await assert.rejects(ctx.source.prepareBundle({ versionId: saved.version.id }), /package\.json/);
 });
+
+test("a new deployment picks up the newest commit of the saved repository, and fails rather than reuse old files", async () => {
+  let head = SHA;
+  const { source, versions } = makeContext({ fetchImpl: async (url) => (String(url).includes("/commits/") ? json({ sha: head }) : json(repoInfo())) });
+  await source.saveRepository("https://github.com/esteamsx/STREAM", "admin-1");
+  assert.equal((await source.refresh()).sha256, SHA);
+  assert.equal(versions.length, 1);
+  head = "b".repeat(40);
+  assert.equal((await source.refresh()).sha256, head);
+  assert.equal(versions.length, 2);
+  source.fetchImpl = async () => { throw new Error("offline"); };
+  await assert.rejects(source.refresh(), /Could not reach GitHub/);
+});

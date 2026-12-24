@@ -75,6 +75,7 @@ export function loadConfig(env = process.env) {
 
     // Where the service asks the main site to send emails (the site owns the mailer and the users' addresses).
     site: { baseUrl: (env.SITE_BASE_URL || "").trim().replace(/\/+$/, "") },
+    paidExpiryFrom: Date.parse(env.BOT_PAID_EXPIRY_FROM || "") || Date.parse("2026-12-28T00:00:00Z"),
     expiredRetentionMs: intIn(env.BOT_EXPIRED_RETENTION_DAYS, 7, 0, 90) * 24 * 3600 * 1000,
     sweepIntervalMs: intIn(env.BOT_EXPIRY_SWEEP_MS, 60 * 1000, 5000, 3600 * 1000),
 

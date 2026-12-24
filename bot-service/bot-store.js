@@ -416,7 +416,7 @@ export class BotStore {
 
   /** Servers whose expiry clock needs attention (reminder window, expiry, or deletion after retention). */
   async listExpiring(limit = 200) {
-    const { rows } = await this.pool.query("SELECT * FROM bot_deployments WHERE expires_at IS NOT NULL AND plan_tier = 'free' ORDER BY expires_at ASC LIMIT $1", [limit]);
+    const { rows } = await this.pool.query("SELECT * FROM bot_deployments WHERE expires_at IS NOT NULL AND (plan_tier = 'free' OR (duration_days > 0 AND expired_at IS NULL)) ORDER BY expires_at ASC LIMIT $1", [limit]);
     return rows.map(rowToBot);
   }
 
