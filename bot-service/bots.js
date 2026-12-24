@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import path from "path";
 import { fileURLToPath } from "url";
-import { loadConfig, bridgeTokenFor } from "./config.js";
+import { loadConfig, bridgeTokenFor, ramMbFor } from "./config.js";
 import { HerokuClient, HerokuError } from "./heroku-api.js";
 import { SourceStoreError } from "./source-store.js";
 import { GitHubSourceStore } from "./github-source-store.js";
@@ -81,6 +81,11 @@ export class BotOrchestrator {
 
   async redactorFor(bot) { return makeRedactor(await this.secretsFor(bot)); }
 
+  dynoSizeFor(bot) { return Number(bot?.durationDays) >= 90 ? this.config.heroku.dynoSize90 : this.config.heroku.dynoSize; }
+
+  /** The memory each kind of server is really given, so the website never advertises something else. */
+  serverResources() { return { standardRamMb: ramMbFor(this.config.heroku.dynoSize), ninetyDayRamMb: ramMbFor(this.config.heroku.dynoSize90) }; }
+
   async buildConfigVars(bot) {
     const key = await this.deployApiKey();
     const vars = { PHONE_NUMBER: bot.phoneNumber, SELF_URL: bot.appUrl, ...this.config.passthroughValues, ...(bot.userConfig || {}) };
@@ -89,6 +94,8 @@ export class BotOrchestrator {
     if (bot.sessionId) vars.SESSION_ID = bot.sessionId;
     if (this.config.commandBridge) vars.ESTEAMS_BRIDGE_TOKEN = bridgeTokenFor(this.config, bot.appName);
     if (key) vars.ES_TEAMS_API_KEY = key;
+    // Keep Node inside the dyno's memory: without a limit it can grow into swap and stop answering.
+    vars.NODE_OPTIONS = `--max-old-space-size=${Math.floor(ramMbFor(this.dynoSizeFor(bot)) * 0.7)}`;
     return vars;
   }
 
@@ -388,7 +395,7 @@ export class BotOrchestrator {
       await this.#heroku(async () => {
         await this.heroku.setConfigVars(bot.appName, await this.buildConfigVars(bot)); // applies a changed deploy API key / settings
         const running = await this.heroku.listDynos(bot.appName).catch(() => []);
-        await this.heroku.updateFormation(bot.appName, "web", { quantity: 1, size: this.config.heroku.dynoSize });
+        await this.heroku.updateFormation(bot.appName, "web", { quantity: 1, size: this.dynoSizeFor(bot) });
         if (Array.isArray(running) && running.some((d) => d.type === "web")) await this.heroku.restartDynos(bot.appName);
       });
       await this.store.update(id, { ...fresh, status: "starting", phase: "running", nextCheckAt: now + 8000 });
@@ -735,7 +742,7 @@ export class BotOrchestrator {
 
   async #stepScaling(bot) {
     try {
-      await this.heroku.updateFormation(bot.appName, "web", { quantity: 1, size: this.config.heroku.dynoSize });
+      await this.heroku.updateFormation(bot.appName, "web", { quantity: 1, size: this.dynoSizeFor(bot) });
     } catch (err) {
       if (err instanceof HerokuError && err.code === "not_found" && this.now() - bot.phaseStartedAt < 60000) {
         await this.store.update(bot.id, { nextCheckAt: this.#later(4000) }); // the web formation appears a moment after the first release
@@ -876,7 +883,7 @@ export class BotOrchestrator {
   herokuStatus() {
     return {
       configured: this.heroku.configured, authState: this.heroku.authState, team: this.config.heroku.team || null,
-      stack: this.config.heroku.stack, dynoSize: this.config.heroku.dynoSize, rateLimitRemaining: this.heroku.rateLimitRemaining,
+      stack: this.config.heroku.stack, dynoSize: this.config.heroku.dynoSize, dynoSize90: this.config.heroku.dynoSize90, rateLimitRemaining: this.heroku.rateLimitRemaining,
       sessionStorage: this.config.session.mongoUri ? "mongodb" : this.config.session.allowEphemeral ? "ephemeral" : "missing",
       sourceStorage: this.sourceStore.storageStatus(), commandBridge: this.config.commandBridge,
     };

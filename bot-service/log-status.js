@@ -33,9 +33,24 @@ export function makeRedactor(secretValues = []) {
 
 const ERROR_LINE_RE = /^(Error|TypeError|ReferenceError|Unhandled|Uncaught|\u274c|\u2716)|Process exited with status [1-9]|State changed from \w+ to crashed|\bH\d{2}\b|\bR1\d\b/;
 
+// Bots built from older source let the Signal library print whole session objects (private keys included). Never show them.
+const SESSION_DUMP_START_RE = /^(Closing session|Closing open session|Closing stale open session|Removing old closed session|Opening session)\b|\bSessionEntry\s*\{/;
+const SESSION_FIELD_RE = /^'?(_chains|_?sessions|registrationId|currentRatchet|ephemeralKeyPair|lastRemoteEphemeralKey|previousCounter|rootKey|indexInfo|baseKey|baseKeyType|remoteIdentityKey|pendingPreKey|signedKeyId|preKeyId|pubKey|privKey|chainKey|chainType|messageKeys)'?\s*:|<Buffer |^'[A-Za-z0-9+/]{20,}={0,2}'\s*:/;
+
+export function withoutSessionDumps(rawLines) {
+  let depth = 0;
+  return (rawLines || []).filter((raw) => {
+    const { message } = parseLogLine(raw);
+    const braces = (message.match(/\{/g) || []).length - (message.match(/\}/g) || []).length;
+    if (depth > 0) { depth = Math.max(0, depth + braces); return false; }
+    if (SESSION_DUMP_START_RE.test(message)) { depth = Math.max(0, braces); return false; }
+    return !SESSION_FIELD_RE.test(message);
+  });
+}
+
 export function toDisplayLines(rawLines, redact, limit = 300) {
   const out = [];
-  for (const raw of rawLines) {
+  for (const raw of withoutSessionDumps(rawLines)) {
     const { message, source } = parseLogLine(raw);
     if (!message) continue;
     if (source === "heroku" && /^(Stopping all processes|Cleaning up|Unidling|Idling)/i.test(message)) continue;
@@ -66,7 +81,7 @@ export function deriveBotState(rawLines, prev = {}, { since = 0 } = {}) {
     lastError: prev.lastError ?? null,
     autoRestartDisabled: !!prev.autoRestartDisabled,
   };
-  let c = { deleteSession: 0, badMac: 0, disconnect: 0, pingFail: 0 };
+  let c = { deleteSession: 0, disconnect: 0, pingFail: 0 };
   let sawBoundary = false;
   let lastAt = prev.lastLogAt || 0;
 
@@ -79,7 +94,7 @@ export function deriveBotState(rawLines, prev = {}, { since = 0 } = {}) {
     if (source === "heroku") {
       if (/^Starting process with command/i.test(message)) {
         sawBoundary = true;
-        c = { deleteSession: 0, badMac: 0, disconnect: 0, pingFail: 0 };
+        c = { deleteSession: 0, disconnect: 0, pingFail: 0 };
         st = { ...st, status: "starting", pairingCode: null, pairingCodeAt: null, lastError: null, autoRestartDisabled: false };
       } else if (/^Process exited with status (\d+)/i.test(message) || /State changed from \w+ to crashed/i.test(message)) {
         const code = (message.match(/status (\d+)/i) || [])[1];
@@ -108,15 +123,22 @@ export function deriveBotState(rawLines, prev = {}, { since = 0 } = {}) {
     }
     if (/^Connected to\s*:/i.test(message)) {
       st = { ...st, status: "connected", connectedAt: at || Date.now(), lastError: null, pairingCode: null, pairingCodeAt: null, autoRestartDisabled: false };
-      c = { deleteSession: 0, badMac: 0, disconnect: 0, pingFail: 0 };
+      c = { deleteSession: 0, disconnect: 0, pingFail: 0 };
       continue;
     }
     if (/Delete Session and Scan again/i.test(message)) {
       if (++c.deleteSession >= 3) st = { ...st, status: "needs_repair", lastError: "Session invalid, restart to get a new pairing code." };
       continue;
     }
-    if (/Bad MAC|Failed to decrypt message with any known session/i.test(message)) {
-      if (++c.badMac >= 3) st = { ...st, status: "needs_repair", lastError: "Session out of sync with WhatsApp (messages failing to decrypt), restart to get a new pairing code." };
+    // "Bad MAC" / "Failed to decrypt" lines are routine: WhatsApp re-sends the message and the session recovers by itself.
+    // Restarting (or stopping) a busy bot over them is what made active servers go quiet, so they change nothing.
+    // A dropped connection must not keep showing as "Running".
+    if (/Reconnecting in \d+s/i.test(message)) {
+      if (st.status === "connected") st = { ...st, status: "reconnecting" };
+      continue;
+    }
+    if (/Another instance keeps taking over this WhatsApp session/i.test(message)) {
+      st = { ...st, status: "disconnected", autoRestartDisabled: true, lastError: "Another copy of this bot keeps taking over the WhatsApp session. Remove the extra copy or linked device, then restart." };
       continue;
     }
     if (/^Scan again/i.test(message) || /Close current Session first/i.test(message)) {
@@ -176,7 +198,7 @@ export function friendlyPlatformEvent(message) {
 
 export function toUserLines(rawLines, { redact = (s) => s, literals = [], limit = 300 } = {}) {
   const out = [];
-  for (const raw of rawLines) {
+  for (const raw of withoutSessionDumps(rawLines)) {
     const { message, source, proc } = parseLogLine(raw);
     if (!message) continue;
     let text;

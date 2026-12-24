@@ -49,6 +49,8 @@ export function registerBotHostingRoutes(app, deps) {
   };
   const planOf = (req) => planForProfile(req.userProfile, { isAdminEmail, isBusinessActive, isVerificationActive });
   const isAdminReq = (req) => isAdminEmail(req.userProfile?.email);
+  // Console output is for Premium (verified), Business Premium and administrators. It is removed here, so it never reaches a Free browser.
+  const canUseConsole = (req) => planOf(req) !== "free";
   const q = (obj) => new URLSearchParams(Object.fromEntries(Object.entries(obj).filter(([, v]) => v != null))).toString();
   const send = (res, err, fallback) => res.status(err.status || 400).json({ error: err.message || fallback });
   const withId = (fn) => async (req, res) => {
@@ -83,7 +85,8 @@ export function registerBotHostingRoutes(app, deps) {
   }));
 
   app.get("/api/bots/:id/status", requireAuth, L.status, withId(async (req, res, id) => {
-    res.set("Cache-Control", "no-store").json(await botServiceFetch(`/internal/bots/${id}/status?${q({ uid: req.uid, plan: planOf(req) })}`));
+    const data = await botServiceFetch(`/internal/bots/${id}/status?${q({ uid: req.uid, plan: planOf(req) })}`);
+    res.set("Cache-Control", "no-store").json(canUseConsole(req) ? data : { ...data, logs: [], consoleLocked: true });
   }));
   app.get("/api/bots/:id/activity", requireAuth, L.status, withId(async (req, res, id) => {
     res.set("Cache-Control", "no-store").json(await botServiceFetch(`/internal/bots/${id}/activity?${q({ uid: req.uid })}`));

@@ -247,6 +247,14 @@ input{font-family:inherit}
 .db-kv dt{color:var(--muted)}
 .db-kv dd{min-width:0;word-break:break-word}
 .db-console{background:var(--dark3);border:1px solid var(--border);border-radius:10px;padding:10px;font-family:var(--font-mono);font-size:.74rem;color:var(--muted);height:340px;overflow-y:auto;white-space:pre-wrap;word-break:break-all}
+.db-console-locked{position:relative;border-radius:10px;overflow:hidden}
+.db-console-locked .db-console{filter:blur(6px);overflow:hidden;user-select:none;pointer-events:none}
+.db-console-lock{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center;background:linear-gradient(155deg,rgba(255,255,255,.1),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.16);border-radius:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+:root[data-theme="light"] .db-console-lock{background:linear-gradient(155deg,rgba(255,255,255,.55),rgba(255,255,255,.2));border-color:rgba(255,255,255,.55)}
+.db-console-lock svg{width:42px;height:42px;color:var(--accent)}
+.db-console-lock-title{font-family:var(--font-display);font-weight:700;font-size:1.05rem;color:var(--text)}
+.db-console-lock-sub{font-size:.8rem;color:var(--muted);max-width:280px}
+.db-console-lock .db-btn{width:auto;padding:11px 28px}
 .db-power{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .db-power-item small{display:block;font-size:.7rem;color:var(--muted);margin-top:5px;min-height:1em}
 .db-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:.85rem}
@@ -731,6 +739,20 @@ input{font-family:inherit}
     card.appendChild(el('div', 'db-card-sub', 'Recent output from your bot. Platform details are hidden.'));
     var c = el('div', 'db-console'); c.id = 'consoleBox'; c.textContent = 'Loading…'; card.appendChild(c); startConsole();
   }
+  function lockConsole(){
+    var c = $('consoleBox'); if (!c || c.parentNode.classList.contains('db-console-locked')) return;
+    stopTimers();
+    var wrap = el('div', 'db-console-locked'); c.parentNode.insertBefore(wrap, c); wrap.appendChild(c);
+    // Placeholder text only: the real output is never sent to a Free account.
+    c.textContent = new Array(18).join('[bot] ••••••••• •••••• ••••••••••• ••••\\n'); c.setAttribute('aria-hidden', 'true');
+    var over = el('div', 'db-console-lock');
+    over.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    over.appendChild(el('div', 'db-console-lock-title', 'Upgrade to Premium'));
+    over.appendChild(el('div', 'db-console-lock-sub', 'The live server console is available to Premium and verified members.'));
+    var up = el('button', 'db-btn', 'Upgrade'); up.type = 'button';
+    up.addEventListener('click', function(){ location.href = '/account?premium=1'; });
+    over.appendChild(up); wrap.appendChild(over);
+  }
   function paintConsole(lines){
     var c = $('consoleBox'); if (!c) return;
     var atBottom = c.scrollTop + c.clientHeight >= c.scrollHeight - 6; c.innerHTML = '';
@@ -742,9 +764,10 @@ input{font-family:inherit}
     var id = state.current;
     function pull(){
       if (document.hidden || state.tab !== 'console') return;
-      api('GET', '/api/bots/' + id + '/status').then(function(b){ if (state.current !== id) return; state.server = b; paintConsole(b.logs); }).catch(function(){});
+      api('GET', '/api/bots/' + id + '/status').then(function(b){ if (state.current !== id) return; state.server = b; if (b.consoleLocked) lockConsole(); else paintConsole(b.logs); }).catch(function(){});
     }
     pull();
+    if ($('consoleBox') && $('consoleBox').parentNode.classList.contains('db-console-locked')) return;
     // 10s while the server is deploying/pairing, 30s once it is settled; nothing while the tab is hidden.
     var fast = DEPLOYING.indexOf(state.server.status) !== -1 || state.server.status === 'pairing';
     state.logTimer = setInterval(pull, fast ? 10000 : 30000);

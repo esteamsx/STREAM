@@ -4,8 +4,8 @@ import { appendCoinLedger, coinLedgerMismatch } from "./coin-ledger.js";
 
 export const SERVER_PLANS = Object.freeze({
   "heroku-free": { provider: "heroku", id: "heroku-free", name: "Free Server", tier: "free", durationDays: 5, coinCost: 0, ram: "512 MB", storage: "Ephemeral", cpu: "Shared", automated: true, available: true, description: "Free access using the existing deployment system. The legacy free-server rollover remains available." },
-  "heroku-premium-28": { provider: "heroku", id: "heroku-premium-28", name: "28-day Server", tier: "premium", durationDays: 28, coinCost: 65, ram: "1 GB", storage: "Ephemeral", cpu: "Shared", automated: true, available: true, description: "Runs for 28 days, then expires and stops. No automatic renewal." },
-  "heroku-premium-60": { provider: "heroku", id: "heroku-premium-60", name: "60-day Server", tier: "premium", durationDays: 60, coinCost: 130, ram: "1 GB", storage: "Ephemeral", cpu: "Shared", automated: true, available: true, description: "Runs for 60 days, then expires and stops. No automatic renewal." },
+  "heroku-premium-28": { provider: "heroku", id: "heroku-premium-28", name: "28-day Server", tier: "premium", durationDays: 28, coinCost: 65, ram: "512 MB", storage: "Ephemeral", cpu: "Shared", automated: true, available: true, description: "Runs for 28 days, then expires and stops. No automatic renewal." },
+  "heroku-premium-60": { provider: "heroku", id: "heroku-premium-60", name: "60-day Server", tier: "premium", durationDays: 60, coinCost: 130, ram: "512 MB", storage: "Ephemeral", cpu: "Shared", automated: true, available: true, description: "Runs for 60 days, then expires and stops. No automatic renewal." },
   "heroku-premium-90": { provider: "heroku", id: "heroku-premium-90", name: "90-day Server", tier: "premium", durationDays: 90, coinCost: 190, ram: "1 GB", storage: "Ephemeral", cpu: "Shared", automated: true, available: true, description: "Runs for 90 days, then expires and stops. No automatic renewal." },
 });
 
@@ -15,11 +15,13 @@ export function coinCostForPlan(plan, { isPremium = false, isBusiness = false } 
   return plan.coinCost;
 }
 
-export function publicServerCatalog(entitlements = {}) {
+const ramLabel = (mb) => (mb >= 1024 ? `${Number((mb / 1024).toFixed(1))} GB` : `${mb} MB`);
+
+export function publicServerCatalog(entitlements = {}, resources = null) {
   return Object.values(SERVER_PLANS).map((plan) => ({
     id: plan.id, name: plan.name, tier: plan.tier, durationDays: plan.durationDays,
     coinCost: coinCostForPlan(plan, entitlements), baseCoinCost: plan.coinCost,
-    ram: plan.ram, storage: plan.storage, cpu: plan.cpu, automated: plan.automated,
+    ram: resources ? ramLabel(plan.durationDays >= 90 ? resources.ninetyDayRamMb : resources.standardRamMb) : plan.ram, storage: plan.storage, cpu: plan.cpu, automated: plan.automated,
     available: plan.available, description: plan.description,
   }));
 }
@@ -34,9 +36,21 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
 
   const entitlementsFor = (req) => ({ isPremium: !!isVerificationActive(req.userProfile), isBusiness: !!isBusinessActive(req.userProfile) });
 
-  app.get("/api/server-plans", requireAuth, read, (req, res) => {
+  // The hosting service knows the real dyno sizes. Cached so opening the page does not call it every time.
+  let resources = null, resourcesAt = 0;
+  async function serverResources() {
+    if (Date.now() - resourcesAt < 10 * 60_000) return resources;
+    try {
+      const data = await botServiceFetch("/internal/server-resources", { timeoutMs: 4000 });
+      if (Number(data?.standardRamMb) > 0 && Number(data?.ninetyDayRamMb) > 0) resources = data;
+    } catch { /* keep the last known sizes (or the plan defaults) */ }
+    resourcesAt = Date.now();
+    return resources;
+  }
+
+  app.get("/api/server-plans", requireAuth, read, async (req, res) => {
     const entitlements = entitlementsFor(req);
-    res.set("Cache-Control", "private, no-store").json({ plans: publicServerCatalog(entitlements), entitlements });
+    res.set("Cache-Control", "private, no-store").json({ plans: publicServerCatalog(entitlements, await serverResources()), entitlements });
   });
 
   app.get("/api/server-claims", requireAuth, read, async (req, res) => {

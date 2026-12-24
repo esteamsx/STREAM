@@ -69,6 +69,8 @@ app.get("/internal/version", (req, res) => {
   res.json({ commandRoute: true, commandBridge: bots.commandBridgeAvailable(), host: "heroku", sourceProvider: "github" });
 });
 
+app.get("/internal/server-resources", (req, res) => res.json(bots.serverResources()));
+
 app.get("/internal/system/storage", async (req, res) => {
   try {
     res.json(await bots.storageInfo());

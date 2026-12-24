@@ -12,6 +12,16 @@ function flag(raw, fallback) {
   return !/^(0|false|no|off)$/i.test(String(raw).trim());
 }
 
+// Memory (MB) of each Heroku dyno size, smallest first.
+export const DYNO_RAM_MB = Object.freeze({ eco: 512, basic: 512, "standard-1x": 512, "standard-2x": 1024, "performance-m": 2560, "performance-l": 14336 });
+export const ramMbFor = (size) => DYNO_RAM_MB[String(size || "").toLowerCase()] || 512;
+
+/** The 90-day size must always have more memory than the standard size, whatever the operator configured. */
+export function largerDynoSize(base, wanted) {
+  if (wanted && ramMbFor(wanted) > ramMbFor(base)) return wanted;
+  return Object.keys(DYNO_RAM_MB).find((size) => DYNO_RAM_MB[size] > ramMbFor(base)) || base;
+}
+
 const APP_PREFIX_RE = /^[a-z][a-z0-9-]{1,14}$/;
 
 // Variables an operator may set on the bot service that bots have always inherited.
@@ -47,6 +57,7 @@ export function loadConfig(env = process.env) {
       region: (env.HEROKU_REGION || "us").trim(),
       stack: (env.BOT_HEROKU_STACK || "container").trim(),
       dynoSize: (env.BOT_DYNO_SIZE || "basic").trim(),
+      dynoSize90: largerDynoSize((env.BOT_DYNO_SIZE || "basic").trim(), (env.BOT_DYNO_SIZE_90 || "standard-2x").trim()),
       requestTimeoutMs: intIn(env.HEROKU_REQUEST_TIMEOUT_MS, 20000, 2000, 120000),
       maxRetries: intIn(env.HEROKU_MAX_RETRIES, 3, 0, 6),
     },
