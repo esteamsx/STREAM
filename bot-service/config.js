@@ -46,6 +46,7 @@ export function loadConfig(env = process.env) {
     databaseSsl: flag(env.DATABASE_SSL, /\.(amazonaws|herokuapp)\.com|^postgres(ql)?:\/\/[^@]+@ec2-/.test(env.DATABASE_URL || "")),
     settingsSecret: env.SETTINGS_ENCRYPTION_KEY || env.INTERNAL_API_KEY || "",
     bridgeSecret: env.BOT_BRIDGE_SECRET || env.INTERNAL_API_KEY || "",
+    ownerBridgeSecret: env.BOT_OWNER_BRIDGE_SECRET || env.INTERNAL_API_KEY || "",
 
     heroku: {
       apiBase: (env.HEROKU_API_BASE || "https://api.heroku.com").replace(/\/+$/, ""),
@@ -96,6 +97,10 @@ export function loadConfig(env = process.env) {
     passthrough,
     passthroughValues: Object.fromEntries(passthrough.filter((k) => String(env[k] || "").trim()).map((k) => [k, String(env[k]).trim()])),
   };
+}
+
+export function ownerTokenFor(config, uid) {
+  return crypto.createHmac('sha256', String(config.ownerBridgeSecret || '')).update(`esteams-owner:${uid}`).digest('hex');
 }
 
 export function bridgeTokenFor(config, appName) {

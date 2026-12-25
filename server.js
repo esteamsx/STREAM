@@ -60,6 +60,8 @@ import { apiRouter } from "./routes/api.js";
 import { devApiRouter } from "./routes/dev-api.js";
 import { renderDeployBot } from "./views/deploy-bot.js";
 import { registerServerClaimRoutes } from "./services/server-claims.js";
+import { registerBotOwnerBridgeRoutes } from "./routes/bot-owner-bridge.js";
+import { loadConfig as loadBotServiceConfig } from "./bot-service/config.js";
 import { renderChannelReact } from "./views/channel-react.js";
 import { registerFootballRoutes } from "./routes/football.js";
 import { renderToolsIndex } from "./views/tools/index.js";
@@ -1791,6 +1793,18 @@ app.get("/api/admin/coin-ledger/:uid/verify", requireAuth, requireAdmin, async (
   }
 });
 
+// What actually debited the account, in order, with its reason -- not just whether the chain is intact.
+app.get("/api/admin/coin-ledger/:uid/entries", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const uid = String(req.params.uid || "");
+    const limit = Math.min(500, Number(req.query.limit) || 200);
+    const snap = await db.collection("users").doc(uid).collection("coinLedger").orderBy("seq", "desc").limit(limit).get();
+    res.json({ entries: snap.docs.map((d) => { const e = d.data(); return { seq: e.seq, type: e.type, delta: e.delta, balanceAfter: e.balanceAfter, timestamp: e.timestamp, meta: e.meta || {} }; }) });
+  } catch (err) {
+    res.status(500).json({ error: "Could not load that account's coin ledger." });
+  }
+});
+
 app.get("/api/admin/me", requireAuth, requireAdmin, async (req, res) => {
   try {
     const profile = await getUserProfile(req.uid);
@@ -3261,7 +3275,13 @@ registerBotHostingRoutes(app, {
 
 registerServerClaimRoutes(app, {
   db, requireAuth, requireSiteOrigin, SimpleRateLimiter, botServiceFetch,
-  isVerificationActive, isBusinessActive: businessIsActive,
+  isVerificationActive, isBusinessActive: businessIsActive, isAdminEmail,
+});
+
+// Lets a deployed WhatsApp bot manage only its own owner's servers -- see routes/bot-owner-bridge.js for the auth model.
+registerBotOwnerBridgeRoutes(app, {
+  db, botServiceFetch, SimpleRateLimiter, getUserProfile, isAdminEmail,
+  isVerificationActive, isBusinessActive: businessIsActive, config: loadBotServiceConfig(process.env),
 });
 
 const CHANNEL_LINK_RE = /^https:\/\/(?:www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]{8,64}(?:\/\d{1,12})?$/;

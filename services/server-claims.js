@@ -30,7 +30,38 @@ const cleanText = (value, max) => String(value ?? "").replace(/[\u0000-\u001f\u0
 // A purchase is one server slot. Each purchase gets its own id; naming ("Server N") and the WhatsApp number come later, from the system and the Deployment step.
 const newClaimId = () => crypto.randomBytes(20).toString("hex");
 
-export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOrigin, SimpleRateLimiter, botServiceFetch, isVerificationActive, isBusinessActive }) {
+/**
+ * Shared by the website route (a logged-in browser) and the WhatsApp bridge (a deployed bot acting for its own owner).
+ * Both paths go through this one transaction, so a fix or an admin exemption only has to be made once.
+ */
+export async function purchaseServerClaim(db, uid, planId, entitlements, { isAdmin = false } = {}) {
+  const plan = SERVER_PLANS[planId];
+  if (!plan || !plan.available || !plan.automated) throw Object.assign(new Error("That server plan is not available for automated claims."), { status: 409 });
+  // Admins already get every paid feature for free elsewhere on the site (verification, business, console access);
+  // this was the one purchase path that had never been given the same exemption, so it quietly spent real coins.
+  const coinCost = isAdmin ? 0 : coinCostForPlan(plan, entitlements);
+  const claimId = newClaimId();
+  const claimRef = db.collection("serverClaims").doc(claimId);
+  let claim;
+  await db.runTransaction(async (tx) => {
+    const [existing, userSnap] = await Promise.all([tx.get(claimRef), tx.get(db.collection("users").doc(uid))]);
+    if (existing.exists) throw Object.assign(new Error("This purchase was already processed."), { status: 409 });
+    if (!userSnap.exists) throw Object.assign(new Error("Account not found."), { status: 404 });
+    const user = userSnap.data() || {};
+    if (coinLedgerMismatch(user)) throw Object.assign(new Error("Your coin balance failed a security check. Contact support."), { status: 409 });
+    const balance = Math.max(0, Number(user.coinBalance) || 0);
+    if (balance < coinCost) throw Object.assign(new Error(`You need ${coinCost} coins for this plan. You have ${balance}.`), { status: 402 });
+    const now = Date.now();
+    const userRef = db.collection("users").doc(uid);
+    const ledger = coinCost ? appendCoinLedger(tx, userRef, user, -coinCost, "server_claim", { claimId, planId, durationDays: plan.durationDays }) : {};
+    if (coinCost) tx.update(userRef, { coinBalance: admin.firestore.FieldValue.increment(-coinCost), ...ledger });
+    claim = { uid, claimId, planId, tier: plan.tier, durationDays: plan.durationDays, coinCost, status: "reserved", createdAt: now, updatedAt: now, deploymentId: null, error: null };
+    tx.create(claimRef, claim);
+  });
+  return claim;
+}
+
+export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOrigin, SimpleRateLimiter, botServiceFetch, isVerificationActive, isBusinessActive, isAdminEmail = () => false }) {
   const read = new SimpleRateLimiter(60, 60_000, (req) => req.uid).middleware();
   const write = new SimpleRateLimiter(8, 60 * 60_000, (req) => req.uid).middleware();
 
@@ -60,28 +91,12 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
 
   app.post("/api/server-claims", requireAuth, requireSiteOrigin, write, async (req, res) => {
     const planId = cleanText(req.body?.planId, 64);
-    const plan = SERVER_PLANS[planId];
-    const coinCost = plan ? coinCostForPlan(plan, entitlementsFor(req)) : null;
-    if (!plan || !plan.available || !plan.automated) return res.status(409).json({ error: "That server plan is not available for automated claims." });
-
-    const claimId = newClaimId();
-    const claimRef = db.collection("serverClaims").doc(claimId);
     let claim;
+    const plan = SERVER_PLANS[planId];
+    const isAdmin = isAdminEmail(req.userProfile?.email);
+    const coinCost = plan ? (isAdmin ? 0 : coinCostForPlan(plan, entitlementsFor(req))) : null;
     try {
-    await db.runTransaction(async (tx) => {
-      const [existing, userSnap] = await Promise.all([tx.get(claimRef), tx.get(db.collection("users").doc(req.uid))]);
-      if (existing.exists) throw Object.assign(new Error("This purchase was already processed."), { status: 409 });
-      if (!userSnap.exists) throw Object.assign(new Error("Account not found."), { status: 404 });
-      const user = userSnap.data() || {};
-      if (coinLedgerMismatch(user)) throw Object.assign(new Error("Your coin balance failed a security check. Contact support."), { status: 409 });
-      const balance = Math.max(0, Number(user.coinBalance) || 0);
-      if (balance < coinCost) throw Object.assign(new Error(`You need ${coinCost} coins for this plan. You have ${balance}.`), { status: 402 });
-      const now = Date.now();
-      const ledger = coinCost ? appendCoinLedger(tx, db.collection("users").doc(req.uid), user, -coinCost, "server_claim", { claimId, planId, durationDays: plan.durationDays }) : {};
-      if (coinCost) tx.update(db.collection("users").doc(req.uid), { coinBalance: admin.firestore.FieldValue.increment(-coinCost), ...ledger });
-      claim = { uid: req.uid, claimId, planId, tier: plan.tier, durationDays: plan.durationDays, coinCost, status: "reserved", createdAt: now, updatedAt: now, deploymentId: null, error: null };
-      tx.create(claimRef, claim);
-    });
+      claim = await purchaseServerClaim(db, req.uid, planId, entitlementsFor(req), { isAdmin });
     } catch (err) {
       // Express 4 does not catch async errors: without this a failed check (not enough coins, ...) left the request hanging.
       if (err && Number.isInteger(err.status)) return res.status(err.status).json({ error: err.message });
@@ -89,6 +104,7 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
       return res.status(500).json({ error: "Could not complete the purchase. No coins were charged." });
     }
 
+    const claimRef = db.collection("serverClaims").doc(claim.claimId);
     try {
       const slot = await botServiceFetch("/internal/bots/slots", { method: "POST", body: JSON.stringify({ uid: req.uid, plan: plan.tier, durationDays: plan.durationDays, isAdmin: false }) });
       await claimRef.update({ status: "ready", deploymentId: slot.id, serverNo: slot.serverNo, updatedAt: Date.now() });
@@ -104,7 +120,7 @@ export function registerServerClaimRoutes(app, { db, requireAuth, requireSiteOri
         const userSnap = await tx.get(userRef);
         const user = userSnap.data() || {};
         if (coinCost) {
-          const ledger = appendCoinLedger(tx, userRef, user, coinCost, "server_claim_refund", { claimId, planId, durationDays: plan.durationDays });
+          const ledger = appendCoinLedger(tx, userRef, user, coinCost, "server_claim_refund", { claimId: claim.claimId, planId, durationDays: plan.durationDays });
           tx.update(userRef, { coinBalance: admin.firestore.FieldValue.increment(coinCost), ...ledger });
         }
         tx.update(claimRef, { status: "failed", error: `${deploymentError} Coins were refunded.`, updatedAt: Date.now() });
