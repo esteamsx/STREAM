@@ -61,6 +61,7 @@ import { devApiRouter } from "./routes/dev-api.js";
 import { renderDeployBot } from "./views/deploy-bot.js";
 import { registerServerClaimRoutes } from "./services/server-claims.js";
 import { registerBotOwnerBridgeRoutes } from "./routes/bot-owner-bridge.js";
+import { registerGitHubWebhookRoutes } from "./routes/github-webhook.js";
 import { loadConfig as loadBotServiceConfig } from "./bot-service/config.js";
 import { renderChannelReact } from "./views/channel-react.js";
 import { registerFootballRoutes } from "./routes/football.js";
@@ -3282,6 +3283,13 @@ registerServerClaimRoutes(app, {
 registerBotOwnerBridgeRoutes(app, {
   db, botServiceFetch, SimpleRateLimiter, getUserProfile, isAdminEmail,
   isVerificationActive, isBusinessActive: businessIsActive, config: loadBotServiceConfig(process.env),
+});
+
+// GitHub -> website -> every active deployed bot. GITHUB_WEBHOOK_SECRET must match the secret set on the
+// repository's webhook (Settings -> Webhooks), with content type "application/json".
+registerGitHubWebhookRoutes(app, {
+  botServiceFetch, webhookSecret: process.env.GITHUB_WEBHOOK_SECRET || "",
+  watchedRepo: process.env.BOT_SOURCE_REPO || "",
 });
 
 const CHANNEL_LINK_RE = /^https:\/\/(?:www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]{8,64}(?:\/\d{1,12})?$/;

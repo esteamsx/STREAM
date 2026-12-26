@@ -479,6 +479,10 @@ const CSRF_EXEMPT_PREFIXES = ["/api/v1/", "/embed/"];
 
 // Server-to-server calls (no browser, no cookies): the bot service asks the site to send expiry emails with the shared internal key.
 const NO_ORIGIN_EXEMPT_PATHS = ["/api/paystack/webhook", "/api/internal/bot-notify"];
+// Every deployed bot calls this family directly (axios, no browser, no Origin header) using its own signed
+// owner token -- that token is the real authentication here, not the Origin header this guard otherwise checks.
+const NO_ORIGIN_EXEMPT_PREFIXES = ["/api/internal/bot-owner/"];
+const NO_ORIGIN_EXEMPT_EXACT_EXTRA = ["/api/webhooks/github"]; // GitHub sends no Origin header; the HMAC signature is the real auth.
 
 export const crossOriginWriteGuard = (req, res, next) => {
   if (SAFE_METHODS.has(req.method)) return next();
@@ -487,7 +491,7 @@ export const crossOriginWriteGuard = (req, res, next) => {
   const origin = req.get("origin");
 
   if (!origin || origin === "null") {
-    if (NO_ORIGIN_EXEMPT_PATHS.includes(req.path)) return next();
+    if (NO_ORIGIN_EXEMPT_PATHS.includes(req.path) || NO_ORIGIN_EXEMPT_EXACT_EXTRA.includes(req.path) || NO_ORIGIN_EXEMPT_PREFIXES.some((p) => req.path.startsWith(p))) return next();
     console.warn(`Blocked write with missing origin: ${req.ip} -> ${req.method} ${req.path}`);
     return res.status(403).json({ error: "Unauthorized Access." });
   }

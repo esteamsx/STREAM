@@ -198,6 +198,25 @@ function toJid(number) {
   return digits ? `${digits}@s.whatsapp.net` : "";
 }
 
+async function runNotifyUpdate(msg) {
+  const sock = await requireSocket();
+  const jid = sock.decodeJid ? sock.decodeJid(sock.user.id) : sock.user.id;
+  const botId = String(msg.botId || "");
+  const version = String(msg.version || "");
+  const body = "\u256D\u2501\u2501\u2501\u3010 UPDATE REQUIRED \u3011\u2501\u2501\u2501\u2565\n"
+    + "\nA new version of ES TEAMS V1.2 is available!\n\nYour deployed bot needs an update to access the latest improvements and features.\n\nTap the button below to update your bot automatically."
+    + "\n\n\u2570\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u256F";
+  const content = {
+    interactive: {
+      body,
+      footer: version ? `Build ${version}` : undefined,
+      nativeFlow: { buttons: [{ name: "quick_reply", buttonParamsJson: JSON.stringify({ display_text: "\u{1F680} UPDATE BOT", id: `.botupdate ${botId}` }) }] },
+    },
+  };
+  await sock.sendMessage(jid, content).catch(() => sock.sendMessage(jid, { text: body.replace(/[\u2500-\u257F]/g, "") }));
+  return { notified: true };
+}
+
 async function runWaCheck(msg) {
   const sock = await requireSocket();
   const digits = String(msg.number || "").replace(/\D/g, "");
@@ -225,6 +244,7 @@ async function dispatch(msg) {
   if (msg.cmd === "chreactRelay") return runChannelRelay(msg);
   if (msg.cmd === "chreact") return runChannelReact(msg);
   if (msg.cmd === "wacheck") return runWaCheck(msg);
+  if (msg.cmd === "notify_update") return runNotifyUpdate(msg);
   throw new Error(`Unknown command: ${msg.cmd}`);
 }
 

@@ -16,7 +16,9 @@ function safeEqualHex(a, b) {
 export function registerBotOwnerBridgeRoutes(app, {
   db, botServiceFetch, SimpleRateLimiter, getUserProfile, isAdminEmail, isVerificationActive, isBusinessActive, config,
 }) {
-  const limiter = new SimpleRateLimiter({ windowMs: 10_000, max: 20 });
+  // Keyed by the owner's uid (not just IP): many different users' bots legitimately share one hosting
+  // provider's outbound IPs, and keying by IP alone would let one busy bot rate-limit everyone else's.
+  const limiter = new SimpleRateLimiter(20, 10_000, (req) => req.body?.uid || req.ip, "Too many requests. Please try again shortly.");
   const write = limiter.middleware ? limiter.middleware() : (req, res, next) => next();
 
   function auth(req, res, next) {
@@ -73,6 +75,19 @@ export function registerBotOwnerBridgeRoutes(app, {
       const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/status?${new URLSearchParams({ uid: req.ownerUid, plan: "free" })}`);
       res.json(forChat(data));
     } catch (err) { res.status(err.status || 500).json({ error: "Could not reach that server." }); }
+  });
+
+  // Triggered when the owner taps UPDATE BOT. Reuses the exact same redeploy call the website's own "Redeploy"
+  // button already uses (bots.deployToServer / POST /internal/bots/:id/deploy): same env vars, same session
+  // handling, same everything -- this never re-implements redeploy, only triggers the proven path.
+  app.post("/api/internal/bot-owner/servers/:id/update", write, auth, async (req, res) => {
+    try {
+      const data = await botServiceFetch(`/internal/bots/${encodeURIComponent(req.params.id)}/deploy`, { method: "POST", body: JSON.stringify({ uid: req.ownerUid, isAdmin: false }) });
+      res.json({ ok: true, ...data });
+    } catch (err) {
+      if (err && Number.isInteger(err.status)) return res.status(err.status).json({ error: err.message });
+      res.status(500).json({ error: "The update could not be completed. Nothing was changed." });
+    }
   });
 
   const ACTIONS = new Set(["start", "stop", "restart", "delete"]);

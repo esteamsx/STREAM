@@ -824,6 +824,25 @@ export class BotOrchestrator {
   }
 
   // ------------------------------------------------------------------ bridge commands (replaces the old stdin pipe)
+  /**
+   * Called once per webhook-debounced push. Skips a bot already notified of this exact commit (a GitHub retry, or
+   * several quick pushes inside one debounce window, must not re-send the same prompt to someone who hasn't
+   * acted on it yet). Kept in memory: the worst case of a bot-service restart is one extra notification, not a
+   * missed one.
+   */
+  async notifyActiveBotsOfUpdate(commitSha) {
+    this.lastNotifiedSha ||= new Map();
+    const bots = (await this.store.listAll()).filter((b) => ACTIVE_STATUSES.includes(b.status));
+    const results = await Promise.allSettled(bots.map(async (bot) => {
+      if (this.lastNotifiedSha.get(bot.id) === commitSha) return;
+      await this.#bridge(bot, { cmd: "notify_update", botId: bot.id, version: commitSha.slice(0, 7) });
+      this.lastNotifiedSha.set(bot.id, commitSha);
+    }));
+    const notified = results.filter((r) => r.status === "fulfilled").length;
+    const failed = results.length - notified;
+    return { total: bots.length, notified, failed };
+  }
+
   async #bridge(bot, payload) {
     if (!bot.appUrl || !bot.appName) throw userError("That bot is not running right now.", 502);
     const id = crypto.randomBytes(9).toString("base64url");

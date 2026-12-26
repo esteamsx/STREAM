@@ -37,6 +37,11 @@ const EXEMPT_PREFIXES = [
   "/api/paystack/webhook",
   "/.well-known/",
   "/api/visitor-support/",
+  // Deployed bots call this from their own hosting provider (Heroku, etc.), whose IPs are routinely flagged as
+  // "datacenter"/proxy by IP-reputation services. The owner-signed token on every request is the real auth here.
+  "/api/internal/bot-owner/",
+  // GitHub's own webhook delivery IPs; the HMAC signature on every request is the real authentication here.
+  "/api/webhooks/github",
 ];
 const EXEMPT_PATHS = new Set(["/health", "/robots.txt", "/favicon.svg", "/favicon.ico", "/outbound-ip", "/api/security/my-ip", "/visitor-support.js"]);
 

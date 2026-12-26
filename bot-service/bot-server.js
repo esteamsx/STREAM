@@ -121,6 +121,20 @@ app.post("/internal/bots/:id/deploy", async (req, res) => {
   catch (err) { fail(res, err, 400, "Could not deploy on this server."); }
 });
 
+// Called by the website's GitHub webhook handler once a push to the bot source repo is confirmed (signature
+// verified, and debounced against rapid successive pushes) before every deployed bot is told about it.
+app.post("/internal/bots/source/refresh", async (req, res) => {
+  try { res.json(await bots.sourceStore.refresh()); }
+  catch (err) { res.status(502).json({ error: "Could not refresh the bot source from GitHub." }); }
+});
+
+app.post("/internal/bots/notify-update", async (req, res) => {
+  const commitSha = String(req.body?.commitSha || "");
+  if (!commitSha) return res.status(400).json({ error: "commitSha is required." });
+  try { res.json(await bots.notifyActiveBotsOfUpdate(commitSha)); }
+  catch (err) { res.status(500).json({ error: "Could not notify active bots." }); }
+});
+
 app.post("/internal/plans/sync", async (req, res) => {
   try { res.json(await bots.syncPlans(req.body?.plans)); }
   catch (err) { res.status(500).json({ error: "Plan sync failed." }); }
